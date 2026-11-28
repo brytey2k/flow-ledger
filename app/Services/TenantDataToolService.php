@@ -15,6 +15,7 @@ use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use LogicException;
 
 /**
  * Hard-deletes transactional tenant data for the landlord admin tools.
@@ -36,7 +37,26 @@ class TenantDataToolService
 
     private string|null $artifactPath = null;
 
-    public function __construct(private readonly TenantDataExporter $exporter) {}
+    public function __construct(
+        private readonly TenantDataExporter $exporter,
+        private readonly AccountingIntegrationService $accounting,
+    ) {}
+
+    /**
+     * Refuses a tool that would delete cash movements the tenant has already posted to Business: the ledger
+     * would keep journals for movements that no longer exist here.
+     *
+     * @param Tenant $tenant
+     * @param TenantDataTool $tool
+     *
+     * @throws LogicException
+     */
+    public function ensureAllowed(Tenant $tenant, TenantDataTool $tool): void
+    {
+        if ($tool->rewritesCashHistory() && $tenant->run(fn(): bool => $this->accounting->isActive())) {
+            throw new LogicException(__('flash.tenants.data_tool_blocked_by_accounting'));
+        }
+    }
 
     public function artifactPath(): string|null
     {
@@ -63,6 +83,8 @@ class TenantDataToolService
         $this->exportTempPath = null;
         $this->artifactPath = null;
         $this->dryRun = $dryRun;
+
+        $this->ensureAllowed($tenant, $tool);
 
         /** @var array<string, int> $counts */
         $counts = $tenant->run(function () use ($tool, $filters): array {

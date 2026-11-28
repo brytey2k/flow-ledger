@@ -17,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use LogicException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TenantDataToolsController extends Controller
@@ -34,7 +35,11 @@ class TenantDataToolsController extends Controller
 
     public function preview(TenantDataToolRequest $request, Tenant $tenant, TenantDataTool $tool, TenantDataToolService $service): RedirectResponse
     {
-        $counts = $service->preview($tenant, $tool, $request->filters());
+        try {
+            $counts = $service->preview($tenant, $tool, $request->filters());
+        } catch (LogicException $exception) {
+            return redirect()->route('landlord.tenants.data-tools.index', $tenant)->withInput()->with('error', $exception->getMessage());
+        }
 
         return redirect()
             ->route('landlord.tenants.data-tools.index', $tenant)
@@ -42,9 +47,15 @@ class TenantDataToolsController extends Controller
             ->with('preview', ['tool' => $tool->value, 'counts' => $counts]);
     }
 
-    public function run(TenantDataToolRequest $request, Tenant $tenant, TenantDataTool $tool): RedirectResponse
+    public function run(TenantDataToolRequest $request, Tenant $tenant, TenantDataTool $tool, TenantDataToolService $service): RedirectResponse
     {
         $back = redirect()->route('landlord.tenants.data-tools.index', $tenant);
+
+        try {
+            $service->ensureAllowed($tenant, $tool);
+        } catch (LogicException $exception) {
+            return $back->withInput()->with('error', $exception->getMessage());
+        }
 
         if ($tool->isDestructive()) {
             $provided = trim($request->string('confirm_tenant_name')->toString());

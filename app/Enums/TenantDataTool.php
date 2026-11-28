@@ -45,6 +45,15 @@ enum TenantDataTool: string
         return ! in_array($this, [self::RecalculateCashbookBalances, self::ExportData], true);
     }
 
+    /**
+     * Tools that delete cash movements outright. Their journals in the general ledger would be left behind, so
+     * they are refused while a tenant posts to Business.
+     */
+    public function rewritesCashHistory(): bool
+    {
+        return in_array($this, [self::ClearPaymentRequests, self::ClearRetirements, self::ClearCashbook], true);
+    }
+
     public function supportsStatusFilter(): bool
     {
         return in_array($this, [self::ClearPaymentRequests, self::ClearRetirements], true);

@@ -160,6 +160,7 @@ return [
         'data_tool_confirm_mismatch' => 'Outil non execute : le nom de confirmation ne correspond pas.',
         'data_tool_already_running' => 'Un autre outil de donnees est deja en attente ou en cours pour ce locataire.',
         'data_tool_queued' => "Outil de donnees mis en file d'attente. La progression est affichee dans l'historique ci-dessous.",
+        'data_tool_blocked_by_accounting' => "Outil de donnees non execute : cette organisation enregistre ses mouvements de caisse dans Business, et les supprimer ici laisserait leurs ecritures dans le grand livre. Desactivez d'abord l'integration comptable, ou corrigez les mouvements un par un.",
         'fix_up_not_found' => 'Aucun enregistrement avec cet identifiant dans ce locataire.',
         'failed_job_retried' => "Tache echouee remise en file d'attente.",
         'failed_job_discarded' => 'Tache echouee supprimee.',

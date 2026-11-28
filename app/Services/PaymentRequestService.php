@@ -25,6 +25,7 @@ class PaymentRequestService
         private readonly WorkflowEngineService $engine,
         private readonly NotificationService $notifications,
         private readonly CashbookService $cashbook,
+        private readonly LedgerPostingService $ledger,
         private readonly SettingsService $settingsService,
         private readonly WorkflowApproverResolver $approvers,
     ) {}
@@ -122,6 +123,7 @@ class PaymentRequestService
             ]);
 
             $this->cashbook->recordDisbursement($request, $user);
+            $this->ledger->recordDisbursement($request);
 
             activity()
                 ->performedOn($request)

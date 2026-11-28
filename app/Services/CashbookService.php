@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\DB;
 
 class CashbookService
 {
+    public function __construct(private readonly LedgerPostingService $ledger) {}
+
     /**
      * Get the branch's cashbook, creating it in the branch's current currency if it
      * doesn't exist yet (falling back to $fallbackCurrencyId if the branch itself has
@@ -153,6 +155,7 @@ class CashbookService
                 ->log('Manual receipt recorded');
 
             $this->changeBalance($cashbook, $amount);
+            $this->ledger->recordManualReceipt($entry);
 
             return $entry;
         });
@@ -177,6 +180,7 @@ class CashbookService
             }
 
             $entry->delete();
+            $this->ledger->reverseFor($entry);
 
             activity()
                 ->performedOn($cashbook)

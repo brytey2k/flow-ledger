@@ -3,8 +3,8 @@
 declare(strict_types=1);
 use App\Enums\Tenant\SettingKey;
 
-test('cases returns nine keys', function () {
-    expect(SettingKey::cases())->toHaveCount(9);
+test('cases returns ten keys', function () {
+    expect(SettingKey::cases())->toHaveCount(10);
 });
 test('logo light value', function () {
     expect(SettingKey::LogoLight->value)->toBe('logo');
@@ -39,4 +39,7 @@ test('can create from string', function () {
 });
 test('try from returns null for unknown value', function () {
     expect(SettingKey::tryFrom('unknown_key'))->toBeNull();
+});
+test('accounting integration value', function () {
+    expect(SettingKey::AccountingIntegration->value)->toBe('accounting_integration');
 });

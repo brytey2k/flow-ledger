@@ -15,4 +15,5 @@ enum SettingKey: string
     case RetirementReminders = 'retirement_reminders';
     case SsoDefaultBranch = 'sso_default_branch';
     case SsoStaffRole = 'sso_staff_role';
+    case AccountingIntegration = 'accounting_integration';
 }

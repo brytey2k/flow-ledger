@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
+use App\Features\AccountingIntegration;
 use App\Features\DelegateIdentityToIdp;
 use App\Features\LocalAuth;
 use App\Features\MultiCurrency;
@@ -15,6 +16,7 @@ enum FeatureFlag: string
     case LocalAuth = 'localAuth';
     case VerifyLoginWithIdp = 'verifyLoginWithIdp';
     case DelegateIdentityToIdp = 'delegateIdentityToIdp';
+    case AccountingIntegration = 'accountingIntegration';
 
     public function featureClass(): string
     {
@@ -23,6 +25,7 @@ enum FeatureFlag: string
             self::LocalAuth => LocalAuth::class,
             self::VerifyLoginWithIdp => VerifyLoginWithIdp::class,
             self::DelegateIdentityToIdp => DelegateIdentityToIdp::class,
+            self::AccountingIntegration => AccountingIntegration::class,
         };
     }
 
@@ -33,6 +36,7 @@ enum FeatureFlag: string
             self::LocalAuth => 'Local Authentication',
             self::VerifyLoginWithIdp => 'Verify Login with IdP',
             self::DelegateIdentityToIdp => 'Delegate Identity to IdP',
+            self::AccountingIntegration => 'Accounting Integration',
         };
     }
 }

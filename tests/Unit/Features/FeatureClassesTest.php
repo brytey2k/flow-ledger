@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 use App\Enums\FeatureFlag;
+use App\Features\AccountingIntegration;
 use App\Features\DelegateIdentityToIdp;
 use App\Features\LocalAuth;
 use App\Features\MultiCurrency;
@@ -38,4 +39,14 @@ test('verify login with idp name matches enum', function () {
 test('delegate identity to idp name matches enum', function () {
     $feature = new DelegateIdentityToIdp();
     expect($feature->name)->toBe(FeatureFlag::DelegateIdentityToIdp->value);
+});
+test('accounting integration resolve returns false', function () {
+    $feature = new AccountingIntegration();
+
+    expect($feature->resolve(null))->toBeFalse();
+});
+test('accounting integration name matches enum', function () {
+    $feature = new AccountingIntegration();
+
+    expect($feature->name)->toBe(FeatureFlag::AccountingIntegration->value);
 });

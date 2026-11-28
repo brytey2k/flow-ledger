@@ -20,6 +20,7 @@ class RetirementService
     public function __construct(
         private readonly WorkflowEngineService $engine,
         private readonly CashbookService $cashbook,
+        private readonly LedgerPostingService $ledger,
     ) {}
 
     public function createDraft(PaymentRequest $paymentRequest, CreateRetirementRequestDto $dto, User|null $user = null): RetirementRequest
@@ -115,6 +116,7 @@ class RetirementService
             $paymentRequest->update(['status' => PaymentRequestStatus::Retired->value]);
 
             $this->cashbook->recordRetirementSettlement($retirement, $user);
+            $this->ledger->recordSettlement($retirement);
 
             activity()
                 ->performedOn($retirement)
