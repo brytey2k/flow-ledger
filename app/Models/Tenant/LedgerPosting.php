@@ -89,11 +89,11 @@ class LedgerPosting extends Model
         return $this->hasOne(self::class, 'reverses_posting_id');
     }
 
-    /** Business doesn't hold it yet, and nothing stops flow-ledger sending it. */
+    /** Business doesn't hold it yet, and nothing stops flow-ledger sending it. An unprepared one is prepared again first. */
     public function canBeSentNow(): bool
     {
         return $this->receipt_id === null
-            && in_array($this->status, [LedgerPostingStatus::Pending, LedgerPostingStatus::AwaitingMapping], true);
+            && in_array($this->status, [LedgerPostingStatus::Pending, LedgerPostingStatus::AwaitingMapping, LedgerPostingStatus::Unprepared], true);
     }
 
     /** What the journal moves: the sum of its debits, which equals its credits. */

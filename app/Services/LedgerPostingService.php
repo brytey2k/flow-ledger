@@ -12,17 +12,27 @@ use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\RetirementRequest;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use LogicException;
+use Throwable;
 
 /**
  * Records the journal each cash movement owes the general ledger. Callers run these inside the transaction
  * that records the movement, so the movement and its journal commit or roll back together; the journal is
  * queued for Business once that transaction commits.
  *
+ * Recording a journal never stops the movement itself. Each journal is built and saved inside its own
+ * savepoint; if that fails, the error is reported and the journal is kept as `Unprepared`, to be prepared
+ * again once the cause is fixed.
+ *
  * @phpstan-import-type SourceSnapshot from LedgerPosting
  */
 class LedgerPostingService
 {
+    /** Shown on the journal; the error itself is reported, since it can carry internal detail. */
+    private const string UNPREPARED = 'This journal could not be prepared, so it has not been sent. The error has been reported to support.';
+
     public function __construct(
         private readonly AccountingIntegrationService $integration,
         private readonly LedgerJournalBuilder $journals,
@@ -47,7 +57,8 @@ class LedgerPostingService
     /**
      * Reverses every journal recorded for a movement that is being undone. This runs even when the integration
      * has since been switched off: a journal already owed to the ledger must still be taken back out of it.
-     * Movements from before go-live have no journal, so there is nothing to reverse.
+     * Movements from before go-live have no journal, so there is nothing to reverse, and a journal that was
+     * never prepared is simply no longer owed.
      *
      * @param Model $source
      *
@@ -62,20 +73,60 @@ class LedgerPostingService
             ->whereDoesntHave('reversal')
             ->get();
 
+        $reversed = 0;
         foreach ($originals as $original) {
-            $reversal = LedgerPosting::create([
+            if ($original->status === LedgerPostingStatus::Unprepared) {
+                $original->update([
+                    'status' => LedgerPostingStatus::Reversed,
+                    'last_error' => 'The movement was undone before this journal could be prepared, so nothing is owed.',
+                ]);
+
+                continue;
+            }
+
+            $attributes = [
                 'external_id' => "{$original->external_id}:reversal",
                 'kind' => LedgerPostingKind::Reversal,
                 'reverses_posting_id' => $original->id,
                 'sourceable_type' => $original->sourceable_type,
                 'sourceable_id' => $original->sourceable_id,
-                'source_snapshot' => $this->journals->reversal($original),
-                'status' => LedgerPostingStatus::Pending,
-            ]);
-            $this->delivery->dispatch($reversal);
+            ];
+            $this->saveOrKeepUnprepared($attributes, today()->toDateString(), fn(): array => $this->journals->reversal($original));
+            $reversed++;
         }
 
-        return $originals->count();
+        return $reversed;
+    }
+
+    /**
+     * Builds an `Unprepared` journal again from the movement it belongs to, keeping the date it was first
+     * recorded for. Returns false, with the reason on the journal, if it still can't be built.
+     *
+     * @param LedgerPosting $posting
+     */
+    public function prepareAgain(LedgerPosting $posting): bool
+    {
+        if ($posting->status !== LedgerPostingStatus::Unprepared) {
+            return false;
+        }
+
+        try {
+            $snapshot = DB::transaction(fn(): array => $this->rebuild($posting));
+        } catch (Throwable $exception) {
+            report($exception);
+            $posting->update(['last_error' => self::UNPREPARED]);
+
+            return false;
+        }
+
+        $posting->update([
+            'source_snapshot' => [...$snapshot, 'date' => $posting->source_snapshot['date']],
+            'status' => LedgerPostingStatus::Pending,
+            'last_error' => null,
+            'next_attempt_at' => null,
+        ]);
+
+        return true;
     }
 
     /**
@@ -89,14 +140,65 @@ class LedgerPostingService
             return;
         }
 
-        $posting = LedgerPosting::create([
+        $this->saveOrKeepUnprepared([
             'external_id' => 'flow-ledger:posting:' . Str::uuid()->toString(),
             'kind' => LedgerPostingKind::Entry,
             'sourceable_type' => $source->getMorphClass(),
             'sourceable_id' => $source->getKey(),
-            'source_snapshot' => $snapshot(),
-            'status' => LedgerPostingStatus::Pending,
-        ]);
-        $this->delivery->dispatch($posting);
+        ], $date, $snapshot);
+    }
+
+    /**
+     * Saves the journal and queues it once the movement commits. If building or saving it fails, the savepoint
+     * is rolled back, leaving the movement's own transaction usable, and the journal is kept as `Unprepared`.
+     *
+     * @param array<string, mixed> $attributes
+     * @param string $date
+     * @param Closure(): SourceSnapshot $snapshot
+     */
+    private function saveOrKeepUnprepared(array $attributes, string $date, Closure $snapshot): void
+    {
+        try {
+            DB::transaction(function () use ($attributes, $snapshot): void {
+                $posting = LedgerPosting::create([...$attributes, 'source_snapshot' => $snapshot(), 'status' => LedgerPostingStatus::Pending]);
+                $this->delivery->dispatch($posting);
+            });
+
+            return;
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        try {
+            DB::transaction(fn() => LedgerPosting::create([
+                ...$attributes,
+                'source_snapshot' => ['date' => $date, 'currency' => '', 'description' => 'Journal not prepared yet', 'reference' => null, 'lines' => []],
+                'status' => LedgerPostingStatus::Unprepared,
+                'last_error' => self::UNPREPARED,
+            ]));
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * @param LedgerPosting $posting
+     *
+     * @return SourceSnapshot
+     */
+    private function rebuild(LedgerPosting $posting): array
+    {
+        if ($posting->kind === LedgerPostingKind::Reversal) {
+            return $this->journals->reversal($posting->reverses()->firstOrFail());
+        }
+
+        $source = $posting->sourceable()->firstOrFail();
+
+        return match (true) {
+            $source instanceof PaymentRequest => $this->journals->disbursement($source),
+            $source instanceof RetirementRequest => $this->journals->settlement($source),
+            $source instanceof CashbookEntry => $this->journals->manualReceipt($source),
+            default => throw new LogicException('No journal is built for a ' . $source::class . '.'),
+        };
     }
 }

@@ -64,8 +64,8 @@ return [
             'stale_hint' => 'Each shows why. Most often Business could not be reached.',
             'attention' => 'Held in Business',
             'attention_hint' => 'Blocked or failed in Business. Your accountant resolves them there.',
-            'review' => 'Refused',
-            'review_hint' => 'Business refused the journal itself. Check it before anything else.',
+            'review' => 'Needs review',
+            'review_hint' => 'Refused by Business, or flow-ledger could not prepare it. Check these before anything else.',
         ],
         'columns' => [
             'date' => 'Date',
@@ -79,9 +79,11 @@ return [
         'retry' => 'Send now',
         'retry_queued' => 'The journal will be sent to Business in a moment.',
         'cannot_retry' => 'This journal has already reached Business, or needs someone to review it first.',
+        'still_unprepared' => 'This journal still could not be prepared. The error has been reported to support.',
         'statuses' => [
             'awaiting_mapping' => 'Waiting for an account',
             'pending' => 'Not sent yet',
+            'unprepared' => 'Could not be prepared',
             'received' => 'Received by Business',
             'posted' => 'Posted',
             'blocked' => 'Blocked in Business',

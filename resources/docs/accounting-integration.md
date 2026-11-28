@@ -8,7 +8,7 @@ order: 10
 
 Flow Ledger keeps the day-to-day record of branch cash: who was paid, from which cashbook, and why. If your organisation keeps its books in **Business**, the accounting integration sends each of those cash movements to your Business general ledger as a balanced journal. You no longer need to key them in again.
 
-The integration is off until your organisation switches it on. Each movement is recorded the moment it happens, then sent to Business in the background. Your work in Flow Ledger never waits on Business, and a journal that can't be sent yet is kept and retried.
+The integration is off until your organisation switches it on. Each movement is recorded the moment it happens, then sent to Business in the background. Your work in Flow Ledger never waits on Business. If Business can't be reached, disbursements, settlements and receipts carry on as normal, and each journal is kept and sent again later, as many times as it takes.
 
 ## What gets posted {#what-gets-posted}
 
@@ -65,6 +65,7 @@ Open **Finance → Ledger Postings** (with the *View ledger postings* permission
 | Status | What it means | Who acts |
 |---|---|---|
 | **Not sent yet** | Recorded, and about to be sent or retried. | No one, unless it stays for over an hour; then see [Troubleshooting](/docs/troubleshooting/#ledger-postings). |
+| **Could not be prepared** | Flow Ledger hit an error building this journal. The cash movement itself went through. | Contact support. Once they've fixed the cause, click **Send now** to prepare and send it. |
 | **Waiting for an account** | A role, branch or cost code in this journal has no Business account picked. | A Flow Ledger administrator picks the account in Accounting Integration. |
 | **Received by Business** | Business has it and will post it shortly. | No one. |
 | **Posted** | In your general ledger, with its Business journal number. | No one. |
@@ -74,6 +75,12 @@ Open **Finance → Ledger Postings** (with the *View ledger postings* permission
 | **Reversed** | It was posted, then cancelled by a linked reversal. | No one. |
 
 For a journal Business doesn't have yet, **Send now** sends it straight away instead of waiting for the next retry. Journals Business already holds are recovered by your accountant in Business. Sending them again from Flow Ledger would change nothing.
+
+## Switching it off {#switching-off}
+
+Untick **Post cash movements to Business** and save to stop posting. Flow Ledger then works exactly as it does without the integration: nothing is recorded for Business and nothing is sent, not even journals still waiting to go.
+
+Movements made while it's off are never sent, even after you switch it back on, so your finance team posts them in Business by hand. Journals recorded before you switched it off are sent once it's back on. If a movement that already reached Business is undone while it's off, its reversal is kept and sent then too.
 
 ## Corrections {#corrections}
 

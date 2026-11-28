@@ -34,6 +34,7 @@ Open **Finance → Ledger Postings** and look at the journal's status and detail
 - **Waiting for an account**: a role, branch or cost code in the journal has no Business account. Pick it under [**Settings → Accounting Integration**](/docs/accounting-integration/#setting-it-up). The journal is sent as soon as you save.
 - **Not sent yet** for over an hour: the details say why. Most often Business couldn't be reached, or the **Business address** isn't one Flow Ledger may send to; ask support to allow it. Click **Test connection** in Accounting Integration to check, then **Send now** on the journal.
 - **Blocked in Business** or **Failed in Business**: Business has the journal but can't post it, for example because the accounting period is closed. Your accountant resolves it in Business, and the status here updates on its own.
+- **Could not be prepared**: Flow Ledger couldn't build the journal, though the cash movement went through. The error is reported to support automatically. Once they confirm it's fixed, click **Send now** on the journal.
 - **Conflict** or **Refused as invalid**: Business refused the journal itself. Contact support with the journal's details.
 - Nothing appears at all: check that **Post cash movements to Business** is ticked, that the movement is dated on or after **Post movements from**, and that **Business organisation** shows your organisation.
 

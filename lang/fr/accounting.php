@@ -64,8 +64,8 @@ return [
             'stale_hint' => 'Chacune indique pourquoi. Le plus souvent, Business était injoignable.',
             'attention' => 'Retenues dans Business',
             'attention_hint' => 'Bloquées ou en échec dans Business. Votre comptable les règle là-bas.',
-            'review' => 'Refusées',
-            'review_hint' => 'Business a refusé l\'écriture elle-même. Vérifiez-la avant toute autre chose.',
+            'review' => 'À examiner',
+            'review_hint' => 'Refusées par Business, ou que flow-ledger n\'a pas pu préparer. Vérifiez-les avant toute autre chose.',
         ],
         'columns' => [
             'date' => 'Date',
@@ -79,9 +79,11 @@ return [
         'retry' => 'Envoyer maintenant',
         'retry_queued' => 'L\'écriture sera envoyée à Business dans un instant.',
         'cannot_retry' => 'Cette écriture est déjà parvenue à Business, ou doit d\'abord être vérifiée.',
+        'still_unprepared' => 'Cette écriture n\'a toujours pas pu être préparée. L\'erreur a été signalée au support.',
         'statuses' => [
             'awaiting_mapping' => 'En attente d\'un compte',
             'pending' => 'Pas encore envoyée',
+            'unprepared' => 'Non préparée',
             'received' => 'Reçue par Business',
             'posted' => 'Comptabilisée',
             'blocked' => 'Bloquée dans Business',
