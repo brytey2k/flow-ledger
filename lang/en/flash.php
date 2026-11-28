@@ -161,6 +161,7 @@ return [
         'data_tool_confirm_mismatch' => 'Data tool not run: confirmation name does not match.',
         'data_tool_already_running' => 'Another data tool is already queued or running for this tenant.',
         'data_tool_queued' => 'Data tool queued. Progress is shown in the run history below.',
+        'data_tool_blocked_by_accounting' => 'Data tool not run: this tenant posts its cash movements to Business, and deleting them here would leave their journals in the general ledger. Turn the accounting integration off first, or correct the movements one at a time.',
         'fix_up_not_found' => 'No record with that ID exists in this tenant.',
         'failed_job_retried' => 'Failed job pushed back onto the queue.',
         'failed_job_discarded' => 'Failed job discarded.',

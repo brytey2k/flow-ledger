@@ -253,4 +253,30 @@ class SettingsService
 
         $this->logSettingChange(SettingKey::SsoStaffRole, $oldRoleName, $this->getSsoStaffRoleName());
     }
+
+    /**
+     * Whether this tenant posts its cash movements to Business, and the first day it does: movements dated
+     * before `live_from` were already in the ledger as opening balances when the integration went live.
+     *
+     * @return array{enabled: bool, live_from: string|null}
+     */
+    public function getAccountingIntegrationSettings(): array
+    {
+        $setting = $this->repository->get(SettingKey::AccountingIntegration) ?? [];
+
+        return [
+            'enabled' => (bool) ($setting['enabled'] ?? false),
+            'live_from' => isset($setting['live_from']) && is_string($setting['live_from']) ? $setting['live_from'] : null,
+        ];
+    }
+
+    /** @param array{enabled: bool, live_from: string|null} $data */
+    public function setAccountingIntegrationSettings(array $data): void
+    {
+        $oldSettings = $this->getAccountingIntegrationSettings();
+
+        $this->repository->set(SettingKey::AccountingIntegration, $data);
+
+        $this->logSettingChange(SettingKey::AccountingIntegration, $oldSettings, $this->getAccountingIntegrationSettings());
+    }
 }

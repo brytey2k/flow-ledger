@@ -22,6 +22,7 @@ class TenantFixUpService
         private readonly PaymentRequestService $paymentRequests,
         private readonly RetirementService $retirements,
         private readonly RetirementReminderService $reminders,
+        private readonly LedgerPostingService $ledger,
     ) {}
 
     /** @return array<string, int> */
@@ -76,6 +77,7 @@ class TenantFixUpService
             }
 
             $entries = $this->reverseCashbookEntries($retirement);
+            $journals = $this->ledger->reverseFor($retirement);
 
             $retirement->update([
                 'status' => 'approved',
@@ -97,7 +99,7 @@ class TenantFixUpService
                 ->withProperties(['old_status' => 'settled', 'new_status' => 'approved', 'by_landlord' => $actor])
                 ->log('Settled retirement re-opened by a system administrator');
 
-            return ['retirements_reopened' => 1, 'cashbook_entries_removed' => $entries, 'payment_requests_reverted_to_disbursed' => $reverted];
+            return ['retirements_reopened' => 1, 'cashbook_entries_removed' => $entries, 'payment_requests_reverted_to_disbursed' => $reverted, 'ledger_journals_reversed' => $journals];
         }));
 
         return $result;
@@ -119,6 +121,7 @@ class TenantFixUpService
             }
 
             $entries = $this->reverseCashbookEntries($request);
+            $journals = $this->ledger->reverseFor($request);
 
             $request->update([
                 'status' => PaymentRequestStatus::Approved->value,
@@ -134,7 +137,7 @@ class TenantFixUpService
                 ->withProperties(['old_status' => 'disbursed', 'new_status' => 'approved', 'by_landlord' => $actor])
                 ->log('Disbursement reversed by a system administrator');
 
-            return ['disbursements_reversed' => 1, 'cashbook_entries_removed' => $entries];
+            return ['disbursements_reversed' => 1, 'cashbook_entries_removed' => $entries, 'ledger_journals_reversed' => $journals];
         }));
 
         return $result;
