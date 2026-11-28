@@ -33,6 +33,7 @@ class LedgerPostingsController extends Controller
                 ->orWhere('journal_number', 'ilike', "%{$search}%")
                 ->orWhereRaw("source_snapshot->>'description' ilike ?", ["%{$search}%"])
                 ->orWhereRaw("source_snapshot->>'reference' ilike ?", ["%{$search}%"])))
+            ->latest()
             ->latest('id')
             ->paginate(25)
             ->withQueryString();

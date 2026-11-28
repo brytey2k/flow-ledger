@@ -39,6 +39,16 @@ test('the page lists journals with their status, Business journal and any proble
         ->assertSee(__('accounting.postings.statuses.posted'))
         ->assertSee('No Business account picked for expense under cost code FUEL.');
 });
+test('the most recently recorded journal is listed first', function () {
+    LedgerPosting::factory()->create(['status' => LedgerPostingStatus::Posted, 'journal_number' => 'JE-000043', 'created_at' => now()->subDays(2)]);
+    LedgerPosting::factory()->create(['status' => LedgerPostingStatus::Posted, 'journal_number' => 'JE-000044', 'created_at' => now()->subDays(5)]);
+    LedgerPosting::factory()->create(['status' => LedgerPostingStatus::Posted, 'journal_number' => 'JE-000045', 'created_at' => now()->subDay()]);
+
+    $this->actingAs($this->user)
+        ->get(route('ledger-postings.index'))
+        ->assertOk()
+        ->assertSeeInOrder(['JE-000045', 'JE-000043', 'JE-000044']);
+});
 test('the page can be narrowed to one status', function () {
     LedgerPosting::factory()->create(['status' => LedgerPostingStatus::Posted, 'journal_number' => 'JE-000041']);
     LedgerPosting::factory()->create(['status' => LedgerPostingStatus::Blocked, 'journal_number' => 'JE-000042']);

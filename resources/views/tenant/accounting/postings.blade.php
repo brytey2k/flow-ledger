@@ -99,18 +99,18 @@
                         <thead>
                             <tr>
                                 <th class="min-w-[110px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.postings.columns.date') }}</span></span></th>
-                                <th class="min-w-[240px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.postings.columns.journal') }}</span></span></th>
+                                <th class="min-w-[220px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.postings.columns.journal') }}</span></span></th>
                                 <th class="min-w-[130px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.postings.columns.amount') }}</span></span></th>
                                 <th class="min-w-[150px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.postings.columns.status') }}</span></span></th>
-                                <th class="min-w-[130px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.postings.columns.business_journal') }}</span></span></th>
-                                <th class="min-w-[260px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.postings.columns.problem') }}</span></span></th>
+                                <th class="min-w-[120px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.postings.columns.business_journal') }}</span></span></th>
+                                <th class="min-w-[220px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.postings.columns.problem') }}</span></span></th>
                                 <th class="min-w-[110px] text-center"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('common.columns.actions') }}</span></span></th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach($postings as $posting)
                                 <tr>
-                                    <td><span class="text-sm text-foreground">{{ \Illuminate\Support\Carbon::parse($posting->source_snapshot['date'])->format('M d, Y') }}</span></td>
+                                    <td class="whitespace-nowrap"><span class="text-sm text-foreground">{{ \Illuminate\Support\Carbon::parse($posting->source_snapshot['date'])->format('M d, Y') }}</span></td>
                                     <td>
                                         <div class="flex flex-col gap-0.5">
                                             <span class="text-sm font-medium text-mono">{{ $posting->source_snapshot['description'] }}</span>
@@ -121,7 +121,7 @@
                                             @endif
                                         </div>
                                     </td>
-                                    <td><span class="text-sm font-medium text-mono">{{ $posting->source_snapshot['currency'] }} {{ number_format((float) $posting->total(), 2) }}</span></td>
+                                    <td class="whitespace-nowrap"><span class="text-sm font-medium text-mono">{{ $posting->source_snapshot['currency'] }} {{ number_format((float) $posting->total(), 2) }}</span></td>
                                     <td>
                                         <span class="sgh-badge sgh-badge-sm {{ $statusBadges[$posting->status->value] }}">{{ __('accounting.postings.statuses.' . $posting->status->value) }}</span>
                                     </td>
