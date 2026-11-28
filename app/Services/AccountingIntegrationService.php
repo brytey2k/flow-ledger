@@ -6,16 +6,23 @@ namespace App\Services;
 
 use App\Features\AccountingIntegration;
 use App\Models\Tenant;
+use App\Models\Tenant\LedgerPosting;
 use Laravel\Pennant\Feature;
 
 /**
  * Whether the current tenant posts its cash movements to the Business general ledger: a landlord must have
  * offered the integration, the tenant must have switched it on, and the tenant must be linked to IAM, which
  * is how Business recognises which of its organisations a journal belongs to.
+ *
+ * @phpstan-import-type Destination from LedgerPosting
  */
 class AccountingIntegrationService
 {
-    public function __construct(private readonly SettingsService $settings) {}
+    public function __construct(
+        private readonly SettingsService $settings,
+        private readonly AccountingTenantResource $resource,
+        private readonly AccountingEndpointGuard $guard,
+    ) {}
 
     public function isActive(): bool
     {
@@ -41,5 +48,24 @@ class AccountingIntegrationService
         $liveFrom = $this->settings->getAccountingIntegrationSettings()['live_from'];
 
         return $liveFrom === null || $date >= $liveFrom;
+    }
+
+    /**
+     * Where this tenant's journals go: its Business URL, its IAM resource and the IAM client. Null until all
+     * three are set and the URL passes the endpoint guard.
+     *
+     * @return Destination|null
+     */
+    public function destination(): array|null
+    {
+        $url = $this->settings->getAccountingIntegrationSettings()['base_url'];
+        $resource = $this->resource->current();
+        $clientId = config()->string('accounting-integration.client_id', '');
+
+        if ($url === null || $resource === null || $clientId === '' || ! $this->guard->isAllowed($url)) {
+            return null;
+        }
+
+        return ['base_url' => rtrim($url, '/'), 'resource' => $resource, 'client_id' => $clientId];
     }
 }

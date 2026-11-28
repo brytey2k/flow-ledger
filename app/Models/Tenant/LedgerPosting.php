@@ -19,6 +19,9 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  *
  * @phpstan-type SnapshotLine array{role: string, branch_id?: int, cost_code_id?: int, side: string, amount: numeric-string, description: string|null}
  * @phpstan-type SourceSnapshot array{date: string, currency: string, description: string, reference: string|null, lines: list<SnapshotLine>}
+ * @phpstan-type Destination array{base_url: string, resource: string, client_id: string}
+ * @phpstan-type JournalLine array{account_id: int, side: string, amount: numeric-string, description: string|null, project_code: null, cost_center_code: null}
+ * @phpstan-type JournalPayload array{external_id: string, kind: string, related_external_id: string|null, source_transaction_date: string, accounting_date: string, currency: string, description: string, reference: string|null, lines: list<JournalLine>}
  *
  * @property int $id
  * @property string $external_id
@@ -27,7 +30,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property string $sourceable_type
  * @property int $sourceable_id
  * @property SourceSnapshot $source_snapshot
- * @property array<string, mixed>|null $payload
+ * @property JournalPayload|null $payload
+ * @property Destination|null $destination
  * @property LedgerPostingStatus $status
  * @property string|null $receipt_id
  * @property string|null $journal_number
@@ -59,6 +63,7 @@ class LedgerPosting extends Model
             'status' => LedgerPostingStatus::class,
             'source_snapshot' => 'array',
             'payload' => 'array',
+            'destination' => 'array',
             'attempts' => 'integer',
             'next_attempt_at' => 'datetime',
             'posted_at' => 'datetime',

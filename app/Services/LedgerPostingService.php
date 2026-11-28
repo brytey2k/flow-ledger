@@ -16,7 +16,8 @@ use Illuminate\Support\Str;
 
 /**
  * Records the journal each cash movement owes the general ledger. Callers run these inside the transaction
- * that records the movement, so the movement and its journal commit or roll back together.
+ * that records the movement, so the movement and its journal commit or roll back together; the journal is
+ * queued for Business once that transaction commits.
  *
  * @phpstan-import-type SourceSnapshot from LedgerPosting
  */
@@ -25,6 +26,7 @@ class LedgerPostingService
     public function __construct(
         private readonly AccountingIntegrationService $integration,
         private readonly LedgerJournalBuilder $journals,
+        private readonly LedgerDeliveryService $delivery,
     ) {}
 
     public function recordDisbursement(PaymentRequest $request): void
@@ -61,7 +63,7 @@ class LedgerPostingService
             ->get();
 
         foreach ($originals as $original) {
-            LedgerPosting::create([
+            $reversal = LedgerPosting::create([
                 'external_id' => "{$original->external_id}:reversal",
                 'kind' => LedgerPostingKind::Reversal,
                 'reverses_posting_id' => $original->id,
@@ -70,6 +72,7 @@ class LedgerPostingService
                 'source_snapshot' => $this->journals->reversal($original),
                 'status' => LedgerPostingStatus::Pending,
             ]);
+            $this->delivery->dispatch($reversal);
         }
 
         return $originals->count();
@@ -86,7 +89,7 @@ class LedgerPostingService
             return;
         }
 
-        LedgerPosting::create([
+        $posting = LedgerPosting::create([
             'external_id' => 'flow-ledger:posting:' . Str::uuid()->toString(),
             'kind' => LedgerPostingKind::Entry,
             'sourceable_type' => $source->getMorphClass(),
@@ -94,5 +97,6 @@ class LedgerPostingService
             'source_snapshot' => $snapshot(),
             'status' => LedgerPostingStatus::Pending,
         ]);
+        $this->delivery->dispatch($posting);
     }
 }

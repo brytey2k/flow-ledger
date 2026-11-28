@@ -188,6 +188,14 @@ Once additional application servers are in place (section 9), losing one applica
 
 Uploads live in the uploads bucket with versioning on. To recover deleted or overwritten files, restore their previous object versions (any S3 tool, for example `aws s3api list-object-versions` and `aws s3api copy-object` with `--endpoint-url https://sfo3.digitaloceanspaces.com`). If the whole bucket is lost, restore from the nightly copy in the second region (section 9). Database rows still list every attachment's path, so files restored from any copy line up with them.
 
+### 7g. A restored tenant posts to Business
+
+A tenant with the accounting integration on sends a journal to Business for every cash movement. Business keeps those journals whatever happens to flow-ledger's database, so a restore can leave the two apart.
+
+1. Journals Business already holds stay in its ledger. Nothing needs re-sending: once the restored tenant is back, run `php artisan accounting:sync --tenants=<tenant id>` to bring every journal's status up to date from Business.
+2. Movements recorded after the backup and before the loss are gone from flow-ledger but may already be in Business. Open the tenant's External Journals list in Business, compare it with the restored cashbook for that window, and record the missing movements again in flow-ledger, or reverse their journals in Business. Tell the tenant's finance team which movements were affected.
+3. Journal identities are UUIDs, so new movements after the restore never collide with journals Business already has.
+
 ## 8. Rebuild drill (do it once before the demo, then every 6 months)
 
 Do a full 7d rebuild on a throwaway Linode, time it from "start" to "a user can log in and open a record", and record the result below. The latest measured time is the RTO in section 1. Delete the throwaway server and its data afterwards.

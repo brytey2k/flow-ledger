@@ -16,4 +16,5 @@ enum SettingKey: string
     case SsoDefaultBranch = 'sso_default_branch';
     case SsoStaffRole = 'sso_staff_role';
     case AccountingIntegration = 'accounting_integration';
+    case AccountingChangesCursor = 'accounting_changes_cursor';
 }
