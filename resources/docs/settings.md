@@ -1,7 +1,7 @@
 ---
 title: Settings
 description: "Branding, request defaults, retirement reminders, single sign-on, and the activity log."
-order: 10
+order: 11
 ---
 
 ## Branding {#branding}
@@ -21,6 +21,10 @@ Configure how persistent Flow Ledger is about unretired advances — see [Retire
 ## Single sign-on {#sso-settings}
 
 If your organization signs in through an identity provider, set the **Default Branch for SSO-Provisioned Users** — new accounts created automatically on first SSO sign-in are assigned here — and the **Staff Role Name**, the role name from your identity provider that Flow Ledger matches against to automatically link a new SSO user to an existing staff record.
+
+## Accounting integration {#accounting-integration}
+
+Under **Settings → Accounting Integration**, connect Flow Ledger to your general ledger in Business and pick the account each cash movement posts to. See [Accounting Integration](/docs/accounting-integration/) for what is posted and how to set it up.
 
 ## Activity log {#activity-log}
 

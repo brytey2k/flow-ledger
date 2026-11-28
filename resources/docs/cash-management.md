@@ -27,6 +27,8 @@ When cash comes in from the bank or another external source, open the branch's C
 
 ![The Add Receipt form](images/cash-management-add-receipt.webp "Record cash received from the bank or another source")
 
+If your organization posts to Business through the [Accounting Integration](/docs/accounting-integration/), each receipt is posted as a journal debiting the branch's cash account and crediting Cash in transit. Deleting a receipt sends a reversal of that journal. Disbursements and retirement settlements are posted too; see [What gets posted](/docs/accounting-integration/#what-gets-posted).
+
 ## Cash Count {#cash-count}
 
 A Cash Count reconciles the physical cash in a branch against what the Cashbook says the balance should be. It's diagnostic only — performing a count never changes the Cashbook balance itself.

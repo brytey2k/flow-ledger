@@ -14,6 +14,8 @@ use App\DTOs\Tenant\RetirementRequestItemDto;
 use App\DTOs\Tenant\WorkflowStageDto;
 use App\Enums\FeatureFlag;
 use App\Enums\Tenant\CurrencyDenominationType;
+use App\Enums\Tenant\LedgerAccountRole;
+use App\Enums\Tenant\LedgerPostingStatus;
 use App\Enums\Tenant\PaymentRequestType;
 use App\Enums\Tenant\PermissionKey;
 use App\Enums\Tenant\UserStatus;
@@ -21,6 +23,7 @@ use App\Interfaces\FeatureFlagServiceInterface;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Tenant;
+use App\Models\Tenant\AccountingAccountMapping;
 use App\Models\Tenant\Branch;
 use App\Models\Tenant\BranchClosure;
 use App\Models\Tenant\CashBalanceThreshold;
@@ -29,6 +32,7 @@ use App\Models\Tenant\CostCode;
 use App\Models\Tenant\Currency;
 use App\Models\Tenant\CurrencyDenomination;
 use App\Models\Tenant\Department;
+use App\Models\Tenant\LedgerPosting;
 use App\Models\Tenant\Level;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\Position;
@@ -48,6 +52,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Spatie\Permission\PermissionRegistrar;
 use Stancl\Tenancy\Jobs\DeleteDatabase;
@@ -78,6 +83,15 @@ class DemoDataService
 
     /** Local, fictional test password shared by every demo login. */
     public const string PASSWORD = 'password';
+
+    /** A made-up IAM organisation, so the demo can show the accounting integration switched on. */
+    private const string IDP_TENANT_ID = '5a7e4c1d-9b2f-4e8a-b6d3-0c1f2e3d4a5b';
+
+    /** A made-up Business address that is never on the allowed hosts, so no journal leaves the demo. */
+    private const string BUSINESS_URL = 'https://books.savanna-relief.example';
+
+    /** The cost code left without a Business account, so some demo journals wait for one. */
+    private const string UNMAPPED_COST_CODE = 'TRN-001';
 
     private const string EMAIL_DOMAIN = 'demo.test';
 
@@ -345,6 +359,7 @@ class DemoDataService
             $this->seedDepartmentsPositionsAndCostCodes();
             $this->seedUsersAndStaff();
             $this->seedWorkflowTemplates();
+            $this->seedAccountingIntegration();
 
             if (! $alreadySeeded) {
                 $this->seedCashbooks();
@@ -354,6 +369,7 @@ class DemoDataService
                 }
 
                 $this->seedCashCounts();
+                $this->answerDemoJournals();
             }
         } finally {
             $this->travelTo(null);
@@ -654,6 +670,100 @@ class DemoDataService
                 $reference,
                 $notes,
             ), $kofi));
+        }
+    }
+
+    /**
+     * Switch the accounting integration on and pick a Business account for every role, so each cash movement
+     * after the go-live day records its journal. The organisation id and the Business address are made up, and
+     * the address is never on the allowed hosts, so nothing is ever sent. Cost code TRN-001 is left without an
+     * account, to show a journal waiting for one. Settings a demo user has changed are kept.
+     */
+    private function seedAccountingIntegration(): void
+    {
+        $tenant = tenant();
+        if ($tenant instanceof Tenant && $tenant->getAttribute('idp_tenant_id') === null) {
+            $tenant->update(['idp_tenant_id' => self::IDP_TENANT_ID]);
+        }
+
+        $settings = app(SettingsService::class);
+        if ($settings->getAccountingIntegrationSettings()['base_url'] === null) {
+            $settings->setAccountingIntegrationSettings([
+                'enabled' => true,
+                'base_url' => self::BUSINESS_URL,
+                'live_from' => $this->realNow->copy()->subDays(90)->toDateString(),
+            ]);
+        }
+
+        $accounts = [
+            [LedgerAccountRole::StaffAdvances, null, 2101, '1150', 'Staff Advances'],
+            [LedgerAccountRole::CashClearing, null, 2102, '1190', 'Cash in Transit'],
+            [LedgerAccountRole::UncodedExpense, null, 2103, '6990', 'Suspense – Uncoded Expenses'],
+        ];
+
+        $cashAccount = 0;
+        foreach (self::BRANCHES as $code => [$name, , , $openingCash]) {
+            if ($openingCash !== null) {
+                $cashAccount++;
+                $accounts[] = [LedgerAccountRole::BranchCash, $this->branches[$code], 2110 + $cashAccount, '111' . $cashAccount, "Petty Cash – {$name}"];
+            }
+        }
+
+        $expenseAccount = 0;
+        foreach (CostCode::query()->where('code', '!=', self::UNMAPPED_COST_CODE)->orderBy('code')->get() as $costCode) {
+            $expenseAccount++;
+            $accounts[] = [LedgerAccountRole::Expense, $costCode, 2200 + $expenseAccount, (string) (6000 + $expenseAccount * 10), $costCode->name];
+        }
+
+        foreach ($accounts as [$role, $mappable, $accountId, $accountCode, $accountName]) {
+            AccountingAccountMapping::query()->firstOrCreate(
+                ['role' => $role, 'mappable_type' => $mappable?->getMorphClass(), 'mappable_id' => $mappable?->getKey()],
+                ['business_account_id' => $accountId, 'business_account_code' => $accountCode, 'business_account_name' => $accountName],
+            );
+        }
+    }
+
+    /**
+     * The demo has no Business, so Business's replies are written straight onto the recorded journals: those
+     * using the unmapped cost code wait for an account, the largest is held in Business for approval over the
+     * integration's per-entry limit, the newest has been received but not posted yet, and the rest are posted in
+     * the order they were recorded.
+     */
+    private function answerDemoJournals(): void
+    {
+        $unmappedCostCodeId = CostCode::query()->where('code', self::UNMAPPED_COST_CODE)->value('id');
+        $usesUnmappedCostCode = fn(LedgerPosting $posting): bool => collect($posting->source_snapshot['lines'])->contains(
+            fn(array $line): bool => ($line['cost_code_id'] ?? null) === $unmappedCostCodeId,
+        );
+        $postings = LedgerPosting::query()->oldest()->oldest('id')->get();
+        $answered = $postings->reject($usesUnmappedCostCode);
+
+        foreach ($postings->filter($usesUnmappedCostCode) as $posting) {
+            $posting->update([
+                'status' => LedgerPostingStatus::AwaitingMapping,
+                'last_error' => 'No Business account picked for expense under cost code ' . self::UNMAPPED_COST_CODE . '.',
+            ]);
+        }
+
+        $held = $answered->sortByDesc(fn(LedgerPosting $posting): float => (float) $posting->total())->first();
+        $newest = $answered->reject(fn(LedgerPosting $posting): bool => $posting->is($held))->last();
+        $journalNumber = 1040;
+        foreach ($answered as $posting) {
+            $reply = ['receipt_id' => (string) Str::uuid(), 'attempts' => 1, 'next_attempt_at' => null];
+
+            $posting->update(match (true) {
+                $posting->is($held) => [...$reply,
+                    'status' => LedgerPostingStatus::Blocked,
+                    'error_code' => 'amount_limit_exceeded',
+                    'last_error' => 'The journal is over the integration\'s per-entry limit and waits for approval.',
+                ],
+                $posting->is($newest) => [...$reply, 'status' => LedgerPostingStatus::Received],
+                default => [...$reply,
+                    'status' => LedgerPostingStatus::Posted,
+                    'journal_number' => 'JE-' . str_pad((string) $journalNumber++, 6, '0', STR_PAD_LEFT),
+                    'posted_at' => $posting->created_at?->copy()->addMinutes(2),
+                ],
+            });
         }
     }
 

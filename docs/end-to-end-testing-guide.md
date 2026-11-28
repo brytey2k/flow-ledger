@@ -1,6 +1,6 @@
 # Flow Ledger — End-to-End Testing Guide
 
-This guide walks through setting up the application from scratch and testing the complete request lifecycle: **Setup → Workflow Configuration → Payment Request → Approval → Disbursement → Retirement → Cashbook**.
+This guide walks through setting up the application from scratch and testing the complete request lifecycle: **Setup → Workflow Configuration → Payment Request → Approval → Disbursement → Retirement → Cashbook → General Ledger**.
 
 ---
 
@@ -18,7 +18,8 @@ This guide walks through setting up the application from scratch and testing the
 10. [Create a Retirement Request](#10-create-a-retirement-request)
 11. [Approve & Settle the Retirement](#11-approve--settle-the-retirement)
 12. [The Cashbook](#12-the-cashbook)
-13. [Status Reference](#13-status-reference)
+13. [Posting to the General Ledger](#13-posting-to-the-general-ledger)
+14. [Status Reference](#14-status-reference)
 
 ---
 
@@ -553,7 +554,46 @@ Click the trash icon on the entry row. The entry is removed and the balance is a
 
 ---
 
-## 13. Status Reference
+## 13. Posting to the General Ledger
+
+Optional: run this when a local Business and IAM are available. Every cash movement from sections 9 to 12 then becomes a journal in Business. The faked-HTTP tests in `tests/Feature/Accounting` cover delivery when they aren't.
+
+### Prerequisites
+
+1. **IAM:** register a confidential client-credentials client and grant it Business's product (`biz-soft`). The tenant must have an `idp_tenant_id`, set through single sign-on provisioning or the landlord tenant screen.
+2. **Business:** under **General Ledger → External Journals → Integrations**, register that client ID and enable it with submit, read, reconcile and reversal. Map the accounts Flow Ledger may post to: a cash account per branch, an expense account per cost code, Staff Advances, Cash in Transit and an uncoded-expense suspense account. Make sure the currency is active and the current period open.
+3. **Flow Ledger `.env`:**
+
+```dotenv
+ACCOUNTING_CLIENT_ID=<the IAM client id>
+ACCOUNTING_CLIENT_SECRET=<its secret>
+ACCOUNTING_ALLOWED_HOSTS=<tenant>.business.test
+ACCOUNTING_ALLOW_INSECURE_HTTP=true
+ACCOUNTING_BLOCK_PRIVATE_ADDRESSES=false
+```
+
+`ACCOUNTING_ALLOW_INSECURE_HTTP` and `ACCOUNTING_BLOCK_PRIVATE_ADDRESSES=false` are for local hosts only; production keeps HTTPS and public addresses. Run `php artisan config:clear` and a queue worker (`php artisan queue:work`), since journals are sent from the queue.
+
+### Connect
+
+1. Log in as a user with `ManageAccountingIntegration` and open **Settings → Accounting Integration**. **Business organisation** should show `biz-soft|<idp_tenant_id>`.
+2. Enter the **Business address**. Leave **Post movements from** empty, or set it to today.
+3. Click **Test connection**. Expect *"Connected: Business answered…"*.
+4. Pick an account for Staff advances, Cash in transit, Uncoded expense, each branch and each cost code. The pickers search Business's `/accounts`. Leave one cost code unpicked for step 5 below.
+5. Tick **Post cash movements to Business** and click **Save**.
+
+### Post and Check
+
+1. Disburse an expense, disburse an advance, settle its retirement, and record a manual receipt (sections 9 to 12).
+2. Open **Finance → Ledger Postings**. Each movement has one journal, shown as **Received by Business** within seconds.
+3. Run `php artisan accounting:sync` (the scheduler runs it every five minutes). Journals become **Posted**, with journal numbers matching **General Ledger → External Journals** in Business.
+4. Delete the manual receipt. A **Reverses an earlier journal** row appears; after sync, the original shows **Reversed**.
+5. Disburse an expense that uses the unpicked cost code. It shows **Waiting for an account**. Pick the account and save. The journal is sent at once.
+6. In Business, close the period for a journal's date before it posts. After sync it shows **Blocked in Business** with `accounting_period_unavailable`. Reopen the period and recover it in Business, and the next sync shows it **Posted**.
+
+---
+
+## 14. Status Reference
 
 ### Payment Request Statuses
 
@@ -616,3 +656,5 @@ Use this as your testing punch list:
 - [ ] Tested **send back** flow: approver sends back → requester resubmits → approval completes
 - [ ] Tested **rejection** flow: approver rejects → request cancelled
 - [ ] Tested an **expense** request (no retirement required — ends at disbursement)
+- [ ] (With Business) Test connection passes and every cash movement shows **Posted** after `accounting:sync`
+- [ ] (With Business) Deleting a manual receipt posts a reversal, and a journal with an unpicked cost code waits until its account is picked

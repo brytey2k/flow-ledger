@@ -3,15 +3,22 @@
 declare(strict_types=1);
 
 uses(Tests\TenantAppTestCase::class);
+use App\Enums\Tenant\LedgerAccountRole;
+use App\Enums\Tenant\LedgerPostingStatus;
+use App\Models\Tenant\AccountingAccountMapping;
 use App\Models\Tenant\Branch;
 use App\Models\Tenant\CashbookEntry;
 use App\Models\Tenant\CashCount;
+use App\Models\Tenant\CostCode;
+use App\Models\Tenant\LedgerPosting;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\RetirementRequest;
 use App\Models\Tenant\User;
 use App\Models\Tenant\WorkflowAction;
+use App\Services\AccountingIntegrationService;
 use App\Services\DemoDataService;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
@@ -53,4 +60,30 @@ test('the demo data service seeds people, workflows and requests in every state,
 
     expect(app(DemoDataService::class)->seed()['created'])->toBeFalse()
         ->and(PaymentRequest::count())->toBe(25);
+});
+
+test('the demo shows the accounting integration switched on, with journals in every state Business can answer', function () {
+    config(['mail.default' => 'array', 'queue.default' => 'sync']);
+    Storage::fake('local');
+    Http::preventStrayRequests();
+
+    app(DemoDataService::class)->seed();
+
+    $statuses = LedgerPosting::query()->pluck('status')->countBy(fn(LedgerPostingStatus $status): string => $status->value);
+    $awaiting = LedgerPosting::query()->where('status', LedgerPostingStatus::AwaitingMapping)->get();
+
+    expect(app(AccountingIntegrationService::class)->isActive())->toBeTrue()
+        ->and(AccountingAccountMapping::query()->where('role', LedgerAccountRole::BranchCash)->count())->toBe(5)
+        ->and(AccountingAccountMapping::query()->where('role', LedgerAccountRole::Expense)->whereHasMorph('mappable', CostCode::class, fn($query) => $query->where('code', 'TRN-001'))->exists())->toBeFalse()
+        ->and($statuses->keys()->sort()->values()->all())->toBe(['awaiting_mapping', 'blocked', 'posted', 'received'])
+        ->and($statuses['blocked'])->toBe(1)
+        ->and($statuses['received'])->toBe(1)
+        ->and($awaiting->every(fn(LedgerPosting $posting): bool => $posting->receipt_id === null))->toBeTrue()
+        ->and(LedgerPosting::query()->where('status', LedgerPostingStatus::Posted)->whereNull('journal_number')->exists())->toBeFalse()
+        ->and(LedgerPosting::query()->whereHasMorph('sourceable', CashbookEntry::class, fn($query) => $query->where('reference', 'like', 'OB-%'))->exists())->toBeFalse();
+
+    $count = LedgerPosting::query()->count();
+    app(DemoDataService::class)->seed();
+
+    expect(LedgerPosting::query()->count())->toBe($count);
 });

@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 description: "Common issues with requests, disbursements, and approvals — and how to reach support when you're stuck."
-order: 11
+order: 12
 ---
 
 ## A request won't submit {#cant-submit}
@@ -26,6 +26,16 @@ Check the **Approval Progress** stepper on the request. A stage marked **Blocked
 Ask an administrator to assign a different user to one of the stage's existing primary or fallback roles under [**Settings → Users**](/docs/roles-permissions/#creating-roles) and confirm that user's department and branch under [**Organisation → Staff**](/docs/branches/#staff). A user who can edit workflow templates can then open the Payment Request or Retirement Request and click **Retry approver resolution**. The stage becomes **Active** when someone qualifies; otherwise it stays blocked and no later stage proceeds.
 
 If the workflow version attached to the request has no usable fallback role, choose **Add one-request fallback**, select an eligible role, explain the exception, and apply it. This recovers only that request. Follow the persistent **Main workflow update required** notice to add the same fallback to a draft, then publish the draft to prevent future requests from becoming blocked. See [Keeping approvals independent](/docs/approval-workflows/#independent-approvals).
+
+## A journal isn't reaching Business {#ledger-postings}
+
+Open **Finance → Ledger Postings** and look at the journal's status and details. See [Following each journal](/docs/accounting-integration/#ledger-postings) for what each status means.
+
+- **Waiting for an account**: a role, branch or cost code in the journal has no Business account. Pick it under [**Settings → Accounting Integration**](/docs/accounting-integration/#setting-it-up). The journal is sent as soon as you save.
+- **Not sent yet** for over an hour: the details say why. Most often Business couldn't be reached, or the **Business address** isn't one Flow Ledger may send to; ask support to allow it. Click **Test connection** in Accounting Integration to check, then **Send now** on the journal.
+- **Blocked in Business** or **Failed in Business**: Business has the journal but can't post it, for example because the accounting period is closed. Your accountant resolves it in Business, and the status here updates on its own.
+- **Conflict** or **Refused as invalid**: Business refused the journal itself. Contact support with the journal's details.
+- Nothing appears at all: check that **Post cash movements to Business** is ticked, that the movement is dated on or after **Post movements from**, and that **Business organisation** shows your organisation.
 
 ## Contact support {#support}
 

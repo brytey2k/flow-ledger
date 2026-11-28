@@ -45,6 +45,8 @@ Once fully approved, anyone with permission clicks **Mark as Settled**, optional
 
 ![An approved retirement with the Mark as Settled panel](images/retirement-requests-approved.webp "Settling a refund records the money coming back into the cashbook")
 
+With the [Accounting Integration](/docs/accounting-integration/) on, settling also posts a journal to your general ledger in Business: the retired items to their expense accounts, against Staff advances, with any difference paid out or refunded through the branch's cash account. A retirement settled with nothing spent moves the advance back from Staff advances to branch cash.
+
 If the cashbook doesn't have enough balance to cover a "pay to staff" settlement, you'll see *"Insufficient cashbook balance to settle this retirement."* and need to top up the cashbook first.
 
 ## Retirement reminders {#reminders}
