@@ -5,9 +5,11 @@ declare(strict_types=1);
 use App\Console\Commands\CheckBackups;
 use App\Console\Commands\CheckHeartbeat;
 use App\Console\Commands\RecordHeartbeat;
+use App\Console\Commands\RecoverLedgerPostings;
 use App\Console\Commands\RefreshTenantHealth;
 use App\Console\Commands\RunBackups;
 use App\Console\Commands\SendRetirementReminders;
+use App\Console\Commands\SyncLedgerPostings;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -58,6 +60,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command(RefreshTenantHealth::class)->everyTenMinutes()->withoutOverlapping(30);
         $schedule->command(RecordHeartbeat::class)->everyMinute();
         $schedule->command(CheckHeartbeat::class)->everyFiveMinutes();
+        $schedule->command(RecoverLedgerPostings::class)->everyMinute()->withoutOverlapping(10);
+        $schedule->command(SyncLedgerPostings::class)->everyFiveMinutes()->withoutOverlapping(30);
     })
     ->withExceptions(static function (Exceptions $exceptions): void {
         Integration::handles($exceptions);

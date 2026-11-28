@@ -255,10 +255,11 @@ class SettingsService
     }
 
     /**
-     * Whether this tenant posts its cash movements to Business, and the first day it does: movements dated
-     * before `live_from` were already in the ledger as opening balances when the integration went live.
+     * Whether this tenant posts its cash movements to Business, where its Business organisation is, and the
+     * first day it posts: movements dated before `live_from` were already in the ledger as opening balances
+     * when the integration went live.
      *
-     * @return array{enabled: bool, live_from: string|null}
+     * @return array{enabled: bool, base_url: string|null, live_from: string|null}
      */
     public function getAccountingIntegrationSettings(): array
     {
@@ -266,11 +267,12 @@ class SettingsService
 
         return [
             'enabled' => (bool) ($setting['enabled'] ?? false),
+            'base_url' => isset($setting['base_url']) && is_string($setting['base_url']) ? $setting['base_url'] : null,
             'live_from' => isset($setting['live_from']) && is_string($setting['live_from']) ? $setting['live_from'] : null,
         ];
     }
 
-    /** @param array{enabled: bool, live_from: string|null} $data */
+    /** @param array{enabled: bool, base_url: string|null, live_from: string|null} $data */
     public function setAccountingIntegrationSettings(array $data): void
     {
         $oldSettings = $this->getAccountingIntegrationSettings();
@@ -278,5 +280,26 @@ class SettingsService
         $this->repository->set(SettingKey::AccountingIntegration, $data);
 
         $this->logSettingChange(SettingKey::AccountingIntegration, $oldSettings, $this->getAccountingIntegrationSettings());
+    }
+
+    /**
+     * How far this tenant has read Business's change feed, and for which Business destination: a cursor means
+     * nothing to a different Business organisation.
+     *
+     * @return array{destination: string|null, cursor: int}
+     */
+    public function getAccountingChangesCursor(): array
+    {
+        $setting = $this->repository->get(SettingKey::AccountingChangesCursor) ?? [];
+
+        return [
+            'destination' => isset($setting['destination']) && is_string($setting['destination']) ? $setting['destination'] : null,
+            'cursor' => isset($setting['cursor']) && is_int($setting['cursor']) ? $setting['cursor'] : 0,
+        ];
+    }
+
+    public function setAccountingChangesCursor(string $destination, int $cursor): void
+    {
+        $this->repository->set(SettingKey::AccountingChangesCursor, ['destination' => $destination, 'cursor' => $cursor]);
     }
 }

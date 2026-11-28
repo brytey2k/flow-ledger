@@ -78,6 +78,12 @@ Items in `[ brackets ]` are details to fill in before sharing.
 - Backups are encrypted **before they leave the server**.
 - Fields such as phone numbers and bank or mobile-money numbers are not individually encrypted yet. **Planned.**
 
+**To the general ledger.** A customer who also uses the Business accounting app can have each cash movement posted to its Business ledger. This is off unless the platform team offers it and the customer switches it on.
+- **What is sent:** one journal per movement, holding amounts, dates, currency, the Business account each line posts to, request or receipt references, and cost code names. Staff names and personal details are not sent.
+- **How it is authorised:** each request carries a short-lived client-credentials token from the identity provider. The token is scoped to that customer's Business organisation, so it cannot post to another.
+- **Where it can go:** the token is sent only to Business hosts the platform team has listed (`ACCOUNTING_ALLOWED_HOSTS`), only over HTTPS, and never to a host that resolves to a private or reserved address. Redirects are not followed.
+- **Integrity:** every journal is frozen before it is first sent and re-sent unchanged. Business's receipt must echo the journal's fingerprint before flow-ledger trusts it. Every posting, its status in Business and any error are kept with the customer's data.
+
 **Uploads.** File type and size are checked on upload. Files are only served to signed-in users with access to the record.
 
 ## 7. Backup and disaster recovery
