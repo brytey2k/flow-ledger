@@ -6,6 +6,7 @@ namespace App\Models\Tenant;
 
 use App\Enums\Tenant\LedgerPostingKind;
 use App\Enums\Tenant\LedgerPostingStatus;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -86,5 +87,21 @@ class LedgerPosting extends Model
     public function reversal(): HasOne
     {
         return $this->hasOne(self::class, 'reverses_posting_id');
+    }
+
+    /** Business doesn't hold it yet, and nothing stops flow-ledger sending it. */
+    public function canBeSentNow(): bool
+    {
+        return $this->receipt_id === null
+            && in_array($this->status, [LedgerPostingStatus::Pending, LedgerPostingStatus::AwaitingMapping], true);
+    }
+
+    /** What the journal moves: the sum of its debits, which equals its credits. */
+    public function total(): string
+    {
+        return Money::sum(array_map(
+            fn(array $line): string => $line['amount'],
+            array_filter($this->source_snapshot['lines'], fn(array $line): bool => $line['side'] === 'debit'),
+        ));
     }
 }

@@ -20,6 +20,8 @@ return [
     'roles' => 'Roles',
     'currencies' => 'Devises',
     'cash_balance_thresholds' => 'Alertes de solde de caisse',
+    'accounting_integration' => 'Intégration comptable',
+    'ledger_postings' => 'Écritures comptables',
     'workflows' => 'Workflows',
     'reports' => 'Rapports',
     'activity_log' => 'Journal d activite',

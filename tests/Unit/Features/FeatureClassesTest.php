@@ -40,10 +40,10 @@ test('delegate identity to idp name matches enum', function () {
     $feature = new DelegateIdentityToIdp();
     expect($feature->name)->toBe(FeatureFlag::DelegateIdentityToIdp->value);
 });
-test('accounting integration resolve returns false', function () {
+test('accounting integration resolve returns true', function () {
     $feature = new AccountingIntegration();
 
-    expect($feature->resolve(null))->toBeFalse();
+    expect($feature->resolve(null))->toBeTrue();
 });
 test('accounting integration name matches enum', function () {
     $feature = new AccountingIntegration();

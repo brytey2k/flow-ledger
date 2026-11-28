@@ -1,4 +1,5 @@
 import TomSelect from 'tom-select';
+import { initializeAccountingSettings } from './accounting-settings';
 import Alpine from 'alpinejs';
 
 const THEME_STORAGE_KEY = 'sgh-theme';
@@ -210,6 +211,8 @@ window.Alpine = Alpine;
 Alpine.start();
 
 document.addEventListener('DOMContentLoaded', () => {
+    initializeAccountingSettings();
+
     document.querySelectorAll('[data-tom-select]').forEach((el) => {
         new TomSelect(el, {
             plugins: el.multiple ? ['remove_button'] : [],
