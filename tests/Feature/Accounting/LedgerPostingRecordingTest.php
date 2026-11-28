@@ -106,7 +106,7 @@ test('a manual receipt records a journal dated on the receipt', function () {
         ->and($posting->source_snapshot['date'])->toBe(today()->subDays(2)->toDateString())
         ->and($posting->source_snapshot['reference'])->toBe('BANK-1');
 });
-test('nothing is recorded while the landlord has not offered the integration', function () {
+test('nothing is recorded once a landlord has withdrawn the integration', function () {
     Feature::for($this->tenant)->deactivate(AccountingIntegration::class);
     fundedCashbookForRecordingTest();
 

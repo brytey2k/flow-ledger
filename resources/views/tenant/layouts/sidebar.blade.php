@@ -1,6 +1,8 @@
 @php
     use App\Enums\Tenant\PermissionKey;
+    use App\Services\AccountingIntegrationService;
 
+    $accountingIntegrationOffered = app(AccountingIntegrationService::class)->isOffered();
     $tenantName = tenant()->name ?? config('app.name');
     $tenantInitials = collect(preg_split('/\s+/', trim($tenantName)))
         ->filter()
@@ -127,6 +129,17 @@
                     </a>
                 @endcan
 
+                @if($accountingIntegrationOffered)
+                    @can(PermissionKey::ViewLedgerPostings->value)
+                        <a href="{{ route('ledger-postings.index') }}" class="sgh-nav-item gap-2.5 {{ request()->routeIs('ledger-postings.*') ? 'active' : '' }}">
+                            <span class="sgh-nav-icon">
+                                <x-tabler-book class="size-4" />
+                            </span>
+                            <span class="sgh-nav-title text-nowrap">{{ __('navigation.ledger_postings') }}</span>
+                        </a>
+                    @endcan
+                @endif
+
                 {{-- Approvals --}}
                 @can(PermissionKey::ApproveRequests->value)
                     <a href="{{ route('approvals.index') }}" class="sgh-nav-item gap-2.5 {{ request()->routeIs('approvals.*') ? 'active' : '' }}">
@@ -213,7 +226,7 @@
                 @endcanany
 
                 {{-- Settings --}}
-                @canany([PermissionKey::AccessUsers->value, PermissionKey::AccessRoles->value, PermissionKey::AccessCurrencies->value, PermissionKey::AccessWorkflowTemplates->value, PermissionKey::AccessActivityLog->value, PermissionKey::AccessSettings->value])
+                @canany([PermissionKey::AccessUsers->value, PermissionKey::AccessRoles->value, PermissionKey::AccessCurrencies->value, PermissionKey::AccessWorkflowTemplates->value, PermissionKey::AccessActivityLog->value, PermissionKey::AccessSettings->value, PermissionKey::ManageAccountingIntegration->value])
                     <div class="sgh-nav-heading">
                         {{ __('navigation.sections.settings') }}
                     </div>
@@ -252,6 +265,20 @@
                         </span>
                         <span class="sgh-nav-title text-nowrap">{{ __('navigation.cash_balance_thresholds') }}</span>
                     </a>
+                    @endcan
+
+                    @if($accountingIntegrationOffered)
+                        @can(PermissionKey::ManageAccountingIntegration->value)
+                            <a href="{{ route('accounting-integration.edit') }}" class="sgh-nav-item gap-2.5 {{ request()->routeIs('accounting-integration.*') ? 'active' : '' }}">
+                                <span class="sgh-nav-icon">
+                                    <x-tabler-plug-connected class="size-4" />
+                                </span>
+                                <span class="sgh-nav-title text-nowrap">{{ __('navigation.accounting_integration') }}</span>
+                            </a>
+                        @endcan
+                    @endif
+
+                    @can(PermissionKey::AccessSettings->value)
                         <a href="{{ route('settings.index') }}" class="sgh-nav-item gap-2.5 {{ request()->routeIs('settings.*') ? 'active' : '' }}">
                         <span class="sgh-nav-icon">
                             <x-tabler-settings-filled class="size-4" />

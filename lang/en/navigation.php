@@ -20,6 +20,8 @@ return [
     'roles' => 'Roles',
     'currencies' => 'Currencies',
     'cash_balance_thresholds' => 'Cash Balance Alerts',
+    'accounting_integration' => 'Accounting Integration',
+    'ledger_postings' => 'Ledger Postings',
     'settings' => 'Settings',
     'workflows' => 'Workflows',
     'reports' => 'Reports',

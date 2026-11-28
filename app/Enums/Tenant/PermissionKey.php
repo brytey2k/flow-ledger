@@ -83,6 +83,10 @@ enum PermissionKey: string
     case CreateCashbookEntry = 'create cashbook entry';
     case DeleteCashbookEntry = 'delete cashbook entry';
 
+    // Accounting integration
+    case ManageAccountingIntegration = 'manage accounting integration';
+    case ViewLedgerPostings = 'view ledger postings';
+
     // Currency Denominations
     case ManageCurrencyDenominations = 'manage currency denominations';
 
@@ -134,14 +138,15 @@ enum PermissionKey: string
             self::SettleRetirements => PermissionCategory::Workflow,
 
             self::AccessCashbook, self::CreateCashbookEntry,
-            self::DeleteCashbookEntry => PermissionCategory::Cashbook,
+            self::DeleteCashbookEntry, self::ViewLedgerPostings => PermissionCategory::Cashbook,
 
             self::AccessCashCount, self::CreateCashCount,
             self::DeleteCashCount => PermissionCategory::CashCount,
 
             self::AccessReports => PermissionCategory::Reports,
 
-            self::AccessSettings, self::AccessActivityLog => PermissionCategory::SettingsAndActivity,
+            self::AccessSettings, self::AccessActivityLog,
+            self::ManageAccountingIntegration => PermissionCategory::SettingsAndActivity,
         };
     }
 }

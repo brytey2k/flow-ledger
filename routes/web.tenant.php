@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\Tenant\PermissionKey;
+use App\Http\Controllers\Web\Tenant\AccountingIntegrationSettingsController;
 use App\Http\Controllers\Web\Tenant\ActivityLogController;
 use App\Http\Controllers\Web\Tenant\AppsController;
 use App\Http\Controllers\Web\Tenant\AttachmentsController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Web\Tenant\DepartmentsController;
 use App\Http\Controllers\Web\Tenant\DisbursementsController;
 use App\Http\Controllers\Web\Tenant\DocumentationController;
 use App\Http\Controllers\Web\Tenant\ImpersonationController;
+use App\Http\Controllers\Web\Tenant\LedgerPostingsController;
 use App\Http\Controllers\Web\Tenant\LevelController;
 use App\Http\Controllers\Web\Tenant\LocaleController;
 use App\Http\Controllers\Web\Tenant\PaymentRequestAttachmentsController;
@@ -729,6 +731,28 @@ Route::middleware([
         Route::delete('/cash-balance-thresholds/{threshold}', [CashBalanceThresholdController::class, 'destroy'])
             ->can(PermissionKey::AccessSettings->value)
             ->name('cash-balance-thresholds.destroy');
+
+        // Accounting integration
+        Route::get('/settings/accounting', [AccountingIntegrationSettingsController::class, 'edit'])
+            ->can(PermissionKey::ManageAccountingIntegration->value)
+            ->name('accounting-integration.edit');
+        Route::put('/settings/accounting', [AccountingIntegrationSettingsController::class, 'update'])
+            ->can(PermissionKey::ManageAccountingIntegration->value)
+            ->name('accounting-integration.update');
+        Route::get('/settings/accounting/accounts', [AccountingIntegrationSettingsController::class, 'accounts'])
+            ->can(PermissionKey::ManageAccountingIntegration->value)
+            ->middleware('throttle:30,1')
+            ->name('accounting-integration.accounts');
+        Route::post('/settings/accounting/test', [AccountingIntegrationSettingsController::class, 'test'])
+            ->can(PermissionKey::ManageAccountingIntegration->value)
+            ->middleware('throttle:10,1')
+            ->name('accounting-integration.test');
+        Route::get('/ledger-postings', [LedgerPostingsController::class, 'index'])
+            ->can(PermissionKey::ViewLedgerPostings->value)
+            ->name('ledger-postings.index');
+        Route::post('/ledger-postings/{ledgerPosting}/retry', [LedgerPostingsController::class, 'retry'])
+            ->can(PermissionKey::ManageAccountingIntegration->value)
+            ->name('ledger-postings.retry');
 
         Route::get('/settings', [SettingsController::class, 'index'])
             ->can(PermissionKey::AccessSettings->value)

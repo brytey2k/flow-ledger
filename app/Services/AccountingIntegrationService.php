@@ -10,9 +10,9 @@ use App\Models\Tenant\LedgerPosting;
 use Laravel\Pennant\Feature;
 
 /**
- * Whether the current tenant posts its cash movements to the Business general ledger: a landlord must have
- * offered the integration, the tenant must have switched it on, and the tenant must be linked to IAM, which
- * is how Business recognises which of its organisations a journal belongs to.
+ * Whether the current tenant posts its cash movements to the Business general ledger: the tenant must have
+ * switched the integration on (it starts off), a landlord must not have withdrawn it, and the tenant must be
+ * linked to IAM, which is how Business recognises which of its organisations a journal belongs to.
  *
  * @phpstan-import-type Destination from LedgerPosting
  */
@@ -26,12 +26,17 @@ class AccountingIntegrationService
 
     public function isActive(): bool
     {
+        return $this->isOffered()
+            && tenant('idp_tenant_id') !== null
+            && $this->settings->getAccountingIntegrationSettings()['enabled'];
+    }
+
+    /** Whether this tenant is offered the integration at all, so its screens are shown. A landlord can withdraw it. */
+    public function isOffered(): bool
+    {
         $tenant = tenant();
 
-        return $tenant instanceof Tenant
-            && $tenant->idp_tenant_id !== null
-            && Feature::for($tenant)->active(AccountingIntegration::class)
-            && $this->settings->getAccountingIntegrationSettings()['enabled'];
+        return $tenant instanceof Tenant && Feature::for($tenant)->active(AccountingIntegration::class);
     }
 
     /**
