@@ -12,6 +12,13 @@ return [
         'action' => 'Définir votre mot de passe',
     ],
 
+    'ledger_reconciliation' => [
+        'subject' => '{1} Un écart entre flow-ledger et Business pour :month|[2,*] :count écarts entre flow-ledger et Business pour :month',
+        'found' => '{1} Le rapprochement de la nuit a trouvé un écart entre flow-ledger et Business pour :month.|[2,*] Le rapprochement de la nuit a trouvé :count écarts entre flow-ledger et Business pour :month.',
+        'next' => 'Ouvrez le rapprochement pour voir chaque écart et qui doit agir.',
+        'action' => 'Ouvrir le rapprochement',
+    ],
+
     'low_cash_balance' => [
         'subject' => '⚠️ Alerte solde de caisse faible : :branch',
         'greeting' => 'Bonjour,',

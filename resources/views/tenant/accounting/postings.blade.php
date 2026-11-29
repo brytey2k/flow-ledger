@@ -35,12 +35,18 @@
                 {{ __('accounting.postings.subtitle') }}
             </div>
         </div>
-        @can(\App\Enums\Tenant\PermissionKey::ManageAccountingIntegration->value)
-            <a href="{{ route('accounting-integration.edit') }}" class="sgh-btn sgh-btn-outline">
-                <x-tabler-settings-filled />
-                {{ __('accounting.settings.title') }}
+        <div class="flex items-center gap-2.5">
+            <a href="{{ route('ledger-postings.reconciliation') }}" class="sgh-btn sgh-btn-outline">
+                <x-tabler-scale />
+                {{ __('accounting.reconciliation.title') }}
             </a>
-        @endcan
+            @can(\App\Enums\Tenant\PermissionKey::ManageAccountingIntegration->value)
+                <a href="{{ route('accounting-integration.edit') }}" class="sgh-btn sgh-btn-outline">
+                    <x-tabler-settings-filled />
+                    {{ __('accounting.settings.title') }}
+                </a>
+            @endcan
+        </div>
     </div>
 </div>
 
@@ -53,6 +59,18 @@
             </div>
         </div>
     @endunless
+
+    @if($reconciliationAlert !== null)
+        <div class="sgh-alert sgh-alert-light sgh-alert-warning mb-5">
+            <span class="sgh-alert-icon"><x-tabler-scale class="text-xl" /></span>
+            <div class="sgh-alert-content">
+                <div class="sgh-alert-description">
+                    {{ __('accounting.reconciliation.banner', ['month' => $reconciliationAlert->period->translatedFormat('F Y')]) }}
+                    <a href="{{ route('ledger-postings.reconciliation', ['month' => $reconciliationAlert->period->format('Y-m')]) }}" class="sgh-link">{{ __('accounting.reconciliation.banner_action') }}</a>
+                </div>
+            </div>
+        </div>
+    @endif
 
     <div class="mb-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         @foreach($summary as $tile)

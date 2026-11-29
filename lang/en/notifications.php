@@ -12,6 +12,13 @@ return [
         'action' => 'Set Your Password',
     ],
 
+    'ledger_reconciliation' => [
+        'subject' => '{1} One difference between flow-ledger and Business for :month|[2,*] :count differences between flow-ledger and Business for :month',
+        'found' => '{1} The nightly reconciliation found one way flow-ledger and Business disagree about :month.|[2,*] The nightly reconciliation found :count ways flow-ledger and Business disagree about :month.',
+        'next' => 'Open the reconciliation to see each one and who should act on it.',
+        'action' => 'Open the reconciliation',
+    ],
+
     'low_cash_balance' => [
         'subject' => '⚠️ Low Cash Balance Alert: :branch',
         'greeting' => 'Hello,',

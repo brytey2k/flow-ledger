@@ -96,7 +96,11 @@ class LedgerPosting extends Model
             && in_array($this->status, [LedgerPostingStatus::Pending, LedgerPostingStatus::AwaitingMapping, LedgerPostingStatus::Unprepared], true);
     }
 
-    /** What the journal moves: the sum of its debits, which equals its credits. */
+    /**
+     * What the journal moves: the sum of its debits, which equals its credits.
+     *
+     * @return numeric-string
+     */
     public function total(): string
     {
         return Money::sum(array_map(

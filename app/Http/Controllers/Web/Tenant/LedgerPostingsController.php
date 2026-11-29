@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Enums\Tenant\LedgerPostingStatus;
+use App\Enums\Tenant\LedgerReconciliationStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\IndexFilterRequest;
 use App\Models\Tenant\LedgerPosting;
+use App\Models\Tenant\LedgerReconciliation;
 use App\Services\AccountingIntegrationService;
 use App\Services\LedgerDeliveryService;
 use App\Services\LedgerPostingService;
@@ -48,6 +50,12 @@ class LedgerPostingsController extends Controller
             'counts' => $counts,
             'stalePending' => LedgerPosting::query()->where('status', LedgerPostingStatus::Pending)->whereNull('receipt_id')->where('created_at', '<', now()->subHour())->count(),
             'isActive' => $this->integration->isActive(),
+            // The newest of this month and last that disagreed with Business, or couldn't read it.
+            'reconciliationAlert' => LedgerReconciliation::query()
+                ->whereDate('period', '>=', now()->startOfMonth()->subMonth()->toDateString())
+                ->where('status', '!=', LedgerReconciliationStatus::Matched)
+                ->latest('period')
+                ->first(),
         ]);
     }
 

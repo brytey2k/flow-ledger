@@ -31,6 +31,17 @@ class AccountingIntegrationService
             && $this->settings->getAccountingIntegrationSettings()['enabled'];
     }
 
+    /**
+     * Whether accounting work has a queue worker to run on. Without one it is left to the scheduled commands,
+     * so no request ever waits on Business.
+     */
+    public function hasQueueWorker(): bool
+    {
+        $connection = config()->string('accounting-integration.queue_connection');
+
+        return in_array(config("queue.connections.{$connection}.driver"), ['database', 'redis', 'beanstalkd', 'sqs'], true);
+    }
+
     /** Whether this tenant is offered the integration at all, so its screens are shown. A landlord can withdraw it. */
     public function isOffered(): bool
     {

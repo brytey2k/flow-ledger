@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Console\Commands\CheckBackups;
 use App\Console\Commands\CheckHeartbeat;
+use App\Console\Commands\ReconcileLedgerPostings;
 use App\Console\Commands\RecordHeartbeat;
 use App\Console\Commands\RecoverLedgerPostings;
 use App\Console\Commands\RefreshTenantHealth;
@@ -62,6 +63,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command(CheckHeartbeat::class)->everyFiveMinutes();
         $schedule->command(RecoverLedgerPostings::class)->everyMinute()->withoutOverlapping(10);
         $schedule->command(SyncLedgerPostings::class)->everyFiveMinutes()->withoutOverlapping(30);
+        $schedule->command(ReconcileLedgerPostings::class)->dailyAt('02:30')->withoutOverlapping(60);
     })
     ->withExceptions(static function (Exceptions $exceptions): void {
         Integration::handles($exceptions);

@@ -5,18 +5,21 @@ declare(strict_types=1);
 uses(Tests\TenantAppTestCase::class);
 use App\Enums\Tenant\LedgerAccountRole;
 use App\Enums\Tenant\LedgerPostingStatus;
+use App\Enums\Tenant\LedgerReconciliationStatus;
 use App\Models\Tenant\AccountingAccountMapping;
 use App\Models\Tenant\Branch;
 use App\Models\Tenant\CashbookEntry;
 use App\Models\Tenant\CashCount;
 use App\Models\Tenant\CostCode;
 use App\Models\Tenant\LedgerPosting;
+use App\Models\Tenant\LedgerReconciliation;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\RetirementRequest;
 use App\Models\Tenant\User;
 use App\Models\Tenant\WorkflowAction;
 use App\Services\AccountingIntegrationService;
 use App\Services\DemoDataService;
+use App\Services\SettingsService;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -81,6 +84,16 @@ test('the demo shows the accounting integration switched on, with journals in ev
         ->and($awaiting->every(fn(LedgerPosting $posting): bool => $posting->receipt_id === null))->toBeTrue()
         ->and(LedgerPosting::query()->where('status', LedgerPostingStatus::Posted)->whereNull('journal_number')->exists())->toBeFalse()
         ->and(LedgerPosting::query()->whereHasMorph('sourceable', CashbookEntry::class, fn($query) => $query->where('reference', 'like', 'OB-%'))->exists())->toBeFalse();
+
+    $reconciliation = LedgerReconciliation::query()->sole();
+    $unsent = CashbookEntry::query()->findOrFail($reconciliation->differences[0]['cashbook_entry_id']);
+    expect($reconciliation->status)->toBe(LedgerReconciliationStatus::Differences)
+        ->and($reconciliation->differences[0]['type'])->toBe('never_sent')
+        ->and(LedgerPosting::query()->where('sourceable_type', $unsent->getMorphClass())->where('sourceable_id', $unsent->id)->exists())->toBeFalse()
+        ->and($reconciliation->totals['GHS']['posted_total'])->toBe($reconciliation->totals['GHS']['business_ledger_total'])
+        ->and($reconciliation->account_totals)->not->toBeEmpty()
+        ->and(collect($reconciliation->account_totals)->every(fn(array $account): bool => LedgerReconciliation::accountAgrees($account)))->toBeTrue()
+        ->and(app(SettingsService::class)->getAccountingIntegrationSettings()['enabled'])->toBeTrue();
 
     $count = LedgerPosting::query()->count();
     app(DemoDataService::class)->seed();

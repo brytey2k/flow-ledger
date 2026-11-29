@@ -54,7 +54,7 @@ When you save, Flow Ledger checks each newly picked account with Business. If Bu
 
 Flow Ledger only sends movements dated on or after **Post movements from**. Everything before that day, such as each branch's cash on hand and advances not yet retired, belongs in the opening balances your finance team enters in Business. That way nothing is counted twice.
 
-Leave **Post movements from** empty to send every movement from the moment the integration is switched on.
+Leave **Post movements from** empty to start on the day you switch the integration on; Flow Ledger fills in that day when you save.
 
 ## Following each journal {#ledger-postings}
 
@@ -80,7 +80,37 @@ For a journal Business doesn't have yet, **Send now** sends it straight away ins
 
 Untick **Post cash movements to Business** and save to stop posting. Flow Ledger then works exactly as it does without the integration: nothing is recorded for Business and nothing is sent, not even journals still waiting to go.
 
-Movements made while it's off are never sent, even after you switch it back on, so your finance team posts them in Business by hand. Journals recorded before you switched it off are sent once it's back on. If a movement that already reached Business is undone while it's off, its reversal is kept and sent then too.
+Movements made while it's off are never sent, even after you switch it back on, so your finance team posts them in Business by hand. [Reconciliation](#reconciliation) lists each one. Journals recorded before you switched it off are sent once it's back on. If a movement that already reached Business is undone while it's off, its reversal is kept and sent then too.
+
+## Reconciliation {#reconciliation}
+
+Every night, Flow Ledger reconciles this month and last with Business. Open **Finance → Ledger Postings** and click **Reconciliation** to see the result for any month since go-live.
+
+![The Reconciliation page](images/accounting-integration-reconciliation.webp "The month's totals on both sides, and each difference with what to do")
+
+The **Totals** table compares, for each currency, what Flow Ledger recorded and what Business received. It then compares what Flow Ledger shows as posted with what Business's ledger actually posted. When those last two agree, they show in green.
+
+The **By account** table goes a level deeper: for each Business account, the debits and credits Flow Ledger's posted journals made to it, next to what Business's ledger holds for those same journals. An account that doesn't agree shows in red.
+
+Each reconciliation also:
+
+- **Corrects statuses.** If Business posted a journal but Flow Ledger hadn't heard yet, its status is brought up to date.
+- **Counts journals not sent yet.** These are already on the Ledger Postings tiles, so they aren't listed as differences.
+
+Anything else is listed under **Differences**:
+
+| Difference | What it means | Who acts |
+|---|---|---|
+| **Never sent to Business** | A cash movement on or after go-live that has no journal, usually because it was made while the integration was switched off. | Your finance team posts it in Business by hand. |
+| **Missing in Business** | Business received the journal but no longer lists it. | Contact support. |
+| **Unknown to flow-ledger** | Business holds a journal from Flow Ledger that Flow Ledger has no record of, for example after a restore. | Contact support. |
+| **Amounts differ** | Both sides hold the journal, with a different amount or currency. | Contact support. |
+| **Account totals differ** | The debits or credits posted to one Business account differ from Business's ledger. The amounts shown are debits less credits. | Check the other differences first, then ask your accountant. |
+| **Ledger totals differ** | The month's posted total in one currency differs from Business's ledger. Only shown when Business can't break its ledger down by account. | Check the other differences first, then ask your accountant. |
+
+When a reconciliation finds differences, everyone with the *Manage accounting integration* permission is emailed, and a warning appears on Ledger Postings. You're emailed once for each new set of differences, not every night. To check again straight away, for example after your accountant has fixed something, click **Reconcile now**.
+
+The account figures cover only the journals Flow Ledger sent. Your general ledger accounts also carry entries Flow Ledger never sends, such as opening balances, bank postings and your accountant's own journals, so an account's balance in Business isn't expected to match these figures or Flow Ledger's cashbooks.
 
 ## Corrections {#corrections}
 
