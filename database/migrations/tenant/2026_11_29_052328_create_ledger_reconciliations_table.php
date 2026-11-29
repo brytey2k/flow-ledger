@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /*
- * The latest reconciliation of one month's journals against Business: what each side holds, the differences
- * found, and which set of differences people were last told about.
+ * The latest reconciliation of one month's journals against Business: what each side holds, per currency and
+ * per Business account, the differences found, and which set of differences people were last told about.
  */
 return new class extends Migration {
     public function up(): void
@@ -19,6 +19,7 @@ return new class extends Migration {
             $table->date('period')->unique();
             $table->string('status', 20);
             $table->jsonb('totals')->default('{}');
+            $table->jsonb('account_totals')->default('[]');
             $table->jsonb('differences')->default('[]');
             $table->unsignedInteger('difference_count')->default(0);
             $table->unsignedInteger('corrected_count')->default(0);

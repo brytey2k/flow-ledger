@@ -6,6 +6,7 @@ uses(Tests\TenantAppTestCase::class);
 use App\Enums\Tenant\LedgerPostingStatus;
 use App\Enums\Tenant\LedgerReconciliationStatus;
 use App\Features\AccountingIntegration;
+use App\Models\Tenant\AccountingAccountMapping;
 use App\Models\Tenant\Cashbook;
 use App\Models\Tenant\CashbookEntry;
 use App\Models\Tenant\LedgerPosting;
@@ -26,6 +27,8 @@ use Laravel\Pennant\Feature;
 const RECONCILIATION_BUSINESS_URL = 'https://acme.business.example.com';
 const RECONCILIATION_JOURNALS_URL = RECONCILIATION_BUSINESS_URL . '/api/v1/external-journals/journals';
 const RECONCILIATION_TOTALS_URL = RECONCILIATION_BUSINESS_URL . '/api/v1/external-journals/reconciliation';
+const RECONCILIATION_ADVANCES_ACCOUNT = 2101;
+const RECONCILIATION_CASH_ACCOUNT = 2111;
 
 beforeEach(function () {
     config(['cache.default' => 'array']);
@@ -48,15 +51,44 @@ afterEach(function () {
     Feature::for($this->tenant)->forget(AccountingIntegration::class);
 });
 
-/** A journal Business has received and posted. */
+/** A journal Business has received and posted: an advance of 100.00 paid from the branch's cash. */
 function sentPostingForReconciliationTest(array $attributes = []): LedgerPosting
 {
+    $externalId = 'flow-ledger:posting:' . Str::uuid()->toString();
+    $line = fn(int $accountId, string $side): array => ['account_id' => $accountId, 'side' => $side, 'amount' => '100.00', 'description' => null, 'project_code' => null, 'cost_center_code' => null];
+
     return LedgerPosting::factory()->create([
+        'external_id' => $externalId,
         'status' => LedgerPostingStatus::Posted,
         'receipt_id' => (string) Str::uuid(),
         'journal_number' => 'JE-000041',
+        'payload' => [
+            'external_id' => $externalId,
+            'kind' => 'entry',
+            'related_external_id' => null,
+            'source_transaction_date' => today()->toDateString(),
+            'accounting_date' => today()->toDateString(),
+            'currency' => 'GHS',
+            'description' => 'Disbursement of payment request',
+            'reference' => null,
+            'lines' => [$line(RECONCILIATION_ADVANCES_ACCOUNT, 'debit'), $line(RECONCILIATION_CASH_ACCOUNT, 'credit')],
+        ],
         ...$attributes,
     ]);
+}
+/**
+ * How Business totals one account in /reconciliation.
+ *
+ * @param int $accountId
+ * @param string $code
+ * @param string $debits
+ * @param string $credits
+ *
+ * @return array<string, mixed>
+ */
+function businessAccountForReconciliationTest(int $accountId, string $code, string $debits, string $credits): array
+{
+    return ['currency' => 'GHS', 'account_id' => $accountId, 'account_code' => $code, 'debit_total' => $debits, 'credit_total' => $credits, 'base_debit_total' => $debits, 'base_credit_total' => $credits];
 }
 /**
  * How Business lists a journal in /journals.
@@ -84,12 +116,14 @@ function businessRowForReconciliationTest(LedgerPosting $posting, array $overrid
     ];
 }
 /**
- * Fakes Business: the month's journals on one page, and its ledger's debit total per currency.
+ * Fakes Business: the month's journals on one page, its ledger's debit total per currency and, unless it is a
+ * Business too old to give them (null), its ledger's totals per account.
  *
  * @param list<array<string, mixed>> $rows
  * @param array<string, string> $ledger
+ * @param list<array<string, mixed>>|null $accounts
  */
-function fakeBusinessForReconciliationTest(array $rows, array $ledger): void
+function fakeBusinessForReconciliationTest(array $rows, array $ledger, array|null $accounts = null): void
 {
     Http::fake([
         'https://iam.example.com/oauth/token' => Http::response(['access_token' => 'journals-token', 'token_type' => 'Bearer', 'expires_in' => 3600]),
@@ -99,6 +133,7 @@ function fakeBusinessForReconciliationTest(array $rows, array $ledger): void
             'filters' => [],
             'received_totals' => [],
             'ledger_totals' => array_map(fn(string $currency, string $total): array => ['currency' => $currency, 'journal_count' => 1, 'debit_total' => $total, 'credit_total' => $total], array_keys($ledger), $ledger),
+            ...($accounts === null ? [] : ['ledger_account_totals' => $accounts]),
         ]]),
     ]);
 }
@@ -163,7 +198,7 @@ test('a journal Business holds with a different amount is flagged', function () 
     expect($reconciliation->differences)->toHaveCount(1)
         ->and($reconciliation->differences[0])->toMatchArray(['type' => 'amounts_differ', 'flow_ledger_amount' => '100.00', 'business_amount' => '90.00']);
 });
-test('a posted total that differs from Business ledger is flagged', function () {
+test('a posted total that differs from the ledger of a Business that cannot say per account is flagged', function () {
     $posting = sentPostingForReconciliationTest();
     fakeBusinessForReconciliationTest([businessRowForReconciliationTest($posting)], ['GHS' => '60.00']);
 
@@ -171,6 +206,70 @@ test('a posted total that differs from Business ledger is flagged', function () 
 
     expect($reconciliation->differences)->toHaveCount(1)
         ->and($reconciliation->differences[0])->toMatchArray(['type' => 'ledger_totals_differ', 'currency' => 'GHS', 'flow_ledger_amount' => '100.00', 'business_amount' => '60.00']);
+});
+test('each account flow-ledger posted to agrees with Business when both sides posted the same debits and credits', function () {
+    AccountingAccountMapping::factory()->create(['business_account_id' => RECONCILIATION_ADVANCES_ACCOUNT, 'business_account_code' => '1150', 'business_account_name' => 'Staff Advances']);
+    $first = sentPostingForReconciliationTest();
+    $second = sentPostingForReconciliationTest(['journal_number' => 'JE-000042']);
+    fakeBusinessForReconciliationTest([businessRowForReconciliationTest($first), businessRowForReconciliationTest($second)], ['GHS' => '200.00'], [
+        businessAccountForReconciliationTest(RECONCILIATION_ADVANCES_ACCOUNT, '1150', '200.00', '0.00'),
+        businessAccountForReconciliationTest(RECONCILIATION_CASH_ACCOUNT, '1111', '0.00', '200.00'),
+    ]);
+
+    $reconciliation = reconcileThisMonthForTest();
+
+    expect($reconciliation->status)->toBe(LedgerReconciliationStatus::Matched)
+        ->and($reconciliation->account_totals)->toBe([
+            // No longer mapped, so named by Business's code.
+            ['currency' => 'GHS', 'account_id' => RECONCILIATION_CASH_ACCOUNT, 'account' => '1111', 'debit_total' => '0.00', 'credit_total' => '200.00', 'business_debit_total' => '0.00', 'business_credit_total' => '200.00'],
+            ['currency' => 'GHS', 'account_id' => RECONCILIATION_ADVANCES_ACCOUNT, 'account' => '1150 · Staff Advances', 'debit_total' => '200.00', 'credit_total' => '0.00', 'business_debit_total' => '200.00', 'business_credit_total' => '0.00'],
+        ]);
+});
+test('an account whose debits or credits differ from Business is flagged instead of the whole currency', function () {
+    AccountingAccountMapping::factory()->create(['business_account_id' => RECONCILIATION_CASH_ACCOUNT, 'business_account_code' => '1111', 'business_account_name' => 'Petty Cash – Head Office']);
+    $posting = sentPostingForReconciliationTest();
+    fakeBusinessForReconciliationTest([businessRowForReconciliationTest($posting)], ['GHS' => '60.00'], [
+        businessAccountForReconciliationTest(RECONCILIATION_ADVANCES_ACCOUNT, '1150', '100.00', '0.00'),
+        businessAccountForReconciliationTest(RECONCILIATION_CASH_ACCOUNT, '1111', '0.00', '60.00'),
+    ]);
+
+    $reconciliation = reconcileThisMonthForTest();
+
+    expect($reconciliation->differences)->toHaveCount(1)
+        ->and($reconciliation->differences[0])->toMatchArray([
+            'type' => 'account_totals_differ',
+            'account' => '1111 · Petty Cash – Head Office',
+            'currency' => 'GHS',
+            'flow_ledger_amount' => '-100.00',
+            'business_amount' => '-60.00',
+        ]);
+});
+test('an account only Business posted flow-ledger journals to is flagged', function () {
+    $posting = sentPostingForReconciliationTest();
+    fakeBusinessForReconciliationTest([businessRowForReconciliationTest($posting)], ['GHS' => '100.00'], [
+        businessAccountForReconciliationTest(RECONCILIATION_ADVANCES_ACCOUNT, '1150', '100.00', '0.00'),
+        businessAccountForReconciliationTest(RECONCILIATION_CASH_ACCOUNT, '1111', '0.00', '75.00'),
+        businessAccountForReconciliationTest(2999, '6990', '0.00', '25.00'),
+    ]);
+
+    $reconciliation = reconcileThisMonthForTest();
+
+    expect(collect($reconciliation->differences)->pluck('account')->all())->toBe(['1111', '6990'])
+        ->and(collect($reconciliation->account_totals)->firstWhere('account_id', 2999))
+        ->toMatchArray(['debit_total' => '0.00', 'credit_total' => '0.00', 'business_credit_total' => '25.00']);
+});
+test('journals not yet posted add nothing to the accounts, and a reversed one still counts as Business posted it', function () {
+    $reversed = sentPostingForReconciliationTest(['status' => LedgerPostingStatus::Reversed]);
+    sentPostingForReconciliationTest(['status' => LedgerPostingStatus::Received, 'journal_number' => null]);
+    fakeBusinessForReconciliationTest([businessRowForReconciliationTest($reversed)], ['GHS' => '100.00'], [
+        businessAccountForReconciliationTest(RECONCILIATION_ADVANCES_ACCOUNT, '1150', '100.00', '0.00'),
+        businessAccountForReconciliationTest(RECONCILIATION_CASH_ACCOUNT, '1111', '0.00', '100.00'),
+    ]);
+
+    $reconciliation = reconcileThisMonthForTest();
+
+    expect(collect($reconciliation->differences)->pluck('type')->all())->toBe(['missing_in_business'])
+        ->and(collect($reconciliation->account_totals)->pluck('debit_total')->all())->toBe(['0.00', '100.00']);
 });
 test('a status the change feed missed is brought up to date', function () {
     $posting = sentPostingForReconciliationTest(['status' => LedgerPostingStatus::Received, 'journal_number' => null]);

@@ -90,6 +90,8 @@ Every night, Flow Ledger reconciles this month and last with Business. Open **Fi
 
 The **Totals** table compares, for each currency, what Flow Ledger recorded and what Business received. It then compares what Flow Ledger shows as posted with what Business's ledger actually posted. When those last two agree, they show in green.
 
+The **By account** table goes a level deeper: for each Business account, the debits and credits Flow Ledger's posted journals made to it, next to what Business's ledger holds for those same journals. An account that doesn't agree shows in red.
+
 Each reconciliation also:
 
 - **Corrects statuses.** If Business posted a journal but Flow Ledger hadn't heard yet, its status is brought up to date.
@@ -103,11 +105,12 @@ Anything else is listed under **Differences**:
 | **Missing in Business** | Business received the journal but no longer lists it. | Contact support. |
 | **Unknown to flow-ledger** | Business holds a journal from Flow Ledger that Flow Ledger has no record of, for example after a restore. | Contact support. |
 | **Amounts differ** | Both sides hold the journal, with a different amount or currency. | Contact support. |
-| **Ledger totals differ** | The month's posted total differs from Business's ledger. | Check the other differences first, then ask your accountant. |
+| **Account totals differ** | The debits or credits posted to one Business account differ from Business's ledger. The amounts shown are debits less credits. | Check the other differences first, then ask your accountant. |
+| **Ledger totals differ** | The month's posted total in one currency differs from Business's ledger. Only shown when Business can't break its ledger down by account. | Check the other differences first, then ask your accountant. |
 
 When a reconciliation finds differences, everyone with the *Manage accounting integration* permission is emailed, and a warning appears on Ledger Postings. You're emailed once for each new set of differences, not every night. To check again straight away, for example after your accountant has fixed something, click **Reconcile now**.
 
-The totals are per currency, not per account. Your general ledger accounts also carry entries Flow Ledger never sends, such as opening balances, bank postings and your accountant's own journals, so their balances aren't expected to match Flow Ledger's cashbooks.
+The account figures cover only the journals Flow Ledger sent. Your general ledger accounts also carry entries Flow Ledger never sends, such as opening balances, bank postings and your accountant's own journals, so an account's balance in Business isn't expected to match these figures or Flow Ledger's cashbooks.
 
 ## Corrections {#corrections}
 

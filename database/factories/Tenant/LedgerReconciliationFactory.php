@@ -16,7 +16,7 @@ class LedgerReconciliationFactory extends Factory
     protected $model = LedgerReconciliation::class;
 
     /**
-     * This month, matching Business: two GHS journals of 300.00 in all, both posted.
+     * This month, matching Business: two GHS journals of 300.00 in all, both posted, advances paid from cash.
      *
      * @return array<string, mixed>
      */
@@ -33,6 +33,10 @@ class LedgerReconciliationFactory extends Factory
                 'business_total' => '300.00',
                 'business_ledger_total' => '300.00',
             ]],
+            'account_totals' => [
+                ['currency' => 'GHS', 'account_id' => 2111, 'account' => '1111 · Petty Cash – Head Office', 'debit_total' => '0.00', 'credit_total' => '300.00', 'business_debit_total' => '0.00', 'business_credit_total' => '300.00'],
+                ['currency' => 'GHS', 'account_id' => 2101, 'account' => '1150 · Staff Advances', 'debit_total' => '300.00', 'credit_total' => '0.00', 'business_debit_total' => '300.00', 'business_credit_total' => '0.00'],
+            ],
             'differences' => [],
             'difference_count' => 0,
             'ran_at' => now(),
@@ -49,6 +53,7 @@ class LedgerReconciliationFactory extends Factory
                 'external_id' => 'flow-ledger:posting:00000000-0000-4000-8000-000000000001',
                 'posting_id' => null,
                 'cashbook_entry_id' => null,
+                'account' => null,
                 'date' => now()->toDateString(),
                 'currency' => 'GHS',
                 'flow_ledger_amount' => '100.00',

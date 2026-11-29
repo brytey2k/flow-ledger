@@ -31,6 +31,15 @@ test('the page shows the month totals and each difference with what to do', func
         ->assertSee(__('accounting.reconciliation.types.missing_in_business'))
         ->assertSee(__('accounting.reconciliation.next_steps.missing_in_business'));
 });
+test('the page shows the debits and credits of each Business account on both sides', function () {
+    LedgerReconciliation::factory()->create();
+
+    $this->actingAs($this->user)
+        ->get(route('ledger-postings.reconciliation'))
+        ->assertOk()
+        ->assertSee(__('accounting.reconciliation.accounts_card'))
+        ->assertSeeInOrder(['1111 · Petty Cash – Head Office', '1150 · Staff Advances', __('accounting.reconciliation.accounts_hint')]);
+});
 test('a month that agrees with Business says so', function () {
     LedgerReconciliation::factory()->create();
 

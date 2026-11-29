@@ -3,6 +3,7 @@
 @php
     use App\Enums\Tenant\LedgerReconciliationStatus;
     use App\Enums\Tenant\PermissionKey;
+    use App\Models\Tenant\LedgerReconciliation;
 
     $money = fn(?string $amount): string => $amount === null ? '—' : number_format((float) $amount, 2);
     $amount = fn(?string $currency, ?string $value): string => $value === null ? '—' : trim($currency . ' ' . $money($value));
@@ -110,6 +111,44 @@
             </div>
         </div>
 
+        @if($reconciliation->account_totals !== [])
+            <div class="sgh-card sgh-card-grid mb-5">
+                <div class="sgh-card-header">
+                    <h3 class="sgh-card-title">{{ __('accounting.reconciliation.accounts_card') }}</h3>
+                </div>
+                <div class="sgh-card-table">
+                    <div class="sgh-scrollable-x-auto">
+                        <table class="sgh-table sgh-table-border">
+                            <thead>
+                                <tr>
+                                    <th class="min-w-[240px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.reconciliation.columns.account') }}</span></span></th>
+                                    <th class="min-w-[90px]"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.reconciliation.columns.currency') }}</span></span></th>
+                                    <th class="min-w-[140px] text-end"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.reconciliation.columns.debits_flow_ledger') }}</span></span></th>
+                                    <th class="min-w-[140px] text-end"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.reconciliation.columns.debits_business') }}</span></span></th>
+                                    <th class="min-w-[140px] text-end"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.reconciliation.columns.credits_flow_ledger') }}</span></span></th>
+                                    <th class="min-w-[140px] text-end"><span class="sgh-table-col"><span class="sgh-table-col-label">{{ __('accounting.reconciliation.columns.credits_business') }}</span></span></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($reconciliation->account_totals as $account)
+                                    @php($agreement = LedgerReconciliation::accountAgrees($account) ? 'text-success' : 'text-destructive')
+                                    <tr>
+                                        <td><span class="text-sm font-medium text-mono">{{ $account['account'] }}</span></td>
+                                        <td><span class="text-sm">{{ $account['currency'] }}</span></td>
+                                        <td class="whitespace-nowrap text-end text-sm">{{ $money($account['debit_total']) }}</td>
+                                        <td class="whitespace-nowrap text-end text-sm font-medium {{ $agreement }}">{{ $money($account['business_debit_total']) }}</td>
+                                        <td class="whitespace-nowrap text-end text-sm">{{ $money($account['credit_total']) }}</td>
+                                        <td class="whitespace-nowrap text-end text-sm font-medium {{ $agreement }}">{{ $money($account['business_credit_total']) }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="sgh-card-footer text-xs text-muted-foreground">{{ __('accounting.reconciliation.accounts_hint') }}</div>
+            </div>
+        @endif
+
         @if($reconciliation->differences !== [])
             <div class="sgh-card sgh-card-grid">
                 <div class="sgh-card-header">
@@ -139,6 +178,8 @@
                                             @if($entry !== null)
                                                 <a href="{{ route('cashbook.index', $entry->cashbook->branch_id) }}" class="sgh-link text-sm">{{ $entry->description }}</a>
                                                 @if($entry->reference)<span class="block text-xs text-muted-foreground">{{ $entry->reference }}</span>@endif
+                                            @elseif(($difference['account'] ?? null) !== null)
+                                                <span class="text-sm font-medium text-mono">{{ $difference['account'] }}</span>
                                             @elseif($difference['posting_id'] !== null)
                                                 <a href="{{ route('ledger-postings.index', ['q' => $difference['external_id']]) }}" class="sgh-link text-sm">{{ __('accounting.reconciliation.view_journal') }}</a>
                                             @elseif($difference['external_id'] !== null)

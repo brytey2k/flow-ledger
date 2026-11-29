@@ -815,11 +815,13 @@ class DemoDataService
                 'business_total' => $this->totalOf($received),
                 'business_ledger_total' => $this->totalOf($posted),
             ]],
+            'account_totals' => $this->accountTotalsOf($posted),
             'differences' => [[
                 'type' => LedgerReconciliationDifference::NeverSent->value,
                 'external_id' => null,
                 'posting_id' => null,
                 'cashbook_entry_id' => $unsent->id,
+                'account' => null,
                 'date' => $unsent->entry_date->toDateString(),
                 'currency' => 'GHS',
                 'flow_ledger_amount' => '1500.00',
@@ -842,6 +844,47 @@ class DemoDataService
     private function totalOf(Collection $postings): string
     {
         return Money::sum($postings->map(fn(LedgerPosting $posting): string => $posting->total()));
+    }
+
+    /**
+     * The debits and credits each mapped Business account took from the posted journals, agreeing on both sides.
+     * The demo's journals never reach a Business, so their lines are mapped here the way sending them would.
+     *
+     * @param Collection<int, LedgerPosting> $postings
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function accountTotalsOf(Collection $postings): array
+    {
+        $mappings = AccountingAccountMapping::query()->get();
+        $accounts = [];
+
+        foreach ($postings as $posting) {
+            foreach ($posting->source_snapshot['lines'] as $line) {
+                [$type, $id] = match (true) {
+                    isset($line['branch_id']) => [(new Branch())->getMorphClass(), $line['branch_id']],
+                    isset($line['cost_code_id']) => [(new CostCode())->getMorphClass(), $line['cost_code_id']],
+                    default => [null, null],
+                };
+                $mapping = $mappings->first(fn(AccountingAccountMapping $mapping): bool => $mapping->role->value === $line['role']
+                    && $mapping->mappable_type === $type && $mapping->mappable_id === $id);
+                if ($mapping === null) {
+                    continue;
+                }
+
+                $account = $mapping->business_account_code . ' · ' . $mapping->business_account_name;
+                $accounts[$account] ??= ['currency' => $posting->source_snapshot['currency'], 'account_id' => $mapping->business_account_id, 'account' => $account, 'debit_total' => Money::ZERO, 'credit_total' => Money::ZERO];
+                $side = $line['side'] === 'debit' ? 'debit_total' : 'credit_total';
+                $accounts[$account][$side] = bcadd($accounts[$account][$side], $line['amount'], 2);
+            }
+        }
+        ksort($accounts);
+
+        return array_values(array_map(fn(array $account): array => [
+            ...$account,
+            'business_debit_total' => $account['debit_total'],
+            'business_credit_total' => $account['credit_total'],
+        ], $accounts));
     }
 
     private function seedCashCounts(): void

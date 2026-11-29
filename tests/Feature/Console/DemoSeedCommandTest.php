@@ -91,6 +91,8 @@ test('the demo shows the accounting integration switched on, with journals in ev
         ->and($reconciliation->differences[0]['type'])->toBe('never_sent')
         ->and(LedgerPosting::query()->where('sourceable_type', $unsent->getMorphClass())->where('sourceable_id', $unsent->id)->exists())->toBeFalse()
         ->and($reconciliation->totals['GHS']['posted_total'])->toBe($reconciliation->totals['GHS']['business_ledger_total'])
+        ->and($reconciliation->account_totals)->not->toBeEmpty()
+        ->and(collect($reconciliation->account_totals)->every(fn(array $account): bool => LedgerReconciliation::accountAgrees($account)))->toBeTrue()
         ->and(app(SettingsService::class)->getAccountingIntegrationSettings()['enabled'])->toBeTrue();
 
     $count = LedgerPosting::query()->count();

@@ -19,6 +19,9 @@ enum LedgerReconciliationDifference: string
     /** Both sides hold the journal, with a different currency or total. */
     case AmountsDiffer = 'amounts_differ';
 
-    /** The month's posted total in one currency differs from Business's ledger. */
+    /** The month's posted total in one currency differs from Business's ledger (when Business can't say per account). */
     case LedgerTotalsDiffer = 'ledger_totals_differ';
+
+    /** The debits or credits flow-ledger posted to one Business account differ from what Business's ledger holds. */
+    case AccountTotalsDiffer = 'account_totals_differ';
 }
