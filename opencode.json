@@ -5,10 +5,6 @@
             "type": "local",
             "enabled": true,
             "command": [
-                "docker",
-                "exec",
-                "-i",
-                "flow-ledger-laravel.test-1",
                 "php",
                 "artisan",
                 "boost:mcp"
