@@ -96,6 +96,16 @@ test('guide search finds chapter content and handles no matches', function () {
         ->assertDontSee('<script>alert(1)</script>', false);
 });
 
+test('the accounting integration chapter sits between Reports and Settings and is found by search', function () {
+    $base = 'http://' . config('app.central_url') . '/docs';
+
+    $this->get($base)->assertOk()->assertSeeInOrder(['Reports', 'Accounting Integration', 'Settings', 'Troubleshooting']);
+    $this->get($base . '?q=general ledger')->assertOk()->assertSee($base . '/accounting-integration');
+    $this->get($base . '/accounting-integration')->assertOk()
+        ->assertSee('Waiting for an account')
+        ->assertSee('images/accounting-integration-postings.webp', false);
+});
+
 test('every video names real chapters and has a poster', function () {
     $guide = new UserGuide();
     $chapters = $guide->chapters();

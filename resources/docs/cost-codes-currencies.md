@@ -12,6 +12,8 @@ A **Cost Code** classifies what money is being spent on — a simple **Code** (e
 
 Cost codes are required on every **Expense** line item in a [Payment Request](/docs/payment-requests/), and on every item in a [Retirement Request](/docs/retirement-requests/). For **Advance** line items, a cost code is optional — Flow Ledger falls back to a default advance cost code configured in [Settings](/docs/settings/#request-defaults) if you leave it blank.
 
+If your organization uses the [Accounting Integration](/docs/accounting-integration/), each cost code needs a Business expense account. When you add a cost code, pick its account under [Expense accounts](/docs/accounting-integration/#setting-it-up): until you do, journals that use it wait as **Waiting for an account**.
+
 ## Importing cost codes {#importing-cost-codes}
 
 To set up many cost codes at once, click **Import Cost Codes** and download the sample template first — an XLSX file with **code**, **name**, and **department** columns (in that exact order), with the Department column offering a dropdown of valid departments. Upload your completed file with **Import Cost Codes**.
@@ -22,7 +24,7 @@ The import is all-or-nothing: every row is validated before anything is saved, a
 
 ## Currencies {#currencies}
 
-Under **Settings → Currencies**, each currency has a **Currency Name** (e.g. "Ghana Cedi"), a **Currency Code** (e.g. "GHS"), and a **Currency Symbol** (e.g. "₵"). Every branch is fixed to one currency, and requests are created in a chosen currency too.
+Under **Settings → Currencies**, each currency has a **Currency Name** (e.g. "Ghana Cedi"), a **Currency Code** (e.g. "GHS"), and a **Currency Symbol** (e.g. "₵"). Every branch is fixed to one currency, and requests are created in a chosen currency too. With the [Accounting Integration](/docs/accounting-integration/) on, journals carry the cashbook's Currency Code, so it must be the ISO code Business uses (for example GHS, not ₵ or CEDI).
 
 > Flow Ledger does not convert between currencies — there's no exchange rate table or consolidated reporting currency. A branch, its Cashbook, and the requests raised against it all simply use whichever currency they were set up with.
 

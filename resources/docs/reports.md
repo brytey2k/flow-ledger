@@ -49,4 +49,4 @@ Every report has its own filters — typically a date range and branch, and some
 
 ![The Workflow SLA report](images/reports-workflow-sla.webp "Each report has its own filters, with CSV and PDF exports")
 
-Next, see the organization-wide settings that shape how requests and reminders behave in [Settings](/docs/settings/).
+Next, see how cash movements can be posted to your general ledger in [Accounting Integration](/docs/accounting-integration/).

@@ -18,6 +18,8 @@ Under **Settings → Roles**, click to create a new role, give it a name, and ti
 
 ![Managing the Finance Officer role's permissions](images/roles-permissions-role-permissions.webp "Permissions are grouped by area")
 
+Two permissions cover the [Accounting Integration](/docs/accounting-integration/): **Manage accounting integration** for its settings and account choices, and **View ledger postings** for the [Ledger Postings](/docs/accounting-integration/#ledger-postings) page. Keep the first to the few people who look after your books.
+
 A role can't be deleted while any user still holds it — reassign or remove those users first.
 
 ![The Roles list with user and permission counts](images/roles-permissions-roles.webp "Each role with how many users hold it")

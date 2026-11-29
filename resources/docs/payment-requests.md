@@ -68,6 +68,8 @@ For independent handling, you can't disburse a request you submitted or approved
 
 Disbursing records a payout entry against the branch's [Cashbook](/docs/cash-management/#cashbook) and moves the request to **Disbursed**. If the cashbook doesn't have enough balance to cover it, you'll see *"Insufficient cashbook balance to process this disbursement."* and nothing is recorded — top up the cashbook with a manual receipt first.
 
+With the [Accounting Integration](/docs/accounting-integration/) on, each disbursement is also posted to your general ledger in Business. An expense debits the expense account of each item's cost code, and an advance debits Staff advances; both credit the branch's cash account.
+
 Disbursed **Advances** then wait to be accounted for — see [Retirement Requests](/docs/retirement-requests/). Disbursed **Expenses** need no further action.
 
 ## Cancelling and declining {#cancelling-declining}

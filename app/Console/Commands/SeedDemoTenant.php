@@ -34,10 +34,12 @@ class SeedDemoTenant extends Command
         }
 
         // Approvals and low-cash alerts send queued notification mail. Run it inline into the
-        // in-memory mailer, so no demo mail reaches a queue worker or a real mail provider.
+        // in-memory mailer, so no demo mail reaches a queue worker or a real mail provider. The
+        // demo's journals are never queued for Business either: their replies are seeded.
         config([
             'mail.default' => 'array',
             'queue.default' => 'sync',
+            'accounting-integration.queue_connection' => 'sync',
         ]);
 
         try {
