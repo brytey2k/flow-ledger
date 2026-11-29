@@ -7,6 +7,7 @@
     $statusBadges = [
         LedgerPostingStatus::AwaitingMapping->value => 'sgh-badge-warning',
         LedgerPostingStatus::Pending->value => 'sgh-badge-outline',
+        LedgerPostingStatus::Unprepared->value => 'sgh-badge-danger',
         LedgerPostingStatus::Received->value => 'sgh-badge-primary',
         LedgerPostingStatus::Posted->value => 'sgh-badge-success',
         LedgerPostingStatus::Blocked->value => 'sgh-badge-warning',
@@ -21,7 +22,7 @@
         ['label' => 'awaiting_mapping', 'value' => $count(LedgerPostingStatus::AwaitingMapping), 'icon' => 'tabler-link', 'status' => LedgerPostingStatus::AwaitingMapping->value],
         ['label' => 'stale', 'value' => $stalePending, 'icon' => 'tabler-clock-exclamation', 'status' => LedgerPostingStatus::Pending->value],
         ['label' => 'attention', 'value' => $count(LedgerPostingStatus::Blocked, LedgerPostingStatus::Failed), 'icon' => 'tabler-building-bank', 'status' => LedgerPostingStatus::Blocked->value],
-        ['label' => 'review', 'value' => $count(LedgerPostingStatus::Conflict, LedgerPostingStatus::Invalid, LedgerPostingStatus::Rejected), 'icon' => 'tabler-alert-triangle', 'status' => LedgerPostingStatus::Conflict->value],
+        ['label' => 'review', 'value' => $count(LedgerPostingStatus::Unprepared, LedgerPostingStatus::Conflict, LedgerPostingStatus::Invalid, LedgerPostingStatus::Rejected), 'icon' => 'tabler-alert-triangle', 'status' => ($count(LedgerPostingStatus::Unprepared) > 0 ? LedgerPostingStatus::Unprepared : LedgerPostingStatus::Conflict)->value],
     ];
 @endphp
 
@@ -121,7 +122,7 @@
                                             @endif
                                         </div>
                                     </td>
-                                    <td class="whitespace-nowrap"><span class="text-sm font-medium text-mono">{{ $posting->source_snapshot['currency'] }} {{ number_format((float) $posting->total(), 2) }}</span></td>
+                                    <td class="whitespace-nowrap"><span class="text-sm font-medium text-mono">{{ $posting->status === LedgerPostingStatus::Unprepared ? '—' : $posting->source_snapshot['currency'] . ' ' . number_format((float) $posting->total(), 2) }}</span></td>
                                     <td>
                                         <span class="sgh-badge sgh-badge-sm {{ $statusBadges[$posting->status->value] }}">{{ __('accounting.postings.statuses.' . $posting->status->value) }}</span>
                                     </td>

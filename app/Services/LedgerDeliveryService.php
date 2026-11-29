@@ -155,7 +155,7 @@ class LedgerDeliveryService
     {
         return DB::transaction(function () use ($postingId): bool {
             $posting = LedgerPosting::query()->lockForUpdate()->findOrFail($postingId);
-            if ($posting->receipt_id !== null || in_array($posting->status, self::SETTLED, true)) {
+            if ($posting->receipt_id !== null || $posting->status === LedgerPostingStatus::Unprepared || in_array($posting->status, self::SETTLED, true)) {
                 return false;
             }
 

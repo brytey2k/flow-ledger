@@ -10,6 +10,7 @@ use App\Http\Requests\IndexFilterRequest;
 use App\Models\Tenant\LedgerPosting;
 use App\Services\AccountingIntegrationService;
 use App\Services\LedgerDeliveryService;
+use App\Services\LedgerPostingService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -51,18 +52,24 @@ class LedgerPostingsController extends Controller
     }
 
     /**
-     * Sends a journal that hasn't reached Business yet straight away, instead of waiting for its next attempt.
+     * Sends a journal that hasn't reached Business yet straight away, instead of waiting for its next attempt. A
+     * journal that couldn't be prepared is built again first.
      *
      * @param LedgerPosting $ledgerPosting
      * @param LedgerDeliveryService $delivery
+     * @param LedgerPostingService $postings
      */
-    public function retry(LedgerPosting $ledgerPosting, LedgerDeliveryService $delivery): RedirectResponse
+    public function retry(LedgerPosting $ledgerPosting, LedgerDeliveryService $delivery, LedgerPostingService $postings): RedirectResponse
     {
         abort_unless($this->integration->isOffered(), 404);
 
         $back = redirect()->back(fallback: route('ledger-postings.index'));
         if (! $ledgerPosting->canBeSentNow()) {
             return $back->with('error', __('accounting.postings.cannot_retry'));
+        }
+
+        if ($ledgerPosting->status === LedgerPostingStatus::Unprepared && ! $postings->prepareAgain($ledgerPosting)) {
+            return $back->with('error', __('accounting.postings.still_unprepared'));
         }
 
         $ledgerPosting->update(['next_attempt_at' => now()]);
