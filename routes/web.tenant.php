@@ -27,6 +27,7 @@ use App\Http\Controllers\Web\Tenant\DisbursementsController;
 use App\Http\Controllers\Web\Tenant\DocumentationController;
 use App\Http\Controllers\Web\Tenant\ImpersonationController;
 use App\Http\Controllers\Web\Tenant\LedgerPostingsController;
+use App\Http\Controllers\Web\Tenant\LedgerReconciliationController;
 use App\Http\Controllers\Web\Tenant\LevelController;
 use App\Http\Controllers\Web\Tenant\LocaleController;
 use App\Http\Controllers\Web\Tenant\PaymentRequestAttachmentsController;
@@ -753,6 +754,13 @@ Route::middleware([
         Route::post('/ledger-postings/{ledgerPosting}/retry', [LedgerPostingsController::class, 'retry'])
             ->can(PermissionKey::ManageAccountingIntegration->value)
             ->name('ledger-postings.retry');
+        Route::get('/ledger-postings/reconciliation', [LedgerReconciliationController::class, 'show'])
+            ->can(PermissionKey::ViewLedgerPostings->value)
+            ->name('ledger-postings.reconciliation');
+        Route::post('/ledger-postings/reconciliation', [LedgerReconciliationController::class, 'reconcile'])
+            ->can(PermissionKey::ManageAccountingIntegration->value)
+            ->middleware('throttle:10,1')
+            ->name('ledger-postings.reconcile');
 
         Route::get('/settings', [SettingsController::class, 'index'])
             ->can(PermissionKey::AccessSettings->value)

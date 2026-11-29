@@ -28,6 +28,9 @@ class AccountingSettingsService
     ) {}
 
     /**
+     * Switching the integration on with no go-live day makes today the go-live day, so reconciliation knows
+     * which cash movements Business is owed, including any made while it is later switched off.
+     *
      * @param array{enabled: bool, base_url: string|null, live_from: string|null} $settings
      * @param list<AccountPick> $picks
      *
@@ -35,6 +38,10 @@ class AccountingSettingsService
      */
     public function save(array $settings, array $picks): void
     {
+        if ($settings['enabled'] && $settings['live_from'] === null) {
+            $settings['live_from'] = today()->toDateString();
+        }
+
         $sameDestination = $this->settings->getAccountingIntegrationSettings()['base_url'] === $settings['base_url'];
         $existing = AccountingAccountMapping::query()->get()->keyBy(fn(AccountingAccountMapping $mapping): string => $this->key($mapping->role->value, $mapping->mappable_type, $mapping->mappable_id));
 

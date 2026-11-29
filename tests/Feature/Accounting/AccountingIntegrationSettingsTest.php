@@ -149,6 +149,20 @@ test('accounts are checked again when the Business address changes', function ()
 
     Http::assertSent(fn(Request $request): bool => str_starts_with($request->url(), ACCOUNTING_SETTINGS_ACCOUNTS_URL));
 });
+test('switching the integration on with no go-live day starts it today', function () {
+    $this->actingAs($this->user)
+        ->put(route('accounting-integration.update'), settingsFormForSettingsTest(['live_from' => '']))
+        ->assertSessionHasNoErrors();
+
+    expect(app(SettingsService::class)->getAccountingIntegrationSettings()['live_from'])->toBe(today()->toDateString());
+});
+test('saving with the integration off leaves an empty go-live day empty', function () {
+    $this->actingAs($this->user)
+        ->put(route('accounting-integration.update'), settingsFormForSettingsTest(['enabled' => '0', 'live_from' => '']))
+        ->assertSessionHasNoErrors();
+
+    expect(app(SettingsService::class)->getAccountingIntegrationSettings()['live_from'])->toBeNull();
+});
 test('clearing an account removes it', function () {
     AccountingAccountMapping::factory()->create(['role' => LedgerAccountRole::CashClearing]);
 

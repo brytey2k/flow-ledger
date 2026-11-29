@@ -38,6 +38,10 @@ Open **Finance → Ledger Postings** and look at the journal's status and detail
 - **Conflict** or **Refused as invalid**: Business refused the journal itself. Contact support with the journal's details.
 - Nothing appears at all: check that **Post cash movements to Business** is ticked, that the movement is dated on or after **Post movements from**, and that **Business organisation** shows your organisation.
 
+## Reconciliation found differences {#reconciliation-differences}
+
+Open **Finance → Ledger Postings → Reconciliation** for the month in the email or warning. Each difference says what to do; see [Reconciliation](/docs/accounting-integration/#reconciliation) for more. A cash movement **Never sent to Business** is the usual one: it was made while the integration was off, so your finance team posts it in Business by hand. If the reconciliation itself shows that Business couldn't be read, it is tried again the next night, or click **Reconcile now** once Business is back.
+
 ## Contact support {#support}
 
 If you're still stuck, reach out with a description of what you were trying to do, any error message shown, and — for a request issue — the request number.

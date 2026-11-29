@@ -16,6 +16,8 @@ use App\Enums\FeatureFlag;
 use App\Enums\Tenant\CurrencyDenominationType;
 use App\Enums\Tenant\LedgerAccountRole;
 use App\Enums\Tenant\LedgerPostingStatus;
+use App\Enums\Tenant\LedgerReconciliationDifference;
+use App\Enums\Tenant\LedgerReconciliationStatus;
 use App\Enums\Tenant\PaymentRequestType;
 use App\Enums\Tenant\PermissionKey;
 use App\Enums\Tenant\UserStatus;
@@ -28,11 +30,13 @@ use App\Models\Tenant\Branch;
 use App\Models\Tenant\BranchClosure;
 use App\Models\Tenant\CashBalanceThreshold;
 use App\Models\Tenant\Cashbook;
+use App\Models\Tenant\CashbookEntry;
 use App\Models\Tenant\CostCode;
 use App\Models\Tenant\Currency;
 use App\Models\Tenant\CurrencyDenomination;
 use App\Models\Tenant\Department;
 use App\Models\Tenant\LedgerPosting;
+use App\Models\Tenant\LedgerReconciliation;
 use App\Models\Tenant\Level;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\Position;
@@ -49,6 +53,7 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -370,6 +375,7 @@ class DemoDataService
 
                 $this->seedCashCounts();
                 $this->answerDemoJournals();
+                $this->seedDemoReconciliation();
             }
         } finally {
             $this->travelTo(null);
@@ -765,6 +771,77 @@ class DemoDataService
                 ],
             });
         }
+    }
+
+    /**
+     * A receipt recorded while the integration was briefly switched off, so Business was never sent it, and that
+     * month's reconciliation as the nightly run would leave it: Business agrees about every journal it holds,
+     * and the receipt is listed as never sent. Written directly, since the demo has no Business to ask.
+     */
+    private function seedDemoReconciliation(): void
+    {
+        $settings = app(SettingsService::class);
+        $integration = $settings->getAccountingIntegrationSettings();
+        $kofi = $this->users['kofi.boateng'];
+
+        $this->travelTo($this->realNow->copy()->subDays(3)->setTime(11, 15));
+        $settings->setAccountingIntegrationSettings([...$integration, 'enabled' => false]);
+        $cashbook = $this->cashbooks->getOrCreateForBranch($this->branches['TML']);
+        /** @var CashbookEntry $unsent */
+        $unsent = $this->actingAs($kofi, fn() => $this->cashbooks->recordManualReceipt($cashbook, new CashbookEntryDto(
+            '1500.00',
+            today(),
+            'CHQ-004533',
+            'Imprest top-up for Tamale, recorded while the ledger link was paused for the audit.',
+        ), $kofi));
+        $settings->setAccountingIntegrationSettings($integration);
+
+        $period = $unsent->entry_date->copy()->startOfMonth();
+        $postings = LedgerPosting::query()
+            ->whereRaw("(source_snapshot->>'date')::date between ? and ?", [$period->toDateString(), $period->copy()->endOfMonth()->toDateString()])
+            ->get()
+            ->reject(fn(LedgerPosting $posting): bool => $posting->source_snapshot['lines'] === []);
+        $posted = $postings->filter(fn(LedgerPosting $posting): bool => in_array($posting->status, [LedgerPostingStatus::Posted, LedgerPostingStatus::Reversed], true));
+        $received = $postings->filter(fn(LedgerPosting $posting): bool => $posting->receipt_id !== null);
+
+        $this->travelTo($this->realNow->copy()->setTime(2, 30));
+        LedgerReconciliation::query()->updateOrCreate(['period' => $period->toDateString()], [
+            'status' => LedgerReconciliationStatus::Differences,
+            'totals' => ['GHS' => [
+                'journals' => $postings->count(),
+                'total' => $this->totalOf($postings),
+                'posted_total' => $this->totalOf($posted),
+                'business_journals' => $received->count(),
+                'business_total' => $this->totalOf($received),
+                'business_ledger_total' => $this->totalOf($posted),
+            ]],
+            'differences' => [[
+                'type' => LedgerReconciliationDifference::NeverSent->value,
+                'external_id' => null,
+                'posting_id' => null,
+                'cashbook_entry_id' => $unsent->id,
+                'date' => $unsent->entry_date->toDateString(),
+                'currency' => 'GHS',
+                'flow_ledger_amount' => '1500.00',
+                'business_amount' => null,
+            ]],
+            'difference_count' => 1,
+            'corrected_count' => 1,
+            'unsent_count' => $postings->filter(fn(LedgerPosting $posting): bool => $posting->receipt_id === null && in_array($posting->status, [LedgerPostingStatus::Pending, LedgerPostingStatus::AwaitingMapping, LedgerPostingStatus::Unprepared], true))->count(),
+            'as_of_sequence' => 57,
+            'notified_fingerprint' => hash('sha256', 'demo'),
+            'ran_at' => now(),
+        ]);
+    }
+
+    /**
+     * @param Collection<int, LedgerPosting> $postings
+     *
+     * @return numeric-string
+     */
+    private function totalOf(Collection $postings): string
+    {
+        return Money::sum($postings->map(fn(LedgerPosting $posting): string => $posting->total()));
     }
 
     private function seedCashCounts(): void

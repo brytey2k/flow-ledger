@@ -590,6 +590,8 @@ ACCOUNTING_BLOCK_PRIVATE_ADDRESSES=false
 4. Delete the manual receipt. A **Reverses an earlier journal** row appears; after sync, the original shows **Reversed**.
 5. Disburse an expense that uses the unpicked cost code. It shows **Waiting for an account**. Pick the account and save. The journal is sent at once.
 6. In Business, close the period for a journal's date before it posts. After sync it shows **Blocked in Business** with `accounting_period_unavailable`. Reopen the period and recover it in Business, and the next sync shows it **Posted**.
+7. Run `php artisan accounting:reconcile`. **Finance → Ledger Postings → Reconciliation** shows this month as agreeing with Business, and the posted totals match in green.
+8. Untick **Post cash movements to Business**, record a manual receipt, tick it again and save. Reconcile again. The receipt is listed as **Never sent to Business**, a warning shows on Ledger Postings, and an email reaches users with `ManageAccountingIntegration` in Flock's mail catcher. Reconciling again sends no second email.
 
 ---
 
@@ -658,3 +660,4 @@ Use this as your testing punch list:
 - [ ] Tested an **expense** request (no retirement required — ends at disbursement)
 - [ ] (With Business) Test connection passes and every cash movement shows **Posted** after `accounting:sync`
 - [ ] (With Business) Deleting a manual receipt posts a reversal, and a journal with an unpicked cost code waits until its account is picked
+- [ ] (With Business) Reconciliation agrees for the month, and a receipt made while the integration was off is listed as never sent

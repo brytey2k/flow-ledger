@@ -73,14 +73,13 @@ class LedgerDeliveryService
             throw new RuntimeException('Sending a journal to Business needs a tenant context.');
         }
 
-        $connection = config()->string('accounting-integration.queue_connection');
-        if (! in_array(config("queue.connections.{$connection}.driver"), ['database', 'redis', 'beanstalkd', 'sqs'], true)) {
+        if (! $this->integration->hasQueueWorker()) {
             return;
         }
 
         try {
             SendLedgerPostingToAccounting::dispatch($tenant->tenantId(), $posting->id)
-                ->onConnection($connection)
+                ->onConnection(config()->string('accounting-integration.queue_connection'))
                 ->onQueue(config()->string('accounting-integration.queue'));
         } catch (Throwable $exception) {
             // The scheduled recovery picks the posting up when queueing fails.

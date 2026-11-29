@@ -195,6 +195,7 @@ A tenant with the accounting integration on sends a journal to Business for ever
 1. Journals Business already holds stay in its ledger. Nothing needs re-sending: once the restored tenant is back, run `php artisan accounting:sync --tenants=<tenant id>` to bring every journal's status up to date from Business.
 2. Movements recorded after the backup and before the loss are gone from flow-ledger but may already be in Business. Open the tenant's External Journals list in Business, compare it with the restored cashbook for that window, and record the missing movements again in flow-ledger, or reverse their journals in Business. Tell the tenant's finance team which movements were affected.
 3. Journal identities are UUIDs, so new movements after the restore never collide with journals Business already has.
+4. Run `php artisan accounting:reconcile --tenants=<tenant id> --month=<YYYY-MM>` for each month the lost window touches. Journals Business holds that the restored tenant doesn't know about show as *Unknown to flow-ledger*, and movements restored without a journal show as *Never sent to Business*. Those are the movements step 2 is looking for.
 
 ## 8. Rebuild drill (do it once before the demo, then every 6 months)
 
