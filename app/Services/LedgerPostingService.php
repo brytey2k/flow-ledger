@@ -62,7 +62,7 @@ class LedgerPostingService
      *
      * @param Model $source
      *
-     * @return int How many journals were reversed
+     * @return int How many reversals were recorded
      */
     public function reverseFor(Model $source): int
     {
@@ -75,12 +75,12 @@ class LedgerPostingService
 
         $reversed = 0;
         foreach ($originals as $original) {
-            if ($original->status === LedgerPostingStatus::Unprepared) {
-                $original->update([
-                    'status' => LedgerPostingStatus::Reversed,
-                    'last_error' => 'The movement was undone before this journal could be prepared, so nothing is owed.',
-                ]);
-
+            // Conditional, so a journal prepared again at the same moment is reversed instead of dropped.
+            $dropped = LedgerPosting::query()->whereKey($original->id)->where('status', LedgerPostingStatus::Unprepared)->update([
+                'status' => LedgerPostingStatus::Reversed,
+                'last_error' => 'The movement was undone before this journal could be prepared, so nothing is owed.',
+            ]);
+            if ($dropped === 1) {
                 continue;
             }
 
@@ -91,8 +91,9 @@ class LedgerPostingService
                 'sourceable_type' => $original->sourceable_type,
                 'sourceable_id' => $original->sourceable_id,
             ];
-            $this->saveOrKeepUnprepared($attributes, today()->toDateString(), fn(): array => $this->journals->reversal($original));
-            $reversed++;
+            if ($this->saveOrKeepUnprepared($attributes, today()->toDateString(), fn(): array => $this->journals->reversal($original->refresh()))) {
+                $reversed++;
+            }
         }
 
         return $reversed;
@@ -100,33 +101,38 @@ class LedgerPostingService
 
     /**
      * Builds an `Unprepared` journal again from the movement it belongs to, keeping the date it was first
-     * recorded for. Returns false, with the reason on the journal, if it still can't be built.
+     * recorded for. The journal is locked and checked again first, so two requests can't both prepare it, and a
+     * journal whose movement was undone meanwhile stays dropped. Returns false if it isn't (or is no longer)
+     * waiting to be prepared, or still can't be built.
      *
      * @param LedgerPosting $posting
      */
     public function prepareAgain(LedgerPosting $posting): bool
     {
-        if ($posting->status !== LedgerPostingStatus::Unprepared) {
-            return false;
-        }
-
         try {
-            $snapshot = DB::transaction(fn(): array => $this->rebuild($posting));
+            $prepared = DB::transaction(function () use ($posting): bool {
+                $locked = LedgerPosting::query()->lockForUpdate()->find($posting->id);
+                if ($locked === null || $locked->status !== LedgerPostingStatus::Unprepared) {
+                    return false;
+                }
+
+                $locked->update([
+                    'source_snapshot' => [...$this->rebuild($locked), 'date' => $locked->source_snapshot['date']],
+                    'status' => LedgerPostingStatus::Pending,
+                    'last_error' => null,
+                    'next_attempt_at' => null,
+                ]);
+
+                return true;
+            });
         } catch (Throwable $exception) {
             report($exception);
-            $posting->update(['last_error' => self::UNPREPARED]);
-
-            return false;
+            $prepared = false;
         }
 
-        $posting->update([
-            'source_snapshot' => [...$snapshot, 'date' => $posting->source_snapshot['date']],
-            'status' => LedgerPostingStatus::Pending,
-            'last_error' => null,
-            'next_attempt_at' => null,
-        ]);
+        $posting->refresh();
 
-        return true;
+        return $prepared;
     }
 
     /**
@@ -152,11 +158,16 @@ class LedgerPostingService
      * Saves the journal and queues it once the movement commits. If building or saving it fails, the savepoint
      * is rolled back, leaving the movement's own transaction usable, and the journal is kept as `Unprepared`.
      *
+     * If even that record can't be saved, the error is reported and the movement still goes through: the
+     * monthly reconciliation lists any cash movement left without a journal.
+     *
      * @param array<string, mixed> $attributes
      * @param string $date
      * @param Closure(): SourceSnapshot $snapshot
+     *
+     * @return bool Whether a journal, prepared or not, was saved
      */
-    private function saveOrKeepUnprepared(array $attributes, string $date, Closure $snapshot): void
+    private function saveOrKeepUnprepared(array $attributes, string $date, Closure $snapshot): bool
     {
         try {
             DB::transaction(function () use ($attributes, $snapshot): void {
@@ -164,7 +175,7 @@ class LedgerPostingService
                 $this->delivery->dispatch($posting);
             });
 
-            return;
+            return true;
         } catch (Throwable $exception) {
             report($exception);
         }
@@ -176,8 +187,12 @@ class LedgerPostingService
                 'status' => LedgerPostingStatus::Unprepared,
                 'last_error' => self::UNPREPARED,
             ]));
+
+            return true;
         } catch (Throwable $exception) {
             report($exception);
+
+            return false;
         }
     }
 

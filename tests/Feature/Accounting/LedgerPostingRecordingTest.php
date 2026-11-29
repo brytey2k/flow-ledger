@@ -16,6 +16,7 @@ use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\RetirementRequest;
 use App\Services\LedgerDeliveryService;
 use App\Services\LedgerJournalBuilder;
+use App\Services\LedgerPostingService;
 use App\Services\SettingsService;
 use App\Services\TenantDataToolService;
 use App\Services\TenantFixUpService;
@@ -304,4 +305,28 @@ test('an unprepared journal is never sent to Business', function () {
     expect($posting->refresh()->status)->toBe(LedgerPostingStatus::Unprepared)
         ->and($posting->attempts)->toBe(0);
     Http::assertNothingSent();
+});
+test('a journal already prepared again is not rebuilt or queued by a second send now', function () {
+    Exceptions::fake();
+    config(['accounting-integration.queue_connection' => 'redis']);
+    Queue::fake();
+    $this->partialMock(LedgerJournalBuilder::class, fn(MockInterface $mock) => $mock->shouldReceive('disbursement')->andThrow(new RuntimeException('Unexpected item data.')));
+    fundedCashbookForRecordingTest();
+    disburseForRecordingTest(approvedAdvanceForRecordingTest());
+    $stale = LedgerPosting::query()->sole();
+    app()->forgetInstance(LedgerJournalBuilder::class);
+    expect(app(LedgerPostingService::class)->prepareAgain(LedgerPosting::query()->sole()))->toBeTrue();
+
+    expect(app(LedgerPostingService::class)->prepareAgain($stale))->toBeFalse()
+        ->and($stale->status)->toBe(LedgerPostingStatus::Pending);
+});
+test('a reversal that could not be saved at all is not counted', function () {
+    Exceptions::fake();
+    fundedCashbookForRecordingTest();
+    $entry = receiptForRecordingTest(today()->toDateString());
+    // Another journal already holds the reversal's id, so even the "could not be prepared" record can't be saved.
+    LedgerPosting::factory()->create(['external_id' => LedgerPosting::query()->sole()->external_id . ':reversal']);
+    $this->partialMock(LedgerJournalBuilder::class, fn(MockInterface $mock) => $mock->shouldReceive('reversal')->andThrow(new RuntimeException('Unexpected reversal data.')));
+
+    expect(app(LedgerPostingService::class)->reverseFor($entry))->toBe(0);
 });
