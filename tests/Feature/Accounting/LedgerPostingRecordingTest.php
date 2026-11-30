@@ -131,6 +131,40 @@ test('nothing is recorded while the tenant has the integration switched off', fu
 
     expect(LedgerPosting::query()->count())->toBe(0);
 });
+test('cash movements go through untouched while the integration is off', function (Closure $switchOff) {
+    Http::preventStrayRequests();
+    Queue::fake();
+    $switchOff();
+    $cashbook = fundedCashbookForRecordingTest();
+    $request = approvedAdvanceForRecordingTest('300.00');
+    $retirement = RetirementRequest::factory()->approved()->create([
+        'payment_request_id' => PaymentRequest::factory()->advance()->create([
+            'status' => 'disbursed',
+            'disbursed_at' => now(),
+            'branch_id' => $this->branch->id,
+            'total_amount' => '100.00',
+        ])->id,
+        'difference_type' => 'refund_to_company',
+        'difference_amount' => '100.00',
+        'no_money_spent' => true,
+    ]);
+
+    disburseForRecordingTest($request);
+    $this->actingAs($this->user)->post(route('retirement-requests.settle', $retirement))->assertSessionHasNoErrors()->assertSessionMissing('error');
+    $receipt = receiptForRecordingTest(today()->toDateString());
+    $this->actingAs($this->user)->delete(route('cashbook.destroy', [$this->branch, $receipt]))->assertSessionMissing('error');
+
+    expect($request->refresh()->status)->toBe('disbursed')
+        ->and($retirement->refresh()->status)->toBe('settled')
+        ->and(CashbookEntry::query()->find($receipt->id))->toBeNull()
+        ->and($cashbook->refresh()->balance)->toBe('9800.00')
+        ->and(LedgerPosting::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+    Http::assertNothingSent();
+})->with([
+    'switched off by the tenant' => [fn() => app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => 'https://acme.business.example.com', 'live_from' => null])],
+    'withdrawn by a landlord' => [fn() => Feature::for(test()->tenant)->deactivate(AccountingIntegration::class)],
+]);
 test('nothing is recorded for a tenant that is not linked to IAM', function () {
     $this->tenant->update(['idp_tenant_id' => null]);
     fundedCashbookForRecordingTest();
