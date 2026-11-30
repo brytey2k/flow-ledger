@@ -18,6 +18,7 @@ return [
     'staff' => 'Staff',
     'users' => 'Users',
     'roles' => 'Roles',
+    'permissions' => 'Permissions',
     'currencies' => 'Currencies',
     'cash_balance_thresholds' => 'Cash Balance Alerts',
     'accounting_integration' => 'Accounting Integration',

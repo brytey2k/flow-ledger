@@ -62,6 +62,14 @@
                     </span>
                     <span class="sgh-nav-title">Feature Flags</span>
                 </a>
+
+                {{-- Permissions --}}
+                <a href="{{ route('landlord.permissions.index') }}" class="sgh-nav-item gap-2.5 {{ request()->routeIs('landlord.permissions.*') ? 'active' : '' }}">
+                    <span class="sgh-nav-icon">
+                        <x-tabler-lock-filled class="size-4" />
+                    </span>
+                    <span class="sgh-nav-title">{{ __('navigation.permissions') }}</span>
+                </a>
             </div>
             <!-- End of Sidebar Menu -->
         </div>
