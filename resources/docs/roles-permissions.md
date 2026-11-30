@@ -20,6 +20,8 @@ Under **Settings → Roles**, click to create a new role, give it a name, and ti
 
 Two permissions cover the [Accounting Integration](/docs/accounting-integration/): **Manage accounting integration** for its settings and account choices, and **View ledger postings** for the [Ledger Postings](/docs/accounting-integration/#ledger-postings) page. Keep the first to the few people who look after your books.
 
+To start a new role from an existing one, use **Clone role** on the Roles list: the copy gets the same permissions under a new name (users are not copied). Clone is only offered for roles whose every permission you hold yourself — see [the permission escalation guard](#escalation-guard).
+
 A role can't be deleted while any user still holds it — reassign or remove those users first.
 
 ![The Roles list with user and permission counts](images/roles-permissions-roles.webp "Each role with how many users hold it")
@@ -28,7 +30,15 @@ A role can't be deleted while any user still holds it — reassign or remove tho
 
 > You can never grant a role, or a user directly, a permission that you don't hold yourself. This stops anyone from accidentally (or deliberately) creating a role more powerful than their own account.
 
-In practice this means: if you're editing a role and try to check a permission box you don't personally have, saving will fail. If your organization ends up needing a permission granted that nobody currently holds, that's a support situation — see [Contact support](/docs/troubleshooting/#support).
+In practice this means the screens only offer what you can grant:
+
+- When creating, inviting or editing a user (including creating a login from a staff record), the role list only shows roles whose every permission you hold.
+- When managing a role's or a user's permissions, the checklist only shows permissions you hold.
+- **Clone role** only appears on roles whose every permission you hold.
+
+Roles and permissions the user or role **already has** always stay on the form, ticked, even if you couldn't grant them yourself — so saving never quietly removes them. You can untick them to take them away.
+
+If your organization ends up needing a permission granted that nobody currently holds, that's a support situation — see [Contact support](/docs/troubleshooting/#support). Flow Ledger's platform team can see the full list of permissions the app defines.
 
 ## Branch-scoped visibility {#branch-visibility}
 
