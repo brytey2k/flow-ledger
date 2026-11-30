@@ -8,6 +8,7 @@ use App\Http\Controllers\Web\Landlord\Auth\LoginController;
 use App\Http\Controllers\Web\Landlord\DocumentationController;
 use App\Http\Controllers\Web\Landlord\HomeController;
 use App\Http\Controllers\Web\Landlord\LocaleController;
+use App\Http\Controllers\Web\Landlord\PermissionsController;
 use App\Http\Controllers\Web\Landlord\PlatformHeartbeatController;
 use App\Http\Controllers\Web\Landlord\PlatformOverviewController;
 use App\Http\Controllers\Web\Landlord\TenantAnnouncementsController;
@@ -102,6 +103,8 @@ foreach (config('tenancy.central_domains') as $domain) {
             Route::get('landlord/sys-admin/tenants/{tenant}/select-user', [TenantsController::class, 'selectUser'])->name('tenants.select-user');
             Route::get('landlord/sys-admin/tenants/{tenant}/users', [TenantsController::class, 'users'])->name('tenants.users');
             Route::post('landlord/sys-admin/impersonate/{tenant}', [TenantsController::class, 'impersonate'])->name('impersonate');
+
+            Route::get('landlord/sys-admin/permissions', [PermissionsController::class, 'index'])->name('permissions.index');
 
             Route::get('landlord/sys-admin/feature-flags', [TenantFeatureFlagsController::class, 'overview'])->name('feature-flags.index');
             Route::get('landlord/sys-admin/tenants/{tenant}/feature-flags', [TenantFeatureFlagsController::class, 'index'])->name('tenants.feature-flags.index');

@@ -16,6 +16,7 @@ use App\Repositories\PositionRepository;
 use App\Repositories\RoleRepository;
 use App\Repositories\StaffRepository;
 use App\Services\BranchScopeService;
+use App\Services\PermissionEscalationGuard;
 use App\Services\StaffService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,7 @@ class StaffController extends Controller
         private readonly BranchRepository $branchRepository,
         private readonly RoleRepository $roleRepository,
         private readonly BranchScopeService $branchScope,
+        private readonly PermissionEscalationGuard $permissionEscalationGuard,
     ) {}
 
     public function index(IndexFilterRequest $request): View
@@ -47,12 +49,15 @@ class StaffController extends Controller
         return view('tenant.staff.index', compact('staff', 'filters', 'departments', 'positions', 'branches'));
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
+        /** @var User $user */
+        $user = $request->user();
         $departments = $this->departmentRepository->allOrderedByName();
         $positions = $this->positionRepository->allOrderedByName();
         $branches = $this->branchRepository->allOrderedByName();
-        $roles = $this->roleRepository->allOrderedByName();
+        // Roles here go onto a brand-new login, so only the ones the actor could grant are offered.
+        $roles = $this->permissionEscalationGuard->assignableRoles($user, $this->roleRepository->allOrderedByName());
         $unlinkedUsers = $this->repository->unlinkedUsers();
 
         return view('tenant.staff.create', compact('departments', 'positions', 'branches', 'roles', 'unlinkedUsers'));
@@ -74,7 +79,7 @@ class StaffController extends Controller
         $departments = $this->departmentRepository->allOrderedByName();
         $positions = $this->positionRepository->allOrderedByName();
         $branches = $this->branchRepository->allOrderedByName();
-        $roles = $this->roleRepository->allOrderedByName();
+        $roles = $this->permissionEscalationGuard->assignableRoles($user, $this->roleRepository->allOrderedByName());
         $unlinkedUsers = $staff->user_id === null ? $this->repository->unlinkedUsers() : collect();
 
         return view('tenant.staff.edit', compact('staff', 'departments', 'positions', 'branches', 'roles', 'unlinkedUsers'));

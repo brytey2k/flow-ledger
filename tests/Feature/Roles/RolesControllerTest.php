@@ -412,3 +412,57 @@ test('roles index shows clone action only to users who can clone', function () {
         ->assertOk()
         ->assertSee(route('roles.clone', $role));
 });
+test('index hides the clone action for roles holding permissions the actor lacks', function () {
+    $this->role->revokePermissionTo(PermissionKey::AccessSettings->value);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $clonableRole = Role::create(['name' => 'clonable-' . Str::uuid(), 'guard_name' => 'web']);
+    $clonableRole->givePermissionTo(PermissionKey::AccessRoles->value);
+    $escalatingRole = Role::create(['name' => 'escalating-' . Str::uuid(), 'guard_name' => 'web']);
+    $escalatingRole->givePermissionTo([PermissionKey::AccessRoles->value, PermissionKey::AccessSettings->value]);
+
+    $response = $this->actingAs($this->user)->get(route('roles.index'));
+
+    $response->assertOk();
+    $response->assertSee(route('roles.clone', $clonableRole), false);
+    $response->assertDontSee(route('roles.clone', $escalatingRole), false);
+    $response->assertSee($escalatingRole->name);
+});
+test('index shows the clone action for every role to an actor holding every permission', function () {
+    $escalatingRole = Role::create(['name' => 'escalating-' . Str::uuid(), 'guard_name' => 'web']);
+    $escalatingRole->givePermissionTo(PermissionKey::AccessSettings->value);
+
+    $response = $this->actingAs($this->user)->get(route('roles.index'));
+
+    $response->assertOk();
+    $response->assertSee(route('roles.clone', $escalatingRole), false);
+});
+test('permissions edit hides permissions the actor lacks but keeps the ones the role already holds', function () {
+    $heldPermission = Permission::findOrCreate(PermissionKey::AccessCostCodes->value, 'web');
+    $lackedPermission = Permission::findOrCreate(PermissionKey::AccessSettings->value, 'web');
+    $grantablePermission = Permission::findOrCreate(PermissionKey::AccessRoles->value, 'web');
+
+    $role = Role::create(['name' => 'picker-test-' . Str::uuid(), 'guard_name' => 'web']);
+    $role->givePermissionTo($heldPermission);
+
+    $this->role->revokePermissionTo([$heldPermission, $lackedPermission]);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $response = $this->actingAs($this->user)->get(route('roles.permissions.edit', $role));
+
+    $response->assertOk();
+    $permissionIds = $response->viewData('permissions')->modelKeys();
+    expect($permissionIds)->toContain($grantablePermission->id)
+        ->toContain($heldPermission->id)
+        ->not->toContain($lackedPermission->id);
+    $response->assertSee('id="permission-' . $heldPermission->id . '"', false);
+    $response->assertDontSee('id="permission-' . $lackedPermission->id . '"', false);
+});
+test('permissions edit offers every permission to an actor holding every permission', function () {
+    $role = Role::create(['name' => 'picker-test-' . Str::uuid(), 'guard_name' => 'web']);
+
+    $response = $this->actingAs($this->user)->get(route('roles.permissions.edit', $role));
+
+    $response->assertOk();
+    expect($response->viewData('permissions'))->toHaveCount(Permission::count());
+});

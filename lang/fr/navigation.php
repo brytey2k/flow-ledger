@@ -18,6 +18,7 @@ return [
     'staff' => 'Personnel',
     'users' => 'Utilisateurs',
     'roles' => 'Roles',
+    'permissions' => 'Permissions',
     'currencies' => 'Devises',
     'cash_balance_thresholds' => 'Alertes de solde de caisse',
     'accounting_integration' => 'Intégration comptable',

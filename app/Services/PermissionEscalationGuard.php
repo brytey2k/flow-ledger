@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Tenant\User;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * Prevents a user from granting (directly, or via a role) a permission they
@@ -99,6 +100,57 @@ class PermissionEscalationGuard
     }
 
     /**
+     * Narrows $roles to the ones a role picker should offer the acting user:
+     * roles whose every permission the actor holds (the same rule
+     * deniedPermissionNamesForRoles() and a role clone apply), plus the roles in
+     * $currentRoleIds (what the target already has), which are never checked
+     * on save and so must stay on the form to be kept.
+     *
+     * @param User $actor
+     * @param Collection<int, Role> $roles
+     * @param array<int, int> $currentRoleIds
+     *
+     * @return Collection<int, Role>
+     */
+    public function assignableRoles(User $actor, Collection $roles, array $currentRoleIds = []): Collection
+    {
+        $roles->loadMissing('permissions:id,name');
+        $actorPermissionNames = $this->permissionNamesHeldBy($actor);
+
+        return $roles
+            ->filter(function (Role $role) use ($currentRoleIds, $actorPermissionNames): bool {
+                if (in_array($role->id, $currentRoleIds, true)) {
+                    return true;
+                }
+
+                return $role->permissions->pluck('name')->diff($actorPermissionNames)->isEmpty();
+            })
+            ->values();
+    }
+
+    /**
+     * Narrows $permissions to the ones a permission picker should offer the
+     * acting user: permissions the actor holds, plus the ones in
+     * $currentPermissionIds (what the target already has), which are never
+     * checked on save and so must stay on the form to be kept.
+     *
+     * @param User $actor
+     * @param Collection<int, Permission> $permissions
+     * @param array<int, int> $currentPermissionIds
+     *
+     * @return Collection<int, Permission>
+     */
+    public function assignablePermissions(User $actor, Collection $permissions, array $currentPermissionIds = []): Collection
+    {
+        $actorPermissionNames = $this->permissionNamesHeldBy($actor);
+
+        return $permissions
+            ->filter(fn(Permission $permission): bool => in_array($permission->id, $currentPermissionIds, true)
+                || in_array($permission->name, $actorPermissionNames, true))
+            ->values();
+    }
+
+    /**
      * @param User $actor
      * @param array<int, string> $permissionNames
      *
@@ -110,9 +162,19 @@ class PermissionEscalationGuard
             return [];
         }
 
+        return array_values(array_diff($permissionNames, $this->permissionNamesHeldBy($actor)));
+    }
+
+    /**
+     * @param User $actor
+     *
+     * @return array<int, string>
+     */
+    private function permissionNamesHeldBy(User $actor): array
+    {
         /** @var array<int, string> $actorPermissionNames */
         $actorPermissionNames = $actor->getAllPermissions()->pluck('name')->all();
 
-        return array_values(array_diff($permissionNames, $actorPermissionNames));
+        return $actorPermissionNames;
     }
 }

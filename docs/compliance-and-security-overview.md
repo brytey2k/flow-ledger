@@ -56,6 +56,8 @@ Items in `[ brackets ]` are details to fill in before sharing.
 - Access is granted through **roles and permissions** per customer. Features and reports check the specific permission, not just "logged in".
 - Customers manage their own roles. The platform team manages the platform administrator accounts separately: a single sign-on identity without a customer is treated as a platform administrator only if it already exists as a platform administrator account here. Accounts are created deliberately by the platform team and are never created on first sign-in.
 - A user can only create accounts, assign roles, or edit the email or roles of another user within the permissions they hold themselves.
+- Screens only offer what the user can grant: role and permission pickers, and the **Clone role** action, hide roles and permissions the user doesn't hold. Grants the target already has stay on the form so they are never dropped on save. The server enforces the same rule regardless.
+- Platform administrators can see every permission the app defines, grouped by area, on a read-only **Permissions** page in the landlord area. It changes nothing; customers' roles stay theirs to manage.
 - Approval workflows enforce who may approve each stage of a request, with stage-level controls.
 - Platform administrators running data tools on a customer (for example exports and clean-ups) are recorded in a platform audit log with who ran them, with what parameters and with what outcome.
 
