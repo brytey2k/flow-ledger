@@ -23,6 +23,7 @@ use App\Repositories\UserRepository;
 use App\Services\PermissionEscalationGuard;
 use App\Services\UserService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -83,9 +84,11 @@ class UsersController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        $roles = $this->roleRepository->allOrderedByName();
+        /** @var User $actor */
+        $actor = $request->user();
+        $roles = $this->permissionEscalationGuard->assignableRoles($actor, $this->roleRepository->allOrderedByName());
         $branches = $this->branchRepository->allOrderedByName();
 
         if ($this->identityDelegated()) {
@@ -216,11 +219,15 @@ class UsersController extends Controller
             ->with('success', __('flash.users.invite_resent'));
     }
 
-    public function edit(User $user): View
+    public function edit(Request $request, User $user): View
     {
-        $roles = $this->roleRepository->allOrderedByName();
-        $branches = $this->branchRepository->allOrderedByName();
+        /** @var User $actor */
+        $actor = $request->user();
         $user->load('roles');
+        /** @var array<int, int> $currentRoleIds */
+        $currentRoleIds = $user->roles->modelKeys();
+        $roles = $this->permissionEscalationGuard->assignableRoles($actor, $this->roleRepository->allOrderedByName(), $currentRoleIds);
+        $branches = $this->branchRepository->allOrderedByName();
 
         return view('tenant.users.edit', [
             'user' => $user,
@@ -277,10 +284,14 @@ class UsersController extends Controller
             ->with('success', __('flash.users.deleted'));
     }
 
-    public function editPermissions(User $user): View
+    public function editPermissions(Request $request, User $user): View
     {
-        $permissions = $this->permissionRepository->allOrderedByName();
+        /** @var User $actor */
+        $actor = $request->user();
         $user->load('permissions');
+        /** @var array<int, int> $currentPermissionIds */
+        $currentPermissionIds = $user->permissions->modelKeys();
+        $permissions = $this->permissionEscalationGuard->assignablePermissions($actor, $this->permissionRepository->allOrderedByName(), $currentPermissionIds);
 
         return view('tenant.users.permissions', [
             'user' => $user,

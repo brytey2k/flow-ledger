@@ -507,3 +507,115 @@ test('resend welcome returns not found for a user who already accepted', functio
 
     $this->actingAs($this->user)->post(route('users.welcome.resend', $user))->assertNotFound();
 });
+
+test('create only offers roles the actor could grant', function () {
+    $this->role->revokePermissionTo(PermissionKey::AccessSettings->value);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $grantableRole = Role::create(['name' => 'grantable-' . Str::uuid(), 'guard_name' => 'web']);
+    $grantableRole->givePermissionTo(PermissionKey::AccessUsers->value);
+    $escalatingRole = Role::create(['name' => 'escalating-' . Str::uuid(), 'guard_name' => 'web']);
+    $escalatingRole->givePermissionTo([PermissionKey::AccessUsers->value, PermissionKey::AccessSettings->value]);
+
+    $response = $this->actingAs($this->user)->get(route('users.create'));
+
+    $response->assertOk();
+    expect($response->viewData('roles')->modelKeys())
+        ->toContain($grantableRole->id)
+        ->not->toContain($escalatingRole->id);
+    $response->assertSee($grantableRole->name);
+    $response->assertDontSee($escalatingRole->name);
+});
+
+test('invite only offers roles the actor could grant', function () {
+    Feature::for($this->tenant)->activate(DelegateIdentityToIdp::class);
+    $this->role->revokePermissionTo(PermissionKey::AccessSettings->value);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $grantableRole = Role::create(['name' => 'grantable-' . Str::uuid(), 'guard_name' => 'web']);
+    $grantableRole->givePermissionTo(PermissionKey::AccessUsers->value);
+    $escalatingRole = Role::create(['name' => 'escalating-' . Str::uuid(), 'guard_name' => 'web']);
+    $escalatingRole->givePermissionTo(PermissionKey::AccessSettings->value);
+
+    $response = $this->actingAs($this->user)->get(route('users.create'));
+
+    $response->assertOk();
+    $response->assertViewIs('tenant.users.invite');
+    $response->assertSee($grantableRole->name);
+    $response->assertDontSee($escalatingRole->name);
+});
+
+test('create offers every role to an actor holding every permission', function () {
+    $escalatingRole = Role::create(['name' => 'escalating-' . Str::uuid(), 'guard_name' => 'web']);
+    $escalatingRole->givePermissionTo(PermissionKey::AccessSettings->value);
+
+    $response = $this->actingAs($this->user)->get(route('users.create'));
+
+    $response->assertOk();
+    expect($response->viewData('roles')->modelKeys())->toContain($escalatingRole->id);
+    $response->assertSee($escalatingRole->name);
+});
+
+test('edit hides roles the actor could not grant but keeps the ones the user already holds', function () {
+    $heldRole = Role::create(['name' => 'held-' . Str::uuid(), 'guard_name' => 'web']);
+    $heldRole->givePermissionTo(PermissionKey::AccessSettings->value);
+    $targetUser = User::factory()->create();
+    $targetUser->assignRole($heldRole);
+
+    $escalatingRole = Role::create(['name' => 'escalating-' . Str::uuid(), 'guard_name' => 'web']);
+    $escalatingRole->givePermissionTo(PermissionKey::AccessSettings->value);
+
+    $this->role->revokePermissionTo(PermissionKey::AccessSettings->value);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $response = $this->actingAs($this->user)->get(route('users.edit', $targetUser));
+
+    $response->assertOk();
+    expect($response->viewData('roles')->modelKeys())
+        ->toContain($heldRole->id)
+        ->not->toContain($escalatingRole->id);
+    $response->assertSee('id="role-' . $heldRole->id . '"', false);
+    $response->assertDontSee($escalatingRole->name);
+});
+
+test('edit offers every role to an actor holding every permission', function () {
+    $targetUser = User::factory()->create();
+    $escalatingRole = Role::create(['name' => 'escalating-' . Str::uuid(), 'guard_name' => 'web']);
+    $escalatingRole->givePermissionTo(PermissionKey::AccessSettings->value);
+
+    $response = $this->actingAs($this->user)->get(route('users.edit', $targetUser));
+
+    $response->assertOk();
+    expect($response->viewData('roles')->modelKeys())->toContain($escalatingRole->id);
+});
+
+test('permissions edit hides permissions the actor lacks but keeps the ones the user already holds', function () {
+    $heldPermission = Permission::findOrCreate(PermissionKey::AccessCostCodes->value, 'web');
+    $lackedPermission = Permission::findOrCreate(PermissionKey::AccessSettings->value, 'web');
+    $grantablePermission = Permission::findOrCreate(PermissionKey::AccessUsers->value, 'web');
+
+    $targetUser = User::factory()->create();
+    $targetUser->givePermissionTo($heldPermission);
+
+    $this->role->revokePermissionTo([$heldPermission, $lackedPermission]);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $response = $this->actingAs($this->user)->get(route('users.permissions.edit', $targetUser));
+
+    $response->assertOk();
+    expect($response->viewData('permissions')->modelKeys())
+        ->toContain($grantablePermission->id)
+        ->toContain($heldPermission->id)
+        ->not->toContain($lackedPermission->id);
+    $response->assertSee('id="permission-' . $heldPermission->id . '"', false);
+    $response->assertDontSee('id="permission-' . $lackedPermission->id . '"', false);
+});
+
+test('permissions edit offers every permission to an actor holding every permission', function () {
+    $targetUser = User::factory()->create();
+
+    $response = $this->actingAs($this->user)->get(route('users.permissions.edit', $targetUser));
+
+    $response->assertOk();
+    expect($response->viewData('permissions'))->toHaveCount(Permission::count());
+});

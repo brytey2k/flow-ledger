@@ -149,3 +149,40 @@ test('a more privileged user can still have their name corrected', function () {
 
     expect($admin->fresh()->first_name)->toBe('Corrected');
 });
+
+test('staff create only offers login roles the actor could grant', function () {
+    $strong = strongRole();
+    $grantable = Role::create(['name' => 'grantable-' . Str::uuid(), 'guard_name' => 'web']);
+    $grantable->givePermissionTo(PermissionKey::AccessStaff->value);
+    $this->role->revokePermissionTo(PermissionKey::AccessSettings->value);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $response = $this->actingAs($this->user)->get(route('staff.create'));
+
+    $response->assertOk();
+    expect($response->viewData('roles')->modelKeys())
+        ->toContain($grantable->id)
+        ->not->toContain($strong->id);
+    $response->assertDontSee($strong->name);
+});
+
+test('staff edit only offers login roles the actor could grant', function () {
+    $strong = strongRole();
+    $this->role->revokePermissionTo(PermissionKey::AccessSettings->value);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    $staff = Staff::factory()->withBranch($this->branch)->create();
+
+    $response = $this->actingAs($this->user)->get(route('staff.edit', $staff));
+
+    $response->assertOk();
+    expect($response->viewData('roles')->modelKeys())->not->toContain($strong->id);
+});
+
+test('staff create offers every login role to an actor holding every permission', function () {
+    $strong = strongRole();
+
+    $response = $this->actingAs($this->user)->get(route('staff.create'));
+
+    $response->assertOk();
+    expect($response->viewData('roles')->modelKeys())->toContain($strong->id);
+});

@@ -16,6 +16,7 @@ use App\Repositories\PermissionRepository;
 use App\Repositories\RoleRepository;
 use App\Services\PermissionEscalationGuard;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
@@ -48,9 +49,15 @@ class RolesController extends Controller
         $filters = $request->filters();
         $roles = $this->repository->allWithCounts($filters);
 
+        /** @var User $actor */
+        $actor = $request->user();
+
         return view('tenant.roles.index', [
             'roles' => $roles,
             'filters' => $filters,
+            // Cloning copies every permission of the source role, so it is
+            // only offered for roles the actor could have granted outright.
+            'clonableRoleIds' => $this->permissionEscalationGuard->assignableRoles($actor, $roles)->modelKeys(),
         ]);
     }
 
@@ -196,10 +203,14 @@ class RolesController extends Controller
             ->with('success', __('flash.roles.deleted'));
     }
 
-    public function editPermissions(Role $role): View
+    public function editPermissions(Request $request, Role $role): View
     {
-        $permissions = $this->permissionRepository->allOrderedByName();
+        /** @var User $actor */
+        $actor = $request->user();
         $role->load('permissions');
+        /** @var array<int, int> $currentPermissionIds */
+        $currentPermissionIds = $role->permissions->modelKeys();
+        $permissions = $this->permissionEscalationGuard->assignablePermissions($actor, $this->permissionRepository->allOrderedByName(), $currentPermissionIds);
 
         return view('tenant.roles.permissions', [
             'role' => $role,
