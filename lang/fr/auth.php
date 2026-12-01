@@ -51,6 +51,8 @@ return [
     'session_expiring_body' => "Pour votre securite, vous serez bientot deconnecte pour cause d'inactivite. Deconnexion dans",
     'stay_signed_in' => 'Rester connecte',
     'sign_out_now' => 'Se deconnecter',
+    'failed' => 'Les identifiants fournis ne correspondent pas à nos enregistrements.',
+    'access_denied' => 'Accès refusé. Veuillez contacter votre administrateur.',
     'account_locked' => 'Trop de tentatives de connexion echouees. Reessayez dans :minutes minute(s).',
     'pw_req_title' => 'Votre mot de passe doit contenir :',
     'pw_req_length' => 'Au moins :count caracteres',

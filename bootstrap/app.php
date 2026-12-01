@@ -52,6 +52,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.active' => App\Http\Middleware\EnsureTenantIsActive::class,
             'tenant.maintenance' => App\Http\Middleware\EnsureTenantIsNotInMaintenance::class,
             'check.force.logout' => App\Http\Middleware\CheckForceLogout::class,
+            'mfa.landlord' => App\Http\Middleware\RequireLandlordMfa::class,
+            'mfa.tenant' => App\Http\Middleware\RequireTenantMfa::class,
         ]);
     })
     ->withSchedule(function (Schedule $schedule): void {

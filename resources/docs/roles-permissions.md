@@ -1,7 +1,7 @@
 ---
 title: Roles & Permissions
 description: "Creating roles, assigning permissions, and understanding how branch access and the permission escalation guard work."
-order: 8
+order: 9
 ---
 
 ## How permissions work {#how-permissions-work}
@@ -21,6 +21,8 @@ Under **Settings → Roles**, click to create a new role, give it a name, and ti
 Two permissions cover the [Accounting Integration](/docs/accounting-integration/): **Manage accounting integration** for its settings and account choices, and **View ledger postings** for the [Ledger Postings](/docs/accounting-integration/#ledger-postings) page. Keep the first to the few people who look after your books.
 
 To start a new role from an existing one, use **Clone role** on the Roles list: the copy gets the same permissions under a new name (users are not copied). Clone is only offered for roles whose every permission you hold yourself — see [the permission escalation guard](#escalation-guard).
+
+The **Manage user permissions** permission also covers [two-step verification](/docs/two-step-verification/): requiring it for everyone, and resetting it for someone who has lost their phone.
 
 A role can't be deleted while any user still holds it — reassign or remove those users first.
 

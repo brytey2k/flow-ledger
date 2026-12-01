@@ -14,12 +14,17 @@ If your organization uses a corporate identity provider, click **Sign in with SS
 
 > Forgotten your password? Use the **Forgot Password?** link. If your organization manages identity through its SSO provider, you'll instead see *"Your password is managed by your identity provider. Please sign in and update it there."* — reset it with your organization's usual account tools, not here.
 
-If you see a **Change Password** screen after signing in, it's because an administrator has flagged your account to set a new password before continuing — this can't be skipped.
+If you've turned on [two-step verification](/docs/two-step-verification/), you'll then be asked for the code from your authenticator app. If you sign in with SSO, your single sign-on provider asks for any code instead, and Flow Ledger doesn't ask again.
+
+### Signing out {#signing-out}
+
+Open the user menu (your name, top right) and click **Logout** to sign out of Flow Ledger. If you signed in with SSO, this signs you out of Flow Ledger only: you stay signed in to your single sign-on account, and the sign-in page offers a link to sign out of that too. **Sign out of all apps**, under the logout button, does both at once, which also signs you out of the other apps you use through single sign-on.
 
 ## Keeping your account safe {#account-security}
 
 - **Passwords** must be at least 12 characters, with upper- and lower-case letters, a number and a symbol. The password form ticks off each rule as you type, and a password known from public data breaches is refused.
-- **Failed sign-ins.** After 10 failed attempts, the account is locked for 15 minutes and you'll see *"Too many failed sign-in attempts. Try again in … minute(s)."* The account owner is emailed when this happens. Resetting your password with **Forgot Password?** lifts the lock.
+- **Two-step verification.** Add a code from your phone to your password, so a stolen password isn't enough to get in. See [Two-Step Verification](/docs/two-step-verification/); your organization may require it.
+- **Failed sign-ins.** After 10 failed attempts, the account is locked for 15 minutes and you'll see *"Too many failed sign-in attempts. Try again in … minute(s)."* Wrong two-step codes count as failed attempts too. The account owner is emailed when this happens. Resetting your password with **Forgot Password?** lifts the lock, unless two-step verification is on: then the lock lifts after the 15 minutes, or when you next enter a correct code.
 - **Signing out when idle.** If you're inactive for a while, Flow Ledger warns you with *"Your session is about to expire"* and a countdown. Click **Stay signed in** to carry on, or **Sign out now**. If you don't respond, you're signed out and any unsaved changes on the page are lost.
 
 ## How your organization is set up {#your-organization}

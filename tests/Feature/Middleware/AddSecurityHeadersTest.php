@@ -28,3 +28,14 @@ test('a header already set by the controller is not overridden', function () {
 
     $this->get('/__test-headers')->assertHeader('Content-Security-Policy', $attachmentCsp);
 });
+test('forms may lead to the IdP, so "sign out of all apps" can follow its redirect there', function () {
+    config(['sso.idp_url' => 'https://iam.example.com:8443/']);
+
+    expect($this->get(route('login'))->headers->get('Content-Security-Policy'))
+        ->toContain("form-action 'self' https://iam.example.com:8443;");
+});
+test('without a usable IdP address, forms may only lead to this site', function () {
+    config(['sso.idp_url' => '']);
+
+    expect($this->get(route('login'))->headers->get('Content-Security-Policy'))->toContain("form-action 'self';");
+});

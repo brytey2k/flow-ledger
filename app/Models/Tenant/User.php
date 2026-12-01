@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models\Tenant;
 
 use App\Enums\Tenant\UserStatus;
+use App\Models\Concerns\HasMfa;
 use App\Notifications\WelcomeNotification;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Translation\HasLocalePreference;
@@ -35,6 +36,9 @@ use Spatie\Permission\Traits\HasRoles;
  * @property \Illuminate\Support\Carbon|null $invited_at
  * @property int|null $invited_by
  * @property \Illuminate\Support\Carbon|null $activated_at
+ * @property string|null $mfa_secret
+ * @property \Illuminate\Support\Carbon|null $mfa_confirmed_at
+ * @property int|null $mfa_last_used_step
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
  * @property \Illuminate\Support\Carbon|null $deleted_at
@@ -59,6 +63,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
 {
     /** @use HasFactory<\Database\Factories\Tenant\UserFactory> */
     use HasFactory;
+    use HasMfa;
     use HasRoles;
     use Notifiable;
     use SoftDeletes;
@@ -94,6 +99,11 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             'invited_at' => 'datetime',
             'activated_at' => 'datetime',
         ];
+    }
+
+    protected static function mfaRecoveryCodeModel(): string
+    {
+        return UserMfaRecoveryCode::class;
     }
 
     public function getNameAttribute(): string

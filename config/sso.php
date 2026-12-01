@@ -37,4 +37,12 @@ return [
     'm2m_apps_scope' => env('SSO_M2M_APPS_SCOPE', 'apps:read'),
 
     'verify_ssl' => (bool) env('SSO_VERIFY_SSL', true),
+
+    // An ID token signed with a key not yet seen fetches the JWKS again, at most once per this many seconds, so
+    // tokens with made-up key ids cannot turn every request into a call to the IdP.
+    'jwks_refetch_cooldown_seconds' => (int) env('SSO_JWKS_REFETCH_COOLDOWN_SECONDS', 30),
+
+    // "Sign out of all apps" asks the IdP to send the person back to this app's sign-in page. The IdP only does so
+    // for addresses registered on this app's client; turn this off where they are not.
+    'post_logout_redirect' => (bool) env('SSO_POST_LOGOUT_REDIRECT', true),
 ];

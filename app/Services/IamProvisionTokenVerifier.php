@@ -32,7 +32,7 @@ class IamProvisionTokenVerifier
      */
     public function verify(string $rawToken): array
     {
-        $pem = $this->ssoClient->getIdpPublicKeyPem();
+        $pem = $this->ssoClient->getIdpPublicKeyPem(SsoClientService::keyIdOf($rawToken));
 
         if ($pem === '') {
             throw new InvalidProvisionTokenException('JWKS public key unavailable.');

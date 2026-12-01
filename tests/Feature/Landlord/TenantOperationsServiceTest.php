@@ -207,6 +207,19 @@ test('user admin refuses to unlock a user who is not suspended', function () {
     app(TenantUserAdminService::class)->unlock($this->tenant, $this->user->id);
 })->throws(LogicException::class);
 
+test('user admin turns off a user\'s two-step verification, and refuses when it is not on', function () {
+    $user = User::factory()->create();
+    $user->forceFill(['mfa_secret' => app(PragmaRX\Google2FA\Google2FA::class)->generateSecretKey(32), 'mfa_confirmed_at' => now()])->save();
+    $service = app(TenantUserAdminService::class);
+
+    expect(collect($service->list($this->tenant, $user->email))->firstWhere('id', $user->id)['two_step'])->toBeTrue();
+
+    $service->resetTwoStep($this->tenant, $user->id);
+
+    expect($user->fresh()?->hasMfaEnabled())->toBeFalse();
+    expect(fn() => $service->resetTwoStep($this->tenant, $user->id))->toThrow(LogicException::class);
+});
+
 test('maintenance mode blocks requests but lets impersonation through', function () {
     $announcements = app(TenantAnnouncementService::class);
     $announcements->update($this->tenant, ['maintenance_mode' => true, 'maintenance_message' => 'Back at 5', 'announcement_message' => 'Heads up', 'announcement_level' => 'warning']);

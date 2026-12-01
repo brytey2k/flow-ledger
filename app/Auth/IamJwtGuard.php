@@ -140,7 +140,7 @@ class IamJwtGuard implements Guard
     /** @param non-empty-string $rawToken */
     protected function parseAndValidate(string $rawToken): string
     {
-        $pem = $this->ssoClient->getIdpPublicKeyPem();
+        $pem = $this->ssoClient->getIdpPublicKeyPem(SsoClientService::keyIdOf($rawToken));
 
         if ($pem === '') {
             throw new RuntimeException('JWKS public key unavailable.');

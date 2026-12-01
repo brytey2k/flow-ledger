@@ -17,8 +17,9 @@ class AddSecurityHeaders
     /**
      * Directives that harden framing, plugins and form targets without restricting script or
      * style sources, since the UI relies on inline scripts and third-party font hosting.
+     * `%s` is where forms may lead: see formActionSources().
      */
-    private const CONTENT_SECURITY_POLICY = "frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'";
+    private const CONTENT_SECURITY_POLICY = "frame-ancestors 'self'; base-uri 'self'; form-action %s; object-src 'none'";
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -30,7 +31,7 @@ class AddSecurityHeaders
             'X-Frame-Options' => 'SAMEORIGIN',
             'Referrer-Policy' => 'strict-origin-when-cross-origin',
             'Permissions-Policy' => self::PERMISSIONS_POLICY,
-            'Content-Security-Policy' => self::CONTENT_SECURITY_POLICY,
+            'Content-Security-Policy' => sprintf(self::CONTENT_SECURITY_POLICY, $this->formActionSources()),
         ];
 
         if ($request->isSecure()) {
@@ -44,5 +45,22 @@ class AddSecurityHeaders
         }
 
         return $response;
+    }
+
+    /**
+     * This site, and the IdP: "Sign out of all apps" is a form that redirects to the IdP's end-session endpoint, and
+     * browsers apply form-action to every redirect a form submission follows.
+     */
+    private function formActionSources(): string
+    {
+        $idp = parse_url(config()->string('sso.idp_url'));
+        $scheme = $idp['scheme'] ?? null;
+        $host = $idp['host'] ?? null;
+
+        if (! in_array($scheme, ['http', 'https'], true) || ! is_string($host) || $host === '') {
+            return "'self'";
+        }
+
+        return "'self' {$scheme}://{$host}" . (isset($idp['port']) ? ":{$idp['port']}" : '');
     }
 }

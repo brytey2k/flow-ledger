@@ -35,6 +35,10 @@
                 <x-tabler-lock-filled />
                 Change Password
             </a>
+            <a class="sgh-dropdown-item" href="{{ route('landlord.mfa.show') }}">
+                <x-tabler-shield-lock-filled />
+                {{ __('two_step.title') }}
+            </a>
         </div>
         <div class="sgh-dropdown-separator"></div>
         <div class="mb-2.5 flex flex-col gap-3.5 px-2.5 pt-1.5" x-data="themeToggle">
@@ -57,6 +61,14 @@
                     Log out
                 </button>
             </form>
+            @if (\App\Support\Auth\IdpSignIn::isIdpSignIn(request()))
+                <form method="POST" action="{{ route('landlord.logout.everywhere') }}" class="-mt-2">
+                    @csrf
+                    <button type="submit" class="sgh-btn sgh-btn-ghost sgh-btn-sm w-full justify-center text-secondary-foreground">
+                        {{ __('sso.sign_out_everywhere') }}
+                    </button>
+                </form>
+            @endif
         </div>
     </div>
 </div>

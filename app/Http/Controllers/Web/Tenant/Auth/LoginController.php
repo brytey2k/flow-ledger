@@ -10,20 +10,29 @@ use App\Features\LocalAuth;
 use App\Features\VerifyLoginWithIdp;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\User;
-use App\Notifications\AccountLockedNotification;
+use App\Services\AccountLockoutReporter;
 use App\Services\IdpAccessVerificationService;
 use App\Services\LoginAttemptLimiter;
+use App\Services\MfaChallenge;
+use App\Services\SignInCompleter;
+use App\Support\Auth\IdpEndSession;
+use App\Support\Auth\IdpSignIn;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use Laravel\Pennant\Feature;
+use LogicException;
 
 class LoginController extends Controller
 {
     public function __construct(
         private readonly IdpAccessVerificationService $idpAccessVerification,
         private readonly LoginAttemptLimiter $loginAttemptLimiter,
+        private readonly AccountLockoutReporter $lockoutReporter,
+        private readonly MfaChallenge $mfaChallenge,
+        private readonly SignInCompleter $signInCompleter,
     ) {}
 
     public function showLoginForm(): View
@@ -53,67 +62,82 @@ class LoginController extends Controller
             ])->onlyInput('email');
         }
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        // Check the password without signing in: with two-step verification on, the code page signs in instead, so
+        // nothing (not even a "remember me" cookie) is issued on the password alone.
+        $guard = Auth::guard('web');
+        if (! $guard instanceof SessionGuard) {
+            throw new LogicException('The web guard must be a session guard.');
+        }
+        $user = $guard->validate($credentials) ? $guard->getLastAttempted() : null;
+
+        if (! $user instanceof User) {
             if ($this->loginAttemptLimiter->isFinalAttempt($attempts)) {
-                $this->handleLockout($credentials['email'], $request);
+                $this->lockoutReporter->tenant($credentials['email'], $request);
             }
 
-            return back()->withErrors([
-                'email' => 'The provided credentials do not match our records.',
-            ])->onlyInput('email');
+            return $this->failed();
         }
 
         // An invited account that has not been activated must not sign in, but it gets the same generic
         // answer as a wrong password so the form cannot be used to find out who has a pending invite.
-        $attemptedUser = Auth::user();
-        if ($attemptedUser instanceof User && $attemptedUser->status === UserStatus::Invited) {
-            Auth::logout();
+        if ($user->status === UserStatus::Invited) {
+            return $this->failed();
+        }
 
-            return back()->withErrors([
-                'email' => 'The provided credentials do not match our records.',
-            ])->onlyInput('email');
+        if (Feature::for(tenant())->active(VerifyLoginWithIdp::class)
+            && ! $this->idpAccessVerification->userHasAccess($user->oidc_sub, $user->email)) {
+            return back()->withErrors(['email' => __('auth.access_denied')])->onlyInput('email');
+        }
+
+        $remember = $request->boolean('remember');
+
+        // The attempts are released only once the code is accepted, so a known password cannot buy endless code guesses.
+        if ($user->hasMfaEnabled()) {
+            $request->session()->regenerate();
+            $this->mfaChallenge->start($request, 'web', $user->id, $remember);
+
+            return redirect()->route('mfa.challenge');
         }
 
         $this->loginAttemptLimiter->clear($scope, $credentials['email']);
 
-        if (Feature::for(tenant())->active(VerifyLoginWithIdp::class)) {
-            /** @var User $user */
-            $user = Auth::user();
-
-            if (! $this->idpAccessVerification->userHasAccess($user->oidc_sub, $user->email)) {
-                Auth::logout();
-
-                return back()->withErrors([
-                    'email' => 'Access denied. Please contact your administrator.',
-                ])->onlyInput('email');
-            }
-        }
-
-        $request->session()->regenerate();
-
-        return redirect()->intended(route('dashboard'));
+        return $this->signInCompleter->tenant($request, $user, $remember);
     }
 
-    private function handleLockout(string $email, Request $request): void
-    {
-        $user = User::query()->where('email', $email)->first();
-
-        activity()
-            ->causedBy($user)
-            ->event('auth.locked_out')
-            ->withProperties(['email' => $email, 'ip' => $request->ip(), 'user_agent' => $request->userAgent()])
-            ->log('Account locked after repeated failed sign-in attempts');
-
-        $user?->notify(new AccountLockedNotification());
-    }
-
+    /** "Sign out": ends this workspace's session only. */
     public function logout(Request $request): RedirectResponse
     {
+        $viaSso = IdpSignIn::isIdpSignIn($request);
+
         Auth::logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        // The sign-in page then offers to end the single sign-on session too.
+        return redirect()->route('login')->with(IdpEndSession::SIGNED_OUT_OF_APP_ONLY, $viaSso);
+    }
+
+    /**
+     * "Sign out of all apps": ends this workspace's session, then the single sign-on one, which signs the person out
+     * of every app they use (see IdpEndSession).
+     *
+     * @param Request $request
+     */
+    public function logoutEverywhere(Request $request): RedirectResponse
+    {
+        $idToken = $request->session()->get(IdpEndSession::SESSION_KEY);
+
+        Auth::logout();
+
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->away(IdpEndSession::url(is_string($idToken) ? $idToken : null, route('login')));
+    }
+
+    private function failed(): RedirectResponse
+    {
+        return back()->withErrors(['email' => __('auth.failed')])->onlyInput('email');
     }
 }

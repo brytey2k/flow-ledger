@@ -168,6 +168,7 @@ return [
         'user_logged_out' => 'Utilisateur deconnecte de toutes ses sessions.',
         'user_invite_resent' => 'Invitation renvoyee.',
         'user_unlocked' => 'Utilisateur reactive.',
+        'user_two_step_reset' => "Vérification en deux étapes désactivée. L'utilisateur la configurera de nouveau à sa prochaine connexion si l'espace de travail l'exige.",
         'user_not_found' => 'Utilisateur introuvable dans ce locataire.',
         'announcements_updated' => 'Annonce et parametres de maintenance enregistres.',
         'delete_failed' => 'Echec de la suppression du locataire.',

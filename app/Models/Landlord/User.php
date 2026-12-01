@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Landlord;
 
+use App\Models\Concerns\HasMfa;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -15,6 +16,7 @@ class User extends Authenticatable
     use CentralConnection;
     /** @use HasFactory<\Database\Factories\Landlord\UserFactory> */
     use HasFactory;
+    use HasMfa;
     use Notifiable;
     use SoftDeletes;
 
@@ -40,6 +42,11 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_oidc_user' => 'boolean',
         ];
+    }
+
+    protected static function mfaRecoveryCodeModel(): string
+    {
+        return UserMfaRecoveryCode::class;
     }
 
     public function getLocaleAttribute(): string|null

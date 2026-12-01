@@ -15,12 +15,15 @@ use LogicException;
 
 class TenantUserAdminService
 {
-    public function __construct(private readonly SessionInvalidatorInterface $sessions) {}
+    public function __construct(
+        private readonly SessionInvalidatorInterface $sessions,
+        private readonly MfaService $mfa,
+    ) {}
 
-    /** @return list<array{id: int, name: string, email: string, status: string, sso_linked: bool, is_oidc_user: bool}> */
+    /** @return list<array{id: int, name: string, email: string, status: string, sso_linked: bool, is_oidc_user: bool, two_step: bool}> */
     public function list(Tenant $tenant, string $search = '', int $limit = 100): array
     {
-        /** @var list<array{id: int, name: string, email: string, status: string, sso_linked: bool, is_oidc_user: bool}> $users */
+        /** @var list<array{id: int, name: string, email: string, status: string, sso_linked: bool, is_oidc_user: bool, two_step: bool}> $users */
         $users = $tenant->run(fn(): array => User::query()
             ->when($search !== '', fn($query) => $query->where(fn($query) => $query
                 ->where('email', 'ilike', "%{$search}%")
@@ -36,6 +39,7 @@ class TenantUserAdminService
                 'status' => $user->status->value,
                 'sso_linked' => $user->oidc_sub !== null,
                 'is_oidc_user' => (bool) $user->is_oidc_user,
+                'two_step' => $user->hasMfaEnabled(),
             ])
             ->all());
 
@@ -66,6 +70,27 @@ class TenantUserAdminService
             }
 
             $user->notify(new WelcomeNotification(Password::broker()->createToken($user)));
+        });
+    }
+
+    /**
+     * Turns off two-step verification for a user who has lost their phone and their recovery codes, for when no one
+     * in the workspace can reset it for them (say, its only administrator). They set it up again at their next
+     * sign-in if the workspace requires it.
+     *
+     * @param Tenant $tenant
+     * @param int $userId
+     */
+    public function resetTwoStep(Tenant $tenant, int $userId): void
+    {
+        $tenant->run(function () use ($userId): void {
+            $user = User::findOrFail($userId);
+
+            if (! $user->hasMfaEnabled()) {
+                throw new LogicException('This user does not have two-step verification on.');
+            }
+
+            $this->mfa->disable($user, reset: true);
         });
     }
 

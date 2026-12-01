@@ -1,7 +1,7 @@
 ---
 title: Cost Codes & Currencies
 description: "Setting up the cost codes used to classify spend, and the currencies and denominations used across the system."
-order: 7
+order: 8
 ---
 
 ## Cost codes {#cost-codes}

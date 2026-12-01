@@ -9,6 +9,8 @@ use App\Http\Controllers\Web\Tenant\AppsController;
 use App\Http\Controllers\Web\Tenant\AttachmentsController;
 use App\Http\Controllers\Web\Tenant\Auth\ForgotPasswordController;
 use App\Http\Controllers\Web\Tenant\Auth\LoginController;
+use App\Http\Controllers\Web\Tenant\Auth\MfaChallengeController;
+use App\Http\Controllers\Web\Tenant\Auth\MfaSettingsController;
 use App\Http\Controllers\Web\Tenant\Auth\PasswordChangeController;
 use App\Http\Controllers\Web\Tenant\Auth\ResetPasswordController;
 use App\Http\Controllers\Web\Tenant\Auth\SsoFinalizeController;
@@ -48,6 +50,7 @@ use App\Http\Controllers\Web\Tenant\RolesController;
 use App\Http\Controllers\Web\Tenant\SettingsController;
 use App\Http\Controllers\Web\Tenant\StaffController;
 use App\Http\Controllers\Web\Tenant\StaffImportController;
+use App\Http\Controllers\Web\Tenant\UserMfaController;
 use App\Http\Controllers\Web\Tenant\UsersController;
 use App\Http\Controllers\Web\Tenant\WorkflowApprovalsController;
 use App\Http\Controllers\Web\Tenant\WorkflowDocumentRequestsController;
@@ -73,14 +76,27 @@ Route::middleware([
     Route::get('/forgot-password', [ForgotPasswordController::class, 'showForm'])->name('password.request');
     Route::post('/forgot-password', [ForgotPasswordController::class, 'sendLink'])->name('password.email')->middleware('throttle:5,1');
     Route::get('/reset-password/{token}', [ResetPasswordController::class, 'showForm'])->name('password.reset');
-    Route::post('/reset-password', [ResetPasswordController::class, 'reset'])->name('password.update');
+    Route::post('/reset-password', [ResetPasswordController::class, 'reset'])->name('password.update')->middleware('throttle:5,1');
+
+    // The code step of a password sign-in with two-step verification on
+    Route::get('/login/two-step', [MfaChallengeController::class, 'show'])->name('mfa.challenge');
+    Route::post('/login/two-step', [MfaChallengeController::class, 'verify'])->middleware('throttle:5,1')->name('mfa.challenge.verify');
+    Route::post('/login/two-step/cancel', [MfaChallengeController::class, 'cancel'])->name('mfa.challenge.cancel');
 
     Route::post('/locale', [LocaleController::class, 'update'])->name('locale.update');
 
     Route::get('/impersonate/{token}', [ImpersonationController::class, 'impersonate'])->name('impersonate');
 
-    Route::middleware(['auth', 'check.force.logout'])->group(function (): void {
+    Route::middleware(['auth', 'check.force.logout', 'mfa.tenant'])->group(function (): void {
         Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+        Route::post('/logout/everywhere', [LoginController::class, 'logoutEverywhere'])->name('logout.everywhere');
+
+        // The signed-in person's own two-step verification
+        Route::get('/account/two-step', [MfaSettingsController::class, 'show'])->name('mfa.show');
+        Route::post('/account/two-step', [MfaSettingsController::class, 'confirm'])->middleware('throttle:10,1')->name('mfa.confirm');
+        Route::get('/account/two-step/recovery-codes', [MfaSettingsController::class, 'recoveryCodes'])->name('mfa.recovery-codes');
+        Route::post('/account/two-step/recovery-codes', [MfaSettingsController::class, 'regenerate'])->middleware('throttle:10,1')->name('mfa.regenerate');
+        Route::delete('/account/two-step', [MfaSettingsController::class, 'disable'])->middleware('throttle:10,1')->name('mfa.disable');
         Route::get('/session/keep-alive', static fn() => response()->noContent())->name('session.keep-alive');
         Route::post('/exit-impersonation', [ImpersonationController::class, 'exit'])->name('exit-impersonation');
         Route::get('/password/change', [PasswordChangeController::class, 'show'])->name('password.change');
@@ -382,6 +398,10 @@ Route::middleware([
         Route::post('/users/{user}/resend-welcome', [UsersController::class, 'resendWelcome'])
             ->can(PermissionKey::CreateUser->value)
             ->name('users.welcome.resend');
+        // Before /users/{user}, which would otherwise take "two-step-requirement" for a user.
+        Route::put('/users/two-step-requirement', [UserMfaController::class, 'requirement'])
+            ->can(PermissionKey::ManageUserPermissions->value)
+            ->name('users.mfa.requirement');
         Route::get('/users/{user}', [UsersController::class, 'show'])
             ->can(PermissionKey::AccessUsers->value)
             ->name('users.show');
@@ -401,6 +421,10 @@ Route::middleware([
         Route::get('/activity-log/{activityLog}', [ActivityLogController::class, 'show'])
             ->can(PermissionKey::AccessActivityLog->value)
             ->name('activity-log.show');
+
+        Route::delete('/users/{user}/two-step', [UserMfaController::class, 'reset'])
+            ->can(PermissionKey::ManageUserPermissions->value)
+            ->name('users.mfa.reset');
 
         Route::get('/users/{user}/permissions', [UsersController::class, 'editPermissions'])
             ->can(PermissionKey::ManageUserPermissions->value)

@@ -1,7 +1,7 @@
 ---
 title: Approval Workflows
 description: "Configuring approval chains for payment requests and retirements, and reviewing requests as an approver."
-order: 5
+order: 6
 ---
 
 ## How approval workflows work {#how-approvals-work}

@@ -51,6 +51,8 @@ return [
     'session_expiring_body' => 'For your security you will be signed out soon due to inactivity. Signing out in',
     'stay_signed_in' => 'Stay signed in',
     'sign_out_now' => 'Sign out now',
+    'failed' => 'The provided credentials do not match our records.',
+    'access_denied' => 'Access denied. Please contact your administrator.',
     'account_locked' => 'Too many failed sign-in attempts. Try again in :minutes minute(s).',
     'pw_req_title' => 'Your password must have:',
     'pw_req_length' => 'At least :count characters',

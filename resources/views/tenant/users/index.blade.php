@@ -23,6 +23,38 @@
 <!-- End of Container -->
 
 <!-- Container -->
+<div class="sgh-container-fixed mb-5">
+    {{-- Requiring two-step verification of everyone in the workspace --}}
+    <div class="sgh-card">
+        <div class="sgh-card-body flex flex-wrap items-center justify-between gap-4">
+            <div class="flex max-w-3xl flex-col gap-1">
+                <div class="flex items-center gap-2">
+                    <x-tabler-shield-lock-filled class="size-5 text-primary" />
+                    <h3 class="text-base font-semibold text-foreground">{{ __('two_step.users.card_title') }}</h3>
+                    @if ($requiresTwoStep)
+                        <span class="sgh-badge sgh-badge-success">{{ __('two_step.users.required') }}</span>
+                    @endif
+                </div>
+                <p class="text-sm text-secondary-foreground">
+                    {{ $passwordSignInAllowed ? __('two_step.users.card_body_password') : __('two_step.users.card_body_sso') }}
+                </p>
+            </div>
+            @can(\App\Enums\Tenant\PermissionKey::ManageUserPermissions->value)
+                <form action="{{ route('users.mfa.requirement') }}" method="POST">
+                    @csrf
+                    @method('PUT')
+                    <input type="hidden" name="require_two_step" value="{{ $requiresTwoStep ? 0 : 1 }}" />
+                    <button type="submit" class="sgh-btn {{ $requiresTwoStep ? 'sgh-btn-outline' : 'sgh-btn-primary' }}">
+                        {{ $requiresTwoStep ? __('two_step.users.stop_requiring') : __('two_step.users.require') }}
+                    </button>
+                </form>
+            @endcan
+        </div>
+    </div>
+</div>
+<!-- End of Container -->
+
+<!-- Container -->
 <div class="sgh-container-fixed">
     <x-index-filters :action="route('users.index')" :reset-url="route('users.index')" :filters="$filters" search-placeholder="Search user names or email…">
         <div class="flex flex-col gap-1">
@@ -139,6 +171,12 @@
                                             @else
                                                 <span class="badge badge-sm badge-success">{{ $user->status->label() }}</span>
                                             @endif
+                                            @if($user->hasMfaEnabled())
+                                                <span class="sgh-badge sgh-badge-sm sgh-badge-neutral mt-1 inline-flex items-center gap-1 whitespace-nowrap" title="{{ __('two_step.users.badge_hint') }}">
+                                                    <x-tabler-shield-lock-filled class="size-3.5" />
+                                                    {{ __('two_step.users.badge') }}
+                                                </span>
+                                            @endif
                                         </td>
                                         <td>
                                             <div class="flex flex-col gap-0.5">
@@ -163,6 +201,17 @@
                                                         <x-tabler-edit-filled class="text-lg" />
                                                     </a>
                                                 @endcan
+                                                @if($user->hasMfaEnabled() && ! $user->is(auth()->user()))
+                                                    @can(\App\Enums\Tenant\PermissionKey::ManageUserPermissions->value)
+                                                        <form action="{{ route('users.mfa.reset', $user) }}" method="POST" onsubmit="return confirm(@js(__('two_step.users.confirm_reset')));" class="inline">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="sgh-btn sgh-btn-sm sgh-btn-icon sgh-btn-ghost text-warning" title="{{ __('two_step.users.reset') }}">
+                                                                <x-tabler-shield-x class="text-lg" />
+                                                            </button>
+                                                        </form>
+                                                    @endcan
+                                                @endif
                                                 @can(\App\Enums\Tenant\PermissionKey::DeleteUser->value)
                                                     <form action="{{ route('users.destroy', $user) }}" method="POST" onsubmit="return confirm('{{ __('users.confirm_delete_short') }}');" class="inline">
                                                         @csrf

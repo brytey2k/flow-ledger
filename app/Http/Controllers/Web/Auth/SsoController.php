@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Auth;
 
+use App\Data\Auth\IdTokenIdentity;
 use App\Data\Auth\SsoUserClaimsDto;
+use App\Enums\SsoError;
 use App\Exceptions\LandlordAccessDeniedException;
 use App\Exceptions\UnverifiedEmailException;
 use App\Http\Controllers\Controller;
@@ -12,6 +14,7 @@ use App\Models\Domain;
 use App\Models\Tenant;
 use App\Services\SsoClientService;
 use App\Services\SsoUserProvisioningService;
+use App\Support\Auth\IdpSignIn;
 use App\Support\SsoBinding;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,14 +35,21 @@ class SsoController extends Controller
      * Step 1 — Generate PKCE + state, then redirect the user to the IDP.
      * Runs on the central domain; no tenant context required.
      *
+     * `step_up=1` (see IdpSignIn::stepUp()) asks the IdP for a two-step code on a sign-in that had none.
+     *
      * @param Request $request
      */
     public function redirect(Request $request): RedirectResponse
     {
         $pkce = $this->ssoClient->generatePkce();
         $state = $this->ssoClient->generateState();
+        $stepUp = $request->boolean('step_up');
 
         Cache::put("sso_pkce:{$state}", $pkce['verifier'], now()->addMinutes(5));
+
+        if ($stepUp) {
+            Cache::put("sso_step_up:{$state}", true, now()->addMinutes(5));
+        }
 
         $returnTo = (string) $request->query('return_to', '');
         if ($returnTo !== '' && $this->isAllowedReturnUrl($returnTo)) {
@@ -54,7 +64,7 @@ class SsoController extends Controller
         }
 
         return redirect()->away(
-            $this->ssoClient->buildAuthorizationUrl($state, $pkce['challenge']),
+            $this->ssoClient->buildAuthorizationUrl($state, $pkce['challenge'], $this->ssoClient->generateNonce($state), $stepUp),
         )->withCookie(cookie(
             name: 'sso_state',
             value: $state,
@@ -65,7 +75,7 @@ class SsoController extends Controller
     }
 
     /**
-     * Step 2 — IDP returns here with ?code=&state=
+     * Step 2 — IDP returns here with ?code=&state= (or ?error=&state=)
      * Validates the callback, exchanges the code, and routes the user.
      *
      * @param Request $request
@@ -74,17 +84,18 @@ class SsoController extends Controller
     {
         $state = (string) $request->query('state', '');
         $code = (string) $request->query('code', '');
+        $idpError = (string) $request->query('error', '');
 
-        if ($state === '' || $code === '') {
-            return $this->failRedirect('SSO callback is missing required parameters.');
+        if ($state === '' || ($code === '' && $idpError === '')) {
+            return $this->failRedirect(SsoError::MissingParameters);
         }
 
         if (! $this->ssoClient->validateAndConsumeState($state)) {
-            return $this->failRedirect('Invalid or expired SSO state. Please try again.');
+            return $this->failRedirect(SsoError::InvalidState);
         }
 
         if ($request->cookie('sso_state') !== $state) {
-            return $this->failRedirect('This sign-in attempt could not be verified. Please try again.');
+            return $this->failRedirect(SsoError::UnverifiedAttempt);
         }
 
         $pulledReturn = Cache::pull("sso_return:{$state}");
@@ -93,10 +104,21 @@ class SsoController extends Controller
         $pulledBind = Cache::pull("sso_bind:{$state}");
         $bind = is_string($pulledBind) ? $pulledBind : null;
 
+        $stepUp = Cache::pull("sso_step_up:{$state}") === true;
+
+        // The IdP answered with an error instead of a code: the person cancelled, or (for a step-up) could not be
+        // asked for their code.
+        if ($code === '') {
+            Cache::forget("sso_pkce:{$state}");
+            Cache::forget("sso_nonce:{$state}");
+
+            return $this->failRedirect($stepUp ? SsoError::SecondStepNotCompleted : SsoError::MissingParameters, $returnTo);
+        }
+
         $pulled = Cache::pull("sso_pkce:{$state}");
         $verifier = is_string($pulled) ? $pulled : '';
         if ($verifier === '') {
-            return $this->failRedirect('PKCE code verifier is missing. Please try again.', $returnTo);
+            return $this->failRedirect(SsoError::MissingVerifier, $returnTo);
         }
 
         try {
@@ -104,17 +126,29 @@ class SsoController extends Controller
         } catch (RuntimeException $e) {
             Log::warning('SSO token exchange failed', ['error' => $e->getMessage()]);
 
-            return $this->failRedirect('Could not complete sign-in. Please try again.', $returnTo);
+            return $this->failRedirect(SsoError::TokenExchangeFailed, $returnTo);
         }
 
-        if (! empty($tokens['id_token'])) {
-            try {
-                $this->ssoClient->validateIdToken($tokens['id_token']);
-            } catch (RuntimeException $e) {
-                Log::warning('SSO ID token validation failed', ['error' => $e->getMessage()]);
+        // The ID token is mandatory (scope `openid`): it is the only signed record of who signed in and how.
+        $idToken = $tokens['id_token'] ?? '';
 
-                return $this->failRedirect('Identity token validation failed. Please try again.', $returnTo);
-            }
+        if ($idToken === '') {
+            Log::warning('SSO token response carried no ID token');
+
+            return $this->failRedirect(SsoError::IdentityValidationFailed, $returnTo);
+        }
+
+        try {
+            $identity = $this->ssoClient->validateIdToken($idToken, $this->ssoClient->pullNonce($state) ?? '');
+        } catch (RuntimeException $e) {
+            Log::warning('SSO ID token validation failed', ['error' => $e->getMessage()]);
+
+            return $this->failRedirect(SsoError::IdentityValidationFailed, $returnTo);
+        }
+
+        // A step-up that still came back without a second step is not sent round again: that could loop.
+        if ($stepUp && ! $identity->usedSecondStep()) {
+            return $this->failRedirect(SsoError::SecondStepNotCompleted, $returnTo);
         }
 
         try {
@@ -122,66 +156,59 @@ class SsoController extends Controller
         } catch (RuntimeException $e) {
             Log::warning('SSO userinfo fetch failed', ['error' => $e->getMessage()]);
 
-            return $this->failRedirect('Could not retrieve your account information from the identity provider.', $returnTo);
+            return $this->failRedirect(SsoError::UserInfoFailed, $returnTo);
+        }
+
+        if (! hash_equals($identity->sub, $claims->sub)) {
+            Log::warning('SSO ID token subject does not match userinfo subject');
+
+            return $this->failRedirect(SsoError::IdentityValidationFailed, $returnTo);
         }
 
         if ($claims->isLandlordUser()) {
             try {
-                return $this->loginAsLandlord($request, $claims);
-            } catch (LandlordAccessDeniedException|UnverifiedEmailException $e) {
-                return $this->failRedirect($e->getMessage(), $returnTo);
+                return $this->loginAsLandlord($request, $claims, $idToken, $identity);
+            } catch (LandlordAccessDeniedException) {
+                return $this->failRedirect(SsoError::NotAuthorised, $returnTo);
+            } catch (UnverifiedEmailException) {
+                return $this->failRedirect(SsoError::EmailUnverified, $returnTo);
             }
         }
 
         if (! $claims->hasProductAccess(config()->string('sso.product_slug'))) {
-            return $this->failRedirect('Your account does not have access to this application.', $returnTo);
+            return $this->failRedirect(SsoError::NoProductAccess, $returnTo);
         }
 
-        return $this->routeToTenant($claims, $bind);
-    }
-
-    /**
-     * Clear the current session and redirect to the IDP end-session endpoint.
-     *
-     * @param Request $request
-     */
-    public function logout(Request $request): RedirectResponse
-    {
-        $guard = Auth::guard('landlord')->check() ? 'landlord' : 'web';
-        Auth::guard($guard)->logout();
-
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
-
-        return redirect()->away(
-            rtrim(config()->string('sso.idp_url'), '/') . '/connect/end-session',
-        );
+        return $this->routeToTenant($claims, $bind, $idToken, $identity, $returnTo);
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────
 
-    private function loginAsLandlord(Request $request, SsoUserClaimsDto $claims): RedirectResponse
+    private function loginAsLandlord(Request $request, SsoUserClaimsDto $claims, string $idToken, IdTokenIdentity $identity): RedirectResponse
     {
         $user = $this->provisioner->findLandlordUser($claims);
 
         Auth::guard('landlord')->login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('landlord.tenants.index');
+        IdpSignIn::remember($request->session(), $identity, $idToken);
+
+        // Back to the page a step-up started from (IdpSignIn::stepUp()), else the console.
+        return redirect()->intended(route('landlord.tenants.index'));
     }
 
-    private function routeToTenant(SsoUserClaimsDto $claims, string|null $bind): RedirectResponse
+    private function routeToTenant(SsoUserClaimsDto $claims, string|null $bind, string $idToken, IdTokenIdentity $identity, string $returnTo): RedirectResponse
     {
         $tenant = Tenant::where('idp_tenant_id', $claims->tenant_id)->first();
 
         if ($tenant === null) {
-            return $this->failRedirect('Your organisation is not registered in this application.');
+            return $this->failRedirect(SsoError::UnknownOrganization, $returnTo);
         }
 
         $domain = $tenant->domains()->exists() ? $tenant->primary_domain_hostname : null;
 
         if ($domain === null) {
-            return $this->failRedirect('Your organisation does not have a configured domain.');
+            return $this->failRedirect(SsoError::NoDomain, $returnTo);
         }
 
         $loginToken = Str::random(64);
@@ -190,14 +217,21 @@ class SsoController extends Controller
         // where InitializeTenancyByDomain has already tagged the Cache facade.
         // The tenant id is baked into the key itself so the token can only ever
         // resolve against the tenant it was minted for.
-        Cache::store(config()->string('cache.default'))
-            ->put("sso_login:{$tenant->id}:{$loginToken}", [...$claims->toArray(), 'bind' => $bind], now()->addSeconds(30));
+        Cache::store(config()->string('cache.default'))->put("sso_login:{$tenant->id}:{$loginToken}", [
+            ...$claims->toArray(),
+            'bind' => $bind,
+            'id_token' => $idToken,
+            'amr' => $identity->amr,
+            'auth_time' => $identity->authTime,
+        ], now()->addSeconds(30));
 
         $port = request()->getPort();
         $portSuffix = in_array($port, [80, 443], true) ? '' : ":{$port}";
         $scheme = request()->isSecure() ? 'https' : 'http';
 
-        return redirect()->away("{$scheme}://{$domain}{$portSuffix}/auth/sso/finalize?token={$loginToken}");
+        // The one-time token is in the query string: keep it out of any Referer header.
+        return redirect()->away("{$scheme}://{$domain}{$portSuffix}/auth/sso/finalize?token={$loginToken}")
+            ->header('Referrer-Policy', 'no-referrer');
     }
 
     private function isAllowedReturnUrl(string $url): bool
@@ -243,14 +277,15 @@ class SsoController extends Controller
         return Domain::where('domain', $host)->exists();
     }
 
-    private function failRedirect(string $message, string $returnTo = ''): RedirectResponse
+    private function failRedirect(SsoError $error, string $returnTo = ''): RedirectResponse
     {
         if ($returnTo !== '') {
             $separator = str_contains($returnTo, '?') ? '&' : '?';
 
-            return redirect()->away($returnTo . $separator . 'sso_error=' . urlencode($message));
+            // Only the code travels: the sign-in page owns the wording (see SsoError).
+            return redirect()->away($returnTo . $separator . 'sso_error=' . $error->value);
         }
 
-        abort(403, $message);
+        abort(403, $error->message());
     }
 }

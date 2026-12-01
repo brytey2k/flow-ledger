@@ -612,7 +612,12 @@ test('workflow sla calculates compliance rate correctly', function () {
     ]);
 
     $response = $this->actingAs($this->user)
-        ->get(route('reports.workflow-sla', ['sla_days' => 3]))
+        // An explicit range: the default (this month so far) misses these requests on the 1st of a month.
+        ->get(route('reports.workflow-sla', [
+            'sla_days' => 3,
+            'date_from' => now()->subDays(7)->toDateString(),
+            'date_to' => now()->toDateString(),
+        ]))
         ->assertOk();
 
     $complianceRate = $response->viewData('complianceRate');

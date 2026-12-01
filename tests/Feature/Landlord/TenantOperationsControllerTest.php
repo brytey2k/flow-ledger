@@ -128,17 +128,19 @@ test('storage page renders and cleanup is audited', function () {
 test('user admin page lists users and actions are audited', function () {
     $service = $this->mock(TenantUserAdminService::class);
     $service->shouldReceive('list')->once()->andReturn([[
-        'id' => 9, 'name' => 'Ada Lovelace', 'email' => 'ada@example.com', 'status' => 'suspended', 'sso_linked' => false, 'is_oidc_user' => true,
+        'id' => 9, 'name' => 'Ada Lovelace', 'email' => 'ada@example.com', 'status' => 'suspended', 'sso_linked' => false, 'is_oidc_user' => true, 'two_step' => true,
     ]]);
     $service->shouldReceive('unlock')->once()->with(Mockery::any(), 9);
     $service->shouldReceive('forceLogout')->once()->with(Mockery::any(), 9);
+    $service->shouldReceive('resetTwoStep')->once()->with(Mockery::any(), 9);
 
     opsAsLandlord()->get(route('landlord.tenants.user-admin.index', $this->tenant))
-        ->assertOk()->assertSee('Ada Lovelace')->assertSee('SSO not linked yet')->assertSee('Unlock');
+        ->assertOk()->assertSee('Ada Lovelace')->assertSee('SSO not linked yet')->assertSee('Unlock')->assertSee('Two-step on')->assertSee('Reset two-step');
     opsAsLandlord()->post(route('landlord.tenants.user-admin.unlock', [$this->tenant, 9]))->assertSessionHas('success');
     opsAsLandlord()->post(route('landlord.tenants.user-admin.force-logout', [$this->tenant, 9]))->assertSessionHas('success');
+    opsAsLandlord()->post(route('landlord.tenants.user-admin.reset-two-step', [$this->tenant, 9]))->assertSessionHas('success', __('flash.tenants.user_two_step_reset'));
 
-    expect(AuditLog::pluck('action')->all())->toBe(['unlock-user', 'force-logout-user']);
+    expect(AuditLog::pluck('action')->all())->toBe(['unlock-user', 'force-logout-user', 'reset-user-two-step']);
 });
 
 test('user admin reports a business rule refusal', function () {

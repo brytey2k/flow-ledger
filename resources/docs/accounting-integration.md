@@ -1,7 +1,7 @@
 ---
 title: Accounting Integration
 description: "Posting every cash movement to your general ledger in Business: what is posted, setting it up, and following each journal."
-order: 10
+order: 11
 ---
 
 ## What it does {#what-it-does}

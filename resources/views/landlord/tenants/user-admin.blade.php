@@ -5,7 +5,7 @@
 <div class="sgh-container-fixed">
     <div class="flex flex-col gap-2 pb-7.5">
         <h1 class="text-xl font-medium leading-none text-mono">User Admin</h1>
-        <p class="text-sm text-secondary-foreground">Sign users out, re-send invitations, reactivate suspended accounts, and check SSO linkage.</p>
+        <p class="text-sm text-secondary-foreground">Sign users out, re-send invitations, reactivate suspended accounts, reset two-step verification, and check SSO linkage.</p>
     </div>
 </div>
 
@@ -32,12 +32,18 @@
                                         <span class="sgh-badge sgh-badge-outline">
                                             {{ $user['is_oidc_user'] ? ($user['sso_linked'] ? 'SSO linked' : 'SSO not linked yet') : 'Local login' }}
                                         </span>
+                                        @if($user['two_step'])
+                                            <span class="sgh-badge sgh-badge-outline">Two-step on</span>
+                                        @endif
                                     </div>
                                 </div>
                                 <div class="flex flex-wrap gap-2">
                                     <form method="POST" action="{{ route('landlord.tenants.user-admin.force-logout', [$tenant, $user['id']]) }}">@csrf<button class="sgh-btn sgh-btn-sm sgh-btn-light" type="submit">Force logout</button></form>
                                     @if($user['status'] === 'invited')
                                         <form method="POST" action="{{ route('landlord.tenants.user-admin.resend-invite', [$tenant, $user['id']]) }}">@csrf<button class="sgh-btn sgh-btn-sm sgh-btn-light" type="submit">Resend invite</button></form>
+                                    @endif
+                                    @if($user['two_step'])
+                                        <form method="POST" action="{{ route('landlord.tenants.user-admin.reset-two-step', [$tenant, $user['id']]) }}" onsubmit="return confirm('Turn off two-step verification for {{ e($user['name']) }}? Only do this once you have confirmed who is asking.')">@csrf<button class="sgh-btn sgh-btn-sm sgh-btn-light" type="submit">Reset two-step</button></form>
                                     @endif
                                     @if($user['status'] === 'suspended')
                                         <form method="POST" action="{{ route('landlord.tenants.user-admin.unlock', [$tenant, $user['id']]) }}">@csrf<button class="sgh-btn sgh-btn-sm sgh-btn-primary" type="submit">Unlock</button></form>

@@ -17,4 +17,5 @@ enum SettingKey: string
     case SsoStaffRole = 'sso_staff_role';
     case AccountingIntegration = 'accounting_integration';
     case AccountingChangesCursor = 'accounting_changes_cursor';
+    case RequireTwoStep = 'require_two_step';
 }

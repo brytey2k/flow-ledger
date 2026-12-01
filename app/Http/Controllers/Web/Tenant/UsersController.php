@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Web\Tenant;
 
 use App\Enums\Tenant\UserStatus;
 use App\Features\DelegateIdentityToIdp;
+use App\Features\LocalAuth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Tenant\PermissionsSyncRequest;
@@ -21,6 +22,7 @@ use App\Repositories\PermissionRepository;
 use App\Repositories\RoleRepository;
 use App\Repositories\UserRepository;
 use App\Services\PermissionEscalationGuard;
+use App\Services\SettingsService;
 use App\Services\UserService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -39,6 +41,7 @@ class UsersController extends Controller
         private readonly PermissionRepository $permissionRepository,
         private readonly BranchRepository $branchRepository,
         private readonly PermissionEscalationGuard $permissionEscalationGuard,
+        private readonly SettingsService $settingsService,
     ) {}
 
     /**
@@ -81,6 +84,8 @@ class UsersController extends Controller
             'roles' => $roles,
             'filters' => $filters,
             'identityDelegated' => $this->identityDelegated(),
+            'requiresTwoStep' => $this->settingsService->requiresTwoStep(),
+            'passwordSignInAllowed' => Feature::for(tenant())->active(LocalAuth::class),
         ]);
     }
 

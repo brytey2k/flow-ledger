@@ -29,16 +29,26 @@
 <h1 class="mb-2 text-[27px] font-semibold tracking-tight text-foreground">{{ __('auth.sign_in_heading') }}</h1>
 <p class="mb-8 text-[14.5px] leading-relaxed text-muted-foreground">{{ __('auth.sign_in_subtitle') }}</p>
 
+@php
+    // Only a known code is shown, as its fixed message: free text in the link is ignored (see SsoError).
+    $ssoError = \App\Enums\SsoError::messageFor(request()->query('sso_error'));
+@endphp
+
+<x-sso-sign-out-reminder />
+
 <form action="{{ route('landlord.do-login') }}" class="flex flex-col gap-5" id="sign_in_form" method="POST">
     @csrf
 
-    @if ($errors->any())
+    @if ($errors->any() || $ssoError !== null)
         <div class="sgh-alert sgh-alert-danger">
             <x-tabler-info-circle-filled class="size-4" />
             <ul class="list-disc list-inside">
                 @foreach ($errors->all() as $error)
                     <li>{{ $error }}</li>
                 @endforeach
+                @if ($ssoError !== null)
+                    <li>{{ $ssoError }}</li>
+                @endif
             </ul>
         </div>
     @endif
@@ -104,7 +114,7 @@
         <span class="text-xs text-muted-foreground">{{ __('auth.or') }}</span>
         <span class="border-t border-border flex-grow"></span>
     </div>
-    <a class="sgh-btn sgh-btn-outline flex justify-center gap-2" href="{{ route('sso.redirect') }}">
+    <a class="sgh-btn sgh-btn-outline flex justify-center gap-2" href="{{ route('sso.redirect', ['return_to' => route('landlord.login')]) }}">
         <x-tabler-shield-check-filled />
         {{ __('auth.sign_in_with_sso') }}
     </a>

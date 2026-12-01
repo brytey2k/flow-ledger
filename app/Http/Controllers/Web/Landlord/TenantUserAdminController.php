@@ -42,6 +42,11 @@ class TenantUserAdminController extends Controller
         return $this->act($tenant, $audit, 'unlock-user', $userId, fn() => $users->unlock($tenant, $userId), __('flash.tenants.user_unlocked'));
     }
 
+    public function resetTwoStep(Tenant $tenant, int $userId, TenantUserAdminService $users, AuditLogRecorder $audit): RedirectResponse
+    {
+        return $this->act($tenant, $audit, 'reset-user-two-step', $userId, fn() => $users->resetTwoStep($tenant, $userId), __('flash.tenants.user_two_step_reset'));
+    }
+
     private function act(Tenant $tenant, AuditLogRecorder $audit, string $action, int $userId, \Closure $callback, string $success): RedirectResponse
     {
         try {

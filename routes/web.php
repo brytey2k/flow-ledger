@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Http\Controllers\Web\Auth\BackchannelLogoutController;
 use App\Http\Controllers\Web\Auth\SsoController;
 use App\Http\Controllers\Web\Landlord\Auth\LoginController;
+use App\Http\Controllers\Web\Landlord\Auth\MfaChallengeController;
+use App\Http\Controllers\Web\Landlord\Auth\MfaSettingsController;
 use App\Http\Controllers\Web\Landlord\DocumentationController;
 use App\Http\Controllers\Web\Landlord\HomeController;
 use App\Http\Controllers\Web\Landlord\LocaleController;
@@ -30,7 +32,6 @@ foreach (config('tenancy.central_domains') as $domain) {
         Route::prefix('auth/sso')->name('sso.')->group(static function () {
             Route::get('redirect', [SsoController::class, 'redirect'])->name('redirect');
             Route::get('callback', [SsoController::class, 'callback'])->name('callback');
-            Route::post('logout', [SsoController::class, 'logout'])->name('logout');
             Route::post('backchannel-logout', BackchannelLogoutController::class)->name('backchannel-logout');
         });
     });
@@ -55,9 +56,22 @@ foreach (config('tenancy.central_domains') as $domain) {
         Route::get('landlord/sys-admin/login', [LoginController::class, 'create'])->name('login');
         Route::post('landlord/sys-admin/login', [LoginController::class, 'store'])->name('do-login')->middleware('throttle:5,1');
 
-        Route::middleware(['auth:landlord'])->group(static function () {
+        // The code step of a password sign-in with two-step verification on
+        Route::get('landlord/sys-admin/login/two-step', [MfaChallengeController::class, 'show'])->name('mfa.challenge');
+        Route::post('landlord/sys-admin/login/two-step', [MfaChallengeController::class, 'verify'])->middleware('throttle:5,1')->name('mfa.challenge.verify');
+        Route::post('landlord/sys-admin/login/two-step/cancel', [MfaChallengeController::class, 'cancel'])->name('mfa.challenge.cancel');
+
+        Route::middleware(['auth:landlord', 'mfa.landlord'])->group(static function () {
             Route::post('landlord/sys-admin/logout', [LoginController::class, 'logout'])->name('logout');
+            Route::post('landlord/sys-admin/logout/everywhere', [LoginController::class, 'logoutEverywhere'])->name('logout.everywhere');
             Route::get('landlord/sys-admin/session/keep-alive', static fn() => response()->noContent())->name('session.keep-alive');
+
+            // The signed-in sys-admin's own two-step verification
+            Route::get('landlord/sys-admin/account/two-step', [MfaSettingsController::class, 'show'])->name('mfa.show');
+            Route::post('landlord/sys-admin/account/two-step', [MfaSettingsController::class, 'confirm'])->middleware('throttle:10,1')->name('mfa.confirm');
+            Route::get('landlord/sys-admin/account/two-step/recovery-codes', [MfaSettingsController::class, 'recoveryCodes'])->name('mfa.recovery-codes');
+            Route::post('landlord/sys-admin/account/two-step/recovery-codes', [MfaSettingsController::class, 'regenerate'])->middleware('throttle:10,1')->name('mfa.regenerate');
+            Route::delete('landlord/sys-admin/account/two-step', [MfaSettingsController::class, 'disable'])->middleware('throttle:10,1')->name('mfa.disable');
 
             Route::get('landlord/sys-admin/overview', [PlatformOverviewController::class, 'index'])->name('overview.index');
             Route::post('landlord/sys-admin/overview/refresh', [PlatformOverviewController::class, 'refresh'])->name('overview.refresh')->middleware('throttle:6,1');
@@ -94,6 +108,7 @@ foreach (config('tenancy.central_domains') as $domain) {
             Route::post('landlord/sys-admin/tenants/{tenant}/user-admin/{userId}/force-logout', [TenantUserAdminController::class, 'forceLogout'])->name('tenants.user-admin.force-logout');
             Route::post('landlord/sys-admin/tenants/{tenant}/user-admin/{userId}/resend-invite', [TenantUserAdminController::class, 'resendInvite'])->name('tenants.user-admin.resend-invite');
             Route::post('landlord/sys-admin/tenants/{tenant}/user-admin/{userId}/unlock', [TenantUserAdminController::class, 'unlock'])->name('tenants.user-admin.unlock');
+            Route::post('landlord/sys-admin/tenants/{tenant}/user-admin/{userId}/reset-two-step', [TenantUserAdminController::class, 'resetTwoStep'])->name('tenants.user-admin.reset-two-step');
 
             Route::get('landlord/sys-admin/tenants/{tenant}/announcements', [TenantAnnouncementsController::class, 'edit'])->name('tenants.announcements.edit');
             Route::put('landlord/sys-admin/tenants/{tenant}/announcements', [TenantAnnouncementsController::class, 'update'])->name('tenants.announcements.update');

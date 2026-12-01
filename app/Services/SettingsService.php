@@ -164,6 +164,23 @@ class SettingsService
         $this->logSettingChange(SettingKey::RequireExpenseSourceDocuments, $oldRequired, $required);
     }
 
+    /** Whether everyone signing in to this workspace must use two-step verification (here or at the IdP). */
+    public function requiresTwoStep(): bool
+    {
+        $setting = $this->repository->get(SettingKey::RequireTwoStep);
+
+        return (bool) ($setting['required'] ?? false);
+    }
+
+    public function setRequiresTwoStep(bool $required): void
+    {
+        $oldRequired = $this->requiresTwoStep();
+
+        $this->repository->set(SettingKey::RequireTwoStep, ['required' => $required]);
+
+        $this->logSettingChange(SettingKey::RequireTwoStep, $oldRequired, $required);
+    }
+
     public function isRetirementSourceDocumentRequired(): bool
     {
         $setting = $this->repository->get(SettingKey::RequireRetirementSourceDocuments);

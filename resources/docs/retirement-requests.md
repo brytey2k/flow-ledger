@@ -1,7 +1,7 @@
 ---
 title: Retirement Requests
 description: "Accounting for a disbursed advance — recording what was actually spent, and settling the difference."
-order: 4
+order: 5
 ---
 
 ## What "retiring" an advance means {#what-is-retiring}

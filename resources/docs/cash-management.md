@@ -1,7 +1,7 @@
 ---
 title: Cash Management
 description: "Tracking branch cash balances in the Cashbook, reconciling physical cash with Cash Count, and setting low-balance alerts."
-order: 6
+order: 7
 ---
 
 ## Cashbook {#cashbook}

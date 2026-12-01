@@ -1,7 +1,7 @@
 ---
 title: Branches, Departments & Staff
 description: "Setting up your branch hierarchy, levels, departments, positions, and staff records."
-order: 2
+order: 3
 ---
 
 ## Branches {#branches}

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Tenant\Auth;
 
+use App\Data\Auth\IdTokenIdentity;
 use App\Data\Auth\SsoUserClaimsDto;
 use App\Exceptions\UnverifiedEmailException;
 use App\Http\Controllers\Controller;
 use App\Interfaces\SessionInvalidatorInterface;
 use App\Models\Tenant;
 use App\Services\SsoUserProvisioningService;
+use App\Support\Auth\IdpSignIn;
 use App\Support\SsoBinding;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -110,6 +112,19 @@ class SsoFinalizeController extends Controller
         return is_string($expected) && is_string($secret) && $secret !== '' && hash_equals($expected, SsoBinding::hash($secret));
     }
 
+    /** @param array<string, mixed> $raw */
+    private static function identityFrom(array $raw, SsoUserClaimsDto $claims): IdTokenIdentity
+    {
+        $amr = $raw['amr'] ?? [];
+        $authTime = $raw['auth_time'] ?? null;
+
+        return new IdTokenIdentity(
+            sub: $claims->sub,
+            amr: is_array($amr) ? array_values(array_filter($amr, is_string(...))) : [],
+            authTime: is_int($authTime) ? $authTime : null,
+        );
+    }
+
     private function complete(Request $request, string $token): RedirectResponse
     {
         $currentTenant = tenant();
@@ -133,6 +148,12 @@ class SsoFinalizeController extends Controller
 
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
+
+        // How the IdP signed the person in (whether with a two-step code), and its ID token for "Sign out of all apps".
+        $idToken = $raw['id_token'] ?? null;
+        if (is_string($idToken) && $idToken !== '') {
+            IdpSignIn::remember($request->session(), self::identityFrom($raw, $claims), $idToken);
+        }
 
         $this->sessionInvalidator->track($user->id, $request->session()->getId());
 

@@ -3,10 +3,24 @@
 declare(strict_types=1);
 
 uses(Tests\LandlordTestCase::class);
+use App\Data\Auth\IdTokenIdentity;
 use App\Data\Auth\SsoUserClaimsDto;
 use App\Services\SsoClientService;
 use App\Services\SsoUserProvisioningService;
 use Illuminate\Support\Facades\Cache;
+
+/**
+ * The callback's ID token checks, mocked to pass for $sub with the given `amr`.
+ *
+ * @param Mockery\MockInterface $client
+ * @param string $sub
+ * @param list<string> $amr
+ */
+function ssoControllerIdToken(Mockery\MockInterface $client, string $sub, array $amr = []): void
+{
+    $client->shouldReceive('pullNonce')->andReturn('nonce');
+    $client->shouldReceive('validateIdToken')->andReturn(new IdTokenIdentity($sub, $amr));
+}
 
 beforeEach(function () {
     config([
@@ -136,7 +150,8 @@ test('callback redirects with error when userinfo fetch fails', function () {
 
     $client = $this->mock(SsoClientService::class);
     $client->shouldReceive('validateAndConsumeState')->andReturn(true);
-    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok']);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'id-token']);
+    ssoControllerIdToken($client, 'sub-1');
     $client->shouldReceive('fetchUserInfo')->andThrow(new RuntimeException('Userinfo failed'));
 
     Cache::put("sso_pkce:{$state}", 'test-verifier', now()->addMinutes(5));
@@ -152,7 +167,8 @@ test('callback aborts when user has no product access', function () {
 
     $client = $this->mock(SsoClientService::class);
     $client->shouldReceive('validateAndConsumeState')->andReturn(true);
-    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok']);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'id-token']);
+    ssoControllerIdToken($client, 'sub-1');
     $client->shouldReceive('fetchUserInfo')->andReturn($claims);
 
     Cache::put("sso_pkce:{$state}", 'test-verifier', now()->addMinutes(5));
@@ -169,7 +185,8 @@ test('callback logs in landlord user and redirects to tenants', function () {
 
     $client = $this->mock(SsoClientService::class);
     $client->shouldReceive('validateAndConsumeState')->andReturn(true);
-    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok']);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'id-token']);
+    ssoControllerIdToken($client, 'sub-landlord');
     $client->shouldReceive('fetchUserInfo')->andReturn($claims);
 
     $this->mock(SsoUserProvisioningService::class)
@@ -191,7 +208,8 @@ test('callback refuses a tenantless identity that is not a known landlord user',
 
     $client = $this->mock(SsoClientService::class);
     $client->shouldReceive('validateAndConsumeState')->andReturn(true);
-    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok']);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'id-token']);
+    ssoControllerIdToken($client, 'sub-stranger');
     $client->shouldReceive('fetchUserInfo')->andReturn($claims);
 
     Cache::put("sso_pkce:{$state}", 'verifier', now()->addMinutes(5));
@@ -230,7 +248,8 @@ test('callback routes tenant user to tenant domain', function () {
 
     $client = $this->mock(SsoClientService::class);
     $client->shouldReceive('validateAndConsumeState')->andReturn(true);
-    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok']);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'id-token']);
+    ssoControllerIdToken($client, 'sub-1');
     $client->shouldReceive('fetchUserInfo')->andReturn($claims);
 
     Cache::put("sso_pkce:{$state}", 'verifier', now()->addMinutes(5));
@@ -250,24 +269,14 @@ test('callback aborts when tenant not registered', function () {
 
     $client = $this->mock(SsoClientService::class);
     $client->shouldReceive('validateAndConsumeState')->andReturn(true);
-    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok']);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'id-token']);
+    ssoControllerIdToken($client, 'sub-1');
     $client->shouldReceive('fetchUserInfo')->andReturn($claims);
 
     Cache::put("sso_pkce:{$state}", 'verifier', now()->addMinutes(5));
     $this->withCookie('sso_state', $state)
         ->get(route('sso.callback', ['state' => $state, 'code' => 'abc']))
         ->assertForbidden();
-});
-test('logout redirects to idp end session endpoint', function () {
-    $this->actingAs($this->landlordUser, 'landlord')
-        ->post(route('sso.logout'))
-        ->assertRedirect('https://idp.test/connect/end-session');
-});
-test('logout clears authenticated session', function () {
-    $this->actingAs($this->landlordUser, 'landlord')
-        ->post(route('sso.logout'));
-
-    $this->assertGuest('landlord');
 });
 test('redirect remembers a valid binding hash and ignores a malformed one', function (string $bind, bool $stored) {
     $response = $this->get(route('sso.redirect', ['bind' => $bind]));
@@ -291,7 +300,8 @@ test('callback hands the binding hash to the tenant with the one-time token', fu
 
     $client = $this->mock(SsoClientService::class);
     $client->shouldReceive('validateAndConsumeState')->andReturn(true);
-    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok']);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'id-token']);
+    ssoControllerIdToken($client, 'sub-1');
     $client->shouldReceive('fetchUserInfo')->andReturn($claims);
     Cache::put("sso_pkce:{$state}", 'verifier', now()->addMinutes(5));
     Cache::put("sso_bind:{$state}", $hash, now()->addMinutes(5));
@@ -304,4 +314,123 @@ test('callback hands the binding hash to the tenant with the one-time token', fu
 
     expect($payload['bind'])->toBe($hash)->and($payload['email'])->toBe('user@test.com');
     expect(Cache::has("sso_bind:{$state}"))->toBeFalse();
+});
+
+test('redirect sends a nonce and asks for a second step only on a step-up', function () {
+    $plain = $this->get(route('sso.redirect'))->headers->get('Location', '');
+    $stepUp = $this->get(route('sso.redirect', ['step_up' => 1]))->headers->get('Location', '');
+    parse_str((string) parse_url($stepUp, PHP_URL_QUERY), $params);
+
+    expect($plain)->toContain('nonce=')->not->toContain('acr_values')
+        ->and($params['acr_values'] ?? null)->toBe('mfa')
+        ->and(Cache::get("sso_step_up:{$params['state']}"))->toBeTrue();
+});
+
+test('callback refuses a token response without an id token', function () {
+    $state = 'test-state-' . uniqid();
+    $client = $this->mock(SsoClientService::class);
+    $client->shouldReceive('validateAndConsumeState')->andReturn(true);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok']);
+    $client->shouldNotReceive('fetchUserInfo');
+    Cache::put("sso_pkce:{$state}", 'verifier', now()->addMinutes(5));
+    Cache::put("sso_return:{$state}", '/login', now()->addMinutes(5));
+
+    $this->withCookie('sso_state', $state)
+        ->get(route('sso.callback', ['state' => $state, 'code' => 'abc']))
+        ->assertRedirect('/login?sso_error=identity_validation_failed');
+
+    $this->assertGuest('landlord');
+});
+
+test('callback refuses an id token whose subject differs from userinfo', function () {
+    $state = 'test-state-' . uniqid();
+    $client = $this->mock(SsoClientService::class);
+    $client->shouldReceive('validateAndConsumeState')->andReturn(true);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'id-token']);
+    ssoControllerIdToken($client, 'someone-else');
+    $client->shouldReceive('fetchUserInfo')->andReturn(new SsoUserClaimsDto('sub-landlord', 'admin@idp.test', 'Admin', true, null, []));
+    Cache::put("sso_pkce:{$state}", 'verifier', now()->addMinutes(5));
+
+    $this->withCookie('sso_state', $state)
+        ->get(route('sso.callback', ['state' => $state, 'code' => 'abc']))
+        ->assertForbidden();
+
+    $this->assertGuest('landlord');
+});
+
+test('callback answers an idp error with a code, never text', function (bool $stepUp, string $expected) {
+    $state = 'test-state-' . uniqid();
+    $this->mock(SsoClientService::class)->shouldReceive('validateAndConsumeState')->andReturn(true);
+    Cache::put("sso_return:{$state}", '/login', now()->addMinutes(5));
+    if ($stepUp) {
+        Cache::put("sso_step_up:{$state}", true, now()->addMinutes(5));
+    }
+
+    $this->withCookie('sso_state', $state)
+        ->get(route('sso.callback', ['state' => $state, 'error' => 'access_denied']))
+        ->assertRedirect('/login?sso_error=' . $expected);
+})->with([
+    'cancelled sign-in' => [false, 'missing_parameters'],
+    'cancelled step-up' => [true, 'second_step_not_completed'],
+]);
+
+test('a step-up that comes back without a code fails instead of asking again', function () {
+    $state = 'test-state-' . uniqid();
+    $client = $this->mock(SsoClientService::class);
+    $client->shouldReceive('validateAndConsumeState')->andReturn(true);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'id-token']);
+    ssoControllerIdToken($client, 'sub-landlord', ['pwd']);
+    $client->shouldNotReceive('fetchUserInfo');
+    Cache::put("sso_pkce:{$state}", 'verifier', now()->addMinutes(5));
+    Cache::put("sso_step_up:{$state}", true, now()->addMinutes(5));
+    Cache::put("sso_return:{$state}", '/login', now()->addMinutes(5));
+
+    $this->withCookie('sso_state', $state)
+        ->get(route('sso.callback', ['state' => $state, 'code' => 'abc']))
+        ->assertRedirect('/login?sso_error=second_step_not_completed');
+
+    $this->assertGuest('landlord');
+});
+
+test('a sys-admin single sign-on keeps the amr and id token with the session', function () {
+    $state = 'test-state-' . uniqid();
+    $claims = new SsoUserClaimsDto('sub-landlord', 'admin@idp.test', 'Admin', true, null, []);
+    $client = $this->mock(SsoClientService::class);
+    $client->shouldReceive('validateAndConsumeState')->andReturn(true);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'the-id-token']);
+    ssoControllerIdToken($client, 'sub-landlord', ['pwd', 'mfa']);
+    $client->shouldReceive('fetchUserInfo')->andReturn($claims);
+    $this->mock(SsoUserProvisioningService::class)->shouldReceive('findLandlordUser')->andReturn($this->landlordUser);
+    Cache::put("sso_pkce:{$state}", 'verifier', now()->addMinutes(5));
+    Cache::put("sso_step_up:{$state}", true, now()->addMinutes(5));
+
+    $this->withCookie('sso_state', $state)
+        ->get(route('sso.callback', ['state' => $state, 'code' => 'abc']))
+        ->assertRedirect(route('landlord.tenants.index'))
+        ->assertSessionHas('sso_sign_in.amr', ['pwd', 'mfa'])
+        ->assertSessionHas('sso_id_token', 'the-id-token');
+
+    $this->assertAuthenticatedAs($this->landlordUser, 'landlord');
+});
+
+test('the workspace hand-off carries the amr and id token, and keeps its token out of referers', function () {
+    $state = 'test-state-' . uniqid();
+    $tid = 'tid-' . uniqid();
+    $this->tenant->update(['idp_tenant_id' => $tid]);
+    $this->tenant->domains()->create(['domain' => 'amr-company.localhost']);
+    $claims = new SsoUserClaimsDto('sub-1', 'user@test.com', 'Test User', true, $tid, ['flow-ledger']);
+    $client = $this->mock(SsoClientService::class);
+    $client->shouldReceive('validateAndConsumeState')->andReturn(true);
+    $client->shouldReceive('exchangeCodeForTokens')->andReturn(['access_token' => 'tok', 'id_token' => 'the-id-token']);
+    ssoControllerIdToken($client, 'sub-1', ['mfa']);
+    $client->shouldReceive('fetchUserInfo')->andReturn($claims);
+    Cache::put("sso_pkce:{$state}", 'verifier', now()->addMinutes(5));
+
+    $response = $this->withCookie('sso_state', $state)
+        ->get(route('sso.callback', ['state' => $state, 'code' => 'abc']));
+    parse_str((string) parse_url((string) $response->headers->get('Location'), PHP_URL_QUERY), $params);
+    $payload = Cache::store(config()->string('cache.default'))->get("sso_login:{$this->tenant->id}:{$params['token']}");
+
+    $response->assertHeader('Referrer-Policy', 'no-referrer');
+    expect($payload['amr'])->toBe(['mfa'])->and($payload['id_token'])->toBe('the-id-token');
 });

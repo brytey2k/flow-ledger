@@ -215,3 +215,23 @@ test('start sets the binding cookie and sends only its hash to the central sign-
         ->and($params['bind'])->toBe(hash('sha256', Illuminate\Cookie\CookieValuePrefix::remove(app('encrypter')->decrypt($cookie->getValue(), false))))
         ->and($location)->not->toContain(Illuminate\Cookie\CookieValuePrefix::remove(app('encrypter')->decrypt($cookie->getValue(), false)));
 });
+test('finalize keeps how the IdP signed the person in, and its ID token, on the new session', function (bool $bound) {
+    $token = 'amr-token-' . uniqid();
+    $claims = makeClaimsForSsoFinalizeController();
+    Cache::store(config()->string('cache.default'))->put("sso_login:{$this->tenant->id}:{$token}", [
+        ...$claims->toArray(),
+        'bind' => hash('sha256', BROWSER_SECRET_FOR_SSO_FINALIZE),
+        'id_token' => 'the-id-token',
+        'amr' => ['pwd', 'mfa'],
+        'auth_time' => 1_700_000_000,
+    ], now()->addSeconds(30));
+    $this->mock(SsoUserProvisioningService::class)->shouldReceive('findOrCreateTenantUser')->andReturn($this->user);
+
+    $response = $bound
+        ? finalizeAsStartingBrowser($token)
+        : $this->post(route('sso.finalize.confirm'), ['token' => $token]);
+
+    $response->assertRedirect()
+        ->assertSessionHas('sso_sign_in', ['amr' => ['pwd', 'mfa'], 'auth_time' => 1_700_000_000])
+        ->assertSessionHas('sso_id_token', 'the-id-token');
+})->with(['bound browser' => [true], 'confirmed by the person' => [false]]);

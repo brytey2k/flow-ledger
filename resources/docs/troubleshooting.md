@@ -1,7 +1,7 @@
 ---
 title: Troubleshooting
 description: "Common issues with requests, disbursements, and approvals — and how to reach support when you're stuck."
-order: 12
+order: 13
 ---
 
 ## A request won't submit {#cant-submit}
@@ -41,6 +41,14 @@ Open **Finance → Ledger Postings** and look at the journal's status and detail
 ## Reconciliation found differences {#reconciliation-differences}
 
 Open **Finance → Ledger Postings → Reconciliation** for the month in the email or warning. Each difference says what to do; see [Reconciliation](/docs/accounting-integration/#reconciliation) for more. A cash movement **Never sent to Business** is the usual one: it was made while the integration was off, so your finance team posts it in Business by hand. If the reconciliation itself shows that Business couldn't be read, it is tried again the next night, or click **Reconcile now** once Business is back.
+
+## I lost my phone and can't sign in {#lost-phone}
+
+Sign in with one of the recovery codes you saved when you set up two-step verification: click **Use a recovery code instead** on the code page. With no recovery codes left, ask an administrator to reset your two-step verification — see [If you lose your phone](/docs/two-step-verification/#lost-phone). If you sign in with SSO, your single sign-on provider handles this instead.
+
+## My single sign-on provider asks me for a code {#sso-code}
+
+Your organization requires two-step verification, and your last sign-in didn't include a code. Enter the code from your authenticator app there, or set it up if your provider asks you to; you then return to the page you were on. Flow Ledger itself never asks you for a second code when you sign in with SSO. See [Single sign-on](/docs/two-step-verification/#single-sign-on).
 
 ## Contact support {#support}
 

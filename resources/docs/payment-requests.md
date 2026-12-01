@@ -1,7 +1,7 @@
 ---
 title: Payment Requests
 description: "Requesting an advance or an expense reimbursement, submitting for approval, and disbursing an approved request."
-order: 3
+order: 4
 ---
 
 ## Advances vs. Expenses {#request-types}

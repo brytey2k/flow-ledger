@@ -99,7 +99,7 @@ class BackchannelLogoutController extends Controller
     /** @return array{0: string, 1: string} */
     private function parseAndValidate(string $rawToken): array
     {
-        $pem = $this->ssoClient->getIdpPublicKeyPem();
+        $pem = $this->ssoClient->getIdpPublicKeyPem(SsoClientService::keyIdOf($rawToken));
 
         if ($pem === '') {
             throw new RuntimeException('Missing logout token verification material.');

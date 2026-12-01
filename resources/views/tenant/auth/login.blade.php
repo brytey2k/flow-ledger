@@ -29,7 +29,14 @@
 <h1 class="mb-2 text-[27px] font-semibold tracking-tight text-foreground">{{ __('auth.sign_in_heading') }}</h1>
 <p class="mb-8 text-[14.5px] leading-relaxed text-muted-foreground">{{ __('auth.sign_in_subtitle') }}</p>
 
-@if ($errors->any() || request()->filled('sso_error'))
+@php
+    // Only a known code is shown, as its fixed message: free text in the link is ignored (see SsoError).
+    $ssoError = \App\Enums\SsoError::messageFor(request()->query('sso_error'));
+@endphp
+
+<x-sso-sign-out-reminder />
+
+@if ($errors->any() || $ssoError !== null)
     <div class="mb-5">
         <div class="sgh-alert sgh-alert-danger">
             <x-tabler-info-circle-filled class="size-4" />
@@ -37,8 +44,8 @@
                 @foreach ($errors->all() as $error)
                     <li>{{ $error }}</li>
                 @endforeach
-                @if (request()->filled('sso_error'))
-                    <li>{{ request()->query('sso_error') }}</li>
+                @if ($ssoError !== null)
+                    <li>{{ $ssoError }}</li>
                 @endif
             </ul>
         </div>

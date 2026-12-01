@@ -24,7 +24,12 @@ class SsoStartController extends Controller
 
         $port = $request->getPort();
         $portSuffix = in_array($port, [80, 443], true) ? '' : ":{$port}";
-        $query = http_build_query(['return_to' => route('login'), 'bind' => SsoBinding::hash($secret)]);
+        // `step_up=1` comes from IdpSignIn::stepUp(): the IdP is asked for a two-step code this sign-in had none of.
+        $query = http_build_query(array_filter([
+            'return_to' => route('login'),
+            'bind' => SsoBinding::hash($secret),
+            'step_up' => $request->boolean('step_up') ? 1 : null,
+        ], static fn(mixed $value): bool => $value !== null));
         $url = $request->getScheme() . '://' . config()->string('app.central_url') . $portSuffix . '/auth/sso/redirect?' . $query;
 
         return redirect()->away($url)->withCookie(cookie(
