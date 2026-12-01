@@ -46,6 +46,7 @@ return [
     'turned_off' => 'Two-step verification is off.',
     'wrong_code_short' => 'That code is not right, or has already been used.',
     'required_cannot_disable' => 'Two-step verification is required for this account, so it cannot be turned off.',
+    'not_while_impersonating' => "Two-step verification can't be changed while impersonating someone.",
     'managed_externally_title' => 'Managed by your single sign-on account',
     'go_to_sso_account' => 'Go to your single sign-on account',
     'managed_externally' => 'You signed in through single sign-on, so your two-step verification is set up and used there. Flow Ledger never asks you for a second code.',

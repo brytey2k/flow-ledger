@@ -31,13 +31,15 @@
             </span>
         </div>
         <div class="sgh-dropdown-separator"></div>
-        <div class="py-1">
-            <a class="sgh-dropdown-item" href="{{ route('mfa.show') }}">
-                <x-tabler-shield-lock-filled />
-                {{ __('two_step.title') }}
-            </a>
-        </div>
-        <div class="sgh-dropdown-separator"></div>
+        @unless (session('impersonated'))
+            <div class="py-1">
+                <a class="sgh-dropdown-item" href="{{ route('mfa.show') }}">
+                    <x-tabler-shield-lock-filled />
+                    {{ __('two_step.title') }}
+                </a>
+            </div>
+            <div class="sgh-dropdown-separator"></div>
+        @endunless
         <div class="mb-2.5 flex flex-col gap-3.5 px-2.5 pt-1.5" x-data="themeToggle">
             <div class="flex items-center justify-between gap-2">
                 <span class="flex items-center gap-2">

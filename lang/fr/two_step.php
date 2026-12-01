@@ -46,6 +46,7 @@ return [
     'turned_off' => 'La vérification en deux étapes est désactivée.',
     'wrong_code_short' => 'Ce code est incorrect ou a déjà été utilisé.',
     'required_cannot_disable' => 'La vérification en deux étapes est obligatoire pour ce compte : elle ne peut pas être désactivée.',
+    'not_while_impersonating' => "La vérification en deux étapes ne peut pas être modifiée pendant une usurpation d'identité.",
     'managed_externally_title' => 'Gérée par votre compte d\'authentification unique',
     'go_to_sso_account' => 'Accéder à votre compte d\'authentification unique',
     'managed_externally' => 'Vous vous êtes connecté par authentification unique : votre vérification en deux étapes est configurée et utilisée là-bas. Flow Ledger ne vous demande jamais de second code.',

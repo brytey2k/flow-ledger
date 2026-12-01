@@ -49,6 +49,7 @@ abstract class MfaSettingsController extends Controller
 
     public function show(Request $request): View
     {
+        $this->refuseWhileImpersonating($request);
         if (IdpSignIn::isIdpSignIn($request)) {
             return view($this->settingsView(), ['managedExternally' => true, 'idpUrl' => config('sso.idp_url')]);
         }
@@ -75,6 +76,7 @@ abstract class MfaSettingsController extends Controller
 
     public function confirm(MfaCodeRequest $request): RedirectResponse
     {
+        $this->refuseWhileImpersonating($request);
         $this->refuseForSingleSignOn($request);
         $codes = $this->mfa->confirmEnrolment($this->user($request), $request->code());
 
@@ -87,6 +89,7 @@ abstract class MfaSettingsController extends Controller
 
     public function regenerate(MfaCodeRequest $request): RedirectResponse
     {
+        $this->refuseWhileImpersonating($request);
         $this->refuseForSingleSignOn($request);
         $user = $this->user($request);
         $this->requireCurrentCode($request, $user);
@@ -97,6 +100,7 @@ abstract class MfaSettingsController extends Controller
     /** The new recovery codes, shown once, straight after they are made. */
     public function recoveryCodes(Request $request): RedirectResponse|View
     {
+        $this->refuseWhileImpersonating($request);
         $codes = $request->session()->get(self::CODES_KEY);
 
         if (! is_array($codes) || $codes === []) {
@@ -108,6 +112,7 @@ abstract class MfaSettingsController extends Controller
 
     public function disable(MfaCodeRequest $request): RedirectResponse
     {
+        $this->refuseWhileImpersonating($request);
         $this->refuseForSingleSignOn($request);
         $user = $this->user($request);
         abort_unless($this->mayDisable($user), 403, __('two_step.required_cannot_disable'));
@@ -116,6 +121,17 @@ abstract class MfaSettingsController extends Controller
         $this->mfa->disable($user);
 
         return redirect()->route($this->routes() . '.show')->with('success', __('two_step.turned_off'));
+    }
+
+    /**
+     * A sys-admin acting as a workspace user must never set up a phone on, or change the second step of, someone
+     * else's account.
+     *
+     * @param Request $request
+     */
+    private function refuseWhileImpersonating(Request $request): void
+    {
+        abort_if((bool) $request->session()->get('impersonated', false), 403, __('two_step.not_while_impersonating'));
     }
 
     private function refuseForSingleSignOn(Request $request): void

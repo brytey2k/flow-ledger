@@ -313,6 +313,19 @@ test('someone signed in through single sign-on is told their provider handles it
     expect($user->fresh()?->mfa_secret)->toBeNull();
 });
 
+test('a sys-admin impersonating someone cannot see or change their two-step verification', function () {
+    $user = twoStepTenantUser($this, enabled: false);
+    $this->actingAs($user)->withSession(['impersonated' => true]);
+
+    $this->get(route('dashboard'))->assertOk()->assertDontSee(route('mfa.show'));
+    $this->get(route('mfa.show'))->assertForbidden();
+    $this->post(route('mfa.confirm'), ['code' => '123456'])->assertForbidden();
+    $this->post(route('mfa.regenerate'), ['code' => '123456'])->assertForbidden();
+    $this->delete(route('mfa.disable'), ['code' => '123456'])->assertForbidden();
+
+    expect($user->fresh()?->mfa_secret)->toBeNull();
+});
+
 // ── Requiring it ──────────────────────────────────────────────────────────────
 
 test('when the workspace requires it, a password user without it must set it up before anything else', function () {
