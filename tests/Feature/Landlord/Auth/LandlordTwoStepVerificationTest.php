@@ -79,6 +79,19 @@ test('a password sys-admin without it can only set it up or sign out until they 
     $this->post(route('landlord.mfa.confirm'), ['code' => twoStepSysAdminCode($user)])->assertRedirect(route('landlord.mfa.recovery-codes'));
     $this->get(route('landlord.tenants.index'))->assertOk();
 });
+test('a sys-admin password sign-in does not inherit an earlier single sign-on in the same browser session', function () {
+    config(['mfa.landlord_required' => true]);
+    $user = twoStepSysAdmin(enabled: false);
+
+    $this->withSession(twoStepSysAdminSso(['pwd', 'mfa']))
+        ->post(route('landlord.do-login'), ['email' => $user->email, 'password' => 'Correct-Password-1!']);
+
+    $this->assertAuthenticatedAs($user, 'landlord');
+    $this->get(route('landlord.tenants.index'))
+        ->assertRedirect(route('landlord.mfa.show'))
+        ->assertSessionMissing(IdpSignIn::SESSION_KEY)
+        ->assertSessionMissing(IdpEndSession::SESSION_KEY);
+});
 test('a required sys-admin cannot turn it off', function () {
     config(['mfa.landlord_required' => true]);
     $user = twoStepSysAdmin();

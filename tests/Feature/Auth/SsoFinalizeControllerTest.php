@@ -235,3 +235,18 @@ test('finalize keeps how the IdP signed the person in, and its ID token, on the 
         ->assertSessionHas('sso_sign_in', ['amr' => ['pwd', 'mfa'], 'auth_time' => 1_700_000_000])
         ->assertSessionHas('sso_id_token', 'the-id-token');
 })->with(['bound browser' => [true], 'confirmed by the person' => [false]]);
+test('a single sign-on without an ID token does not keep one from an earlier sign-in in the same browser session', function () {
+    $token = 'no-id-token-' . uniqid();
+    Cache::store(config()->string('cache.default'))->put("sso_login:{$this->tenant->id}:{$token}", [
+        ...makeClaimsForSsoFinalizeController()->toArray(),
+        'bind' => hash('sha256', BROWSER_SECRET_FOR_SSO_FINALIZE),
+    ], now()->addSeconds(30));
+    $this->mock(SsoUserProvisioningService::class)->shouldReceive('findOrCreateTenantUser')->andReturn($this->user);
+
+    $this->withSession(['sso_sign_in' => ['amr' => ['pwd', 'mfa'], 'auth_time' => null], 'sso_id_token' => 'someone-elses-token']);
+
+    finalizeAsStartingBrowser($token)
+        ->assertRedirect()
+        ->assertSessionMissing('sso_sign_in')
+        ->assertSessionMissing('sso_id_token');
+});

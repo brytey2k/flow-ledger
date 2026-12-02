@@ -32,6 +32,18 @@ final class IdpSignIn
         $session->put(IdpEndSession::SESSION_KEY, $idToken);
     }
 
+    /**
+     * Forgets an IdP sign-in this session may still carry. Called whenever the session is signed in some other way:
+     * regenerating a session keeps its data, so an earlier IdP sign-in in the same browser would otherwise make a
+     * password sign-in count as the IdP's (skipping the two-step requirement) and sign out of the IdP with its token.
+     *
+     * @param Session $session
+     */
+    public static function forget(Session $session): void
+    {
+        $session->forget([self::SESSION_KEY, IdpEndSession::SESSION_KEY]);
+    }
+
     /** Whether the IdP did this session's sign-in, rather than a password entered here. */
     public static function isIdpSignIn(Request $request): bool
     {
