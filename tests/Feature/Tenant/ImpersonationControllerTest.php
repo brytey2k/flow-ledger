@@ -18,6 +18,16 @@ test('exit impersonation clears session and redirects to landlord', function () 
 
     $this->assertGuest();
 });
+test('the form-action policy lets exit impersonation follow its redirect to the console', function () {
+    $response = $this->actingAs($this->user)
+        ->withSession(['impersonated' => true])
+        ->post(route('exit-impersonation'));
+
+    $consoleHost = parse_url((string) $response->headers->get('Location'), PHP_URL_HOST);
+
+    expect($consoleHost)->toBe(config('app.central_url'))
+        ->and($response->headers->get('Content-Security-Policy'))->toContain(" {$consoleHost} ");
+});
 test('exit impersonation removes impersonated session key', function () {
     $this->actingAs($this->user)
         ->withSession(['impersonated' => true])

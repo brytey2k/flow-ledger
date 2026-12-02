@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Landlord;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Landlord\PostImpersonateTenantRequest;
 use App\Http\Requests\Landlord\TenantCreateRequest;
 use App\Http\Requests\Landlord\TenantDeleteRequest;
 use App\Http\Requests\Landlord\TenantResetRequest;
 use App\Http\Requests\Landlord\TenantUpdateRequest;
-use App\Models\Domain;
 use App\Models\Tenant;
 use App\Services\IdpTenantService;
 use App\Services\NewTenantSetupService;
@@ -194,6 +194,11 @@ class TenantsController extends Controller
         $page = (int) $request->query('page', 1);
         $users = $impersonationService->getTenantUsersPaginated($tenant, 15, $page);
 
+        // Each "Impersonate" form here redirects to the workspace's primary address (see impersonate()).
+        if ($tenant->domains->isNotEmpty()) {
+            AddSecurityHeaders::allowFormsTo($request, $tenant->primary_domain_hostname);
+        }
+
         return view('landlord.tenants.select-user', compact('tenant', 'users'));
     }
 
@@ -211,8 +216,6 @@ class TenantsController extends Controller
 
     public function impersonate(PostImpersonateTenantRequest $request, Tenant $tenant, TenantImpersonationService $impersonationService): RedirectResponse
     {
-        $tenant->loadMissing('domains');
-
         $userIdentifier = $request->string('user_identifier')->toString();
         $user = $impersonationService->findTenantUser($tenant, $userIdentifier);
 
@@ -220,12 +223,12 @@ class TenantsController extends Controller
             return back()->withInput()->with('error', 'User not found in this tenant.');
         }
 
-        /** @var Domain|null $domain */
-        $domain = $tenant->domains->first();
-
-        if ($domain === null) {
+        if (! $tenant->domains()->exists()) {
             return back()->withInput()->with('error', 'Tenant has no domain configured.');
         }
+
+        // The primary address, as single sign-on uses, and the one selectUser() lets this redirect reach.
+        $domain = $tenant->primary_domain_hostname;
 
         $token = $impersonationService->createImpersonationToken($tenant, $user);
 
@@ -236,7 +239,7 @@ class TenantsController extends Controller
         $url = sprintf(
             '%s://%s/impersonate/%s',
             $scheme,
-            $isDefaultPort ? $domain->domain : $domain->domain . ':' . $port,
+            $isDefaultPort ? $domain : $domain . ':' . $port,
             $token->token,
         );
 
