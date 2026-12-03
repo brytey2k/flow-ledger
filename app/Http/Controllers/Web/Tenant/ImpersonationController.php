@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Support\Auth\IdpSignIn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Stancl\Tenancy\Features\UserImpersonation;
@@ -17,6 +18,8 @@ class ImpersonationController extends Controller
         // session from the tenant maintenance lock, so an invalid token must never set it.
         $response = UserImpersonation::makeResponse($token);
         $request->session()->put('impersonated', true);
+        // The impersonated session is not the IdP's, whoever this browser signed in before.
+        IdpSignIn::forget($request->session());
 
         return $response;
     }

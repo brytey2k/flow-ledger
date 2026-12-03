@@ -99,6 +99,19 @@ test('someone without two-step verification signs in with the password as before
 
     $this->assertAuthenticatedAs($user);
 });
+test('a password sign-in does not inherit an earlier single sign-on in the same browser session', function () {
+    app(SettingsService::class)->setRequiresTwoStep(true);
+    $user = twoStepTenantUser($this, enabled: false);
+
+    $this->withSession(twoStepSsoSession(['pwd', 'mfa']));
+    twoStepTenantSignIn($this, $user)->assertRedirect(route('dashboard'));
+
+    $this->assertAuthenticatedAs($user);
+    $this->get(route('dashboard'))
+        ->assertRedirect(route('mfa.show'))
+        ->assertSessionMissing(IdpSignIn::SESSION_KEY)
+        ->assertSessionMissing(IdpEndSession::SESSION_KEY);
+});
 test('signing in with a password clears a force sign-out, so the new session is not ended at once', function () {
     $user = twoStepTenantUser($this, enabled: false);
     Cache::put("force_logout:{$user->id}", true, now()->addDay());

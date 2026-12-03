@@ -148,6 +148,7 @@ class SsoFinalizeController extends Controller
 
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
+        IdpSignIn::forget($request->session());
 
         // How the IdP signed the person in (whether with a two-step code), and its ID token for "Sign out of all apps".
         $idToken = $raw['id_token'] ?? null;

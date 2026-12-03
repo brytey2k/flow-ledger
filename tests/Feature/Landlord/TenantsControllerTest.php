@@ -329,6 +329,47 @@ test('impersonate redirects to tenant domain url with token', function () {
     $response->assertRedirect();
     $this->assertStringContainsString($domain->domain . '/impersonate/' . $fakeToken->token, $response->headers->get('Location'));
 });
+test('the impersonate page lets its forms follow the redirect to the workspace, even on a custom domain', function () {
+    $this->tenant->domains()->create(['domain' => 'test-' . Str::random(6) . '.' . config('app.central_url')]);
+    $custom = $this->tenant->domains()->create(['domain' => 'attendance-' . Str::random(6) . '.example.net', 'is_primary' => true]);
+
+    $this->mock(TenantImpersonationService::class)
+        ->shouldReceive('getTenantUsersPaginated')
+        ->once()
+        ->andReturn(new LengthAwarePaginator([], 0, 15, 1));
+
+    $formAction = $this->actingAs($this->landlordUser, 'landlord')
+        ->get(route('landlord.tenants.select-user', $this->tenant))
+        ->headers->get('Content-Security-Policy');
+
+    expect($formAction)->toContain(" {$custom->domain}");
+});
+test('other console pages do not let forms lead to workspaces', function () {
+    $custom = $this->tenant->domains()->create(['domain' => 'attendance-' . Str::random(6) . '.example.net', 'is_primary' => true]);
+    $this->mock(IdpTenantService::class)->shouldReceive('getTenantNamesById')->andReturn([]);
+
+    $formAction = $this->actingAs($this->landlordUser, 'landlord')
+        ->get(route('landlord.tenants.index'))
+        ->headers->get('Content-Security-Policy');
+
+    expect($formAction)->not->toContain($custom->domain);
+});
+test('impersonate goes to the primary address when the workspace has others', function () {
+    $this->tenant->domains()->create(['domain' => 'tunnel-' . Str::random(6) . '.example.net']);
+    $primary = $this->tenant->domains()->create(['domain' => 'test-' . Str::random(6) . '.' . config('app.central_url'), 'is_primary' => true]);
+
+    $fakeToken = new ImpersonationToken();
+    $fakeToken->token = Str::random(128);
+
+    $mock = $this->mock(TenantImpersonationService::class);
+    $mock->shouldReceive('findTenantUser')->once()->andReturn(new User());
+    $mock->shouldReceive('createImpersonationToken')->once()->andReturn($fakeToken);
+
+    $response = $this->actingAs($this->landlordUser, 'landlord')
+        ->post(route('landlord.impersonate', $this->tenant), ['user_identifier' => 'admin@example.com']);
+
+    expect(parse_url((string) $response->headers->get('Location'), PHP_URL_HOST))->toBe($primary->domain);
+});
 test('create tenant page shows the admin password requirements checklist', function () {
     $this->actingAs($this->landlordUser, 'landlord')
         ->get(route('landlord.tenants.create'))

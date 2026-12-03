@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Interfaces\SessionInvalidatorInterface;
 use App\Models\Landlord\User as LandlordUser;
 use App\Models\Tenant\User as TenantUser;
+use App\Support\Auth\IdpSignIn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +24,7 @@ class SignInCompleter
     {
         Auth::guard('web')->login($user, $remember);
         $request->session()->regenerate();
+        IdpSignIn::forget($request->session());
 
         // Clears a "force sign-out" left by a sys-admin or a sign-out from the mobile app, which would otherwise sign
         // this new session straight out again.
@@ -35,6 +37,7 @@ class SignInCompleter
     {
         Auth::guard('landlord')->login($user, $remember);
         $request->session()->regenerate();
+        IdpSignIn::forget($request->session());
 
         return redirect()->intended(route('landlord.tenants.index'));
     }
