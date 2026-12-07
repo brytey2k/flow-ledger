@@ -65,7 +65,9 @@ test('the demo data service seeds people, workflows and requests in every state,
         ->and(PaymentRequest::count())->toBe(25);
 });
 
-test('the demo shows the accounting integration switched on, with journals in every state Business can answer', function () {
+test('the demo shows the accounting integration switched on, with journals in every state Business can answer', function (string $today) {
+    // Early in a month the latest journals belong to last month, so the demo must not pick an empty month to reconcile.
+    $this->travelTo(Illuminate\Support\Carbon::parse($today));
     config(['mail.default' => 'array', 'queue.default' => 'sync']);
     Storage::fake('local');
     Http::preventStrayRequests();
@@ -99,4 +101,9 @@ test('the demo shows the accounting integration switched on, with journals in ev
     app(DemoDataService::class)->seed();
 
     expect(LedgerPosting::query()->count())->toBe($count);
-});
+})->with([
+    'on the 1st of a month' => ['2026-12-01 10:00'],
+    'a week into a month' => ['2026-12-07 10:00'],
+    'nearly two weeks into a month' => ['2026-12-13 10:00'],
+    'in the middle of a month' => ['2026-12-16 10:00'],
+]);

@@ -55,6 +55,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -777,6 +778,9 @@ class DemoDataService
      * A receipt recorded while the integration was briefly switched off, so Business was never sent it, and that
      * month's reconciliation as the nightly run would leave it: Business agrees about every journal it holds,
      * and the receipt is listed as never sent. Written directly, since the demo has no Business to ask.
+     *
+     * The receipt is dated three days ago, or on the day of the latest posted journal if that is earlier: the demo's
+     * journals stop some days back, so early in a month the month of "three days ago" would have none to reconcile.
      */
     private function seedDemoReconciliation(): void
     {
@@ -784,7 +788,16 @@ class DemoDataService
         $integration = $settings->getAccountingIntegrationSettings();
         $kofi = $this->users['kofi.boateng'];
 
-        $this->travelTo($this->realNow->copy()->subDays(3)->setTime(11, 15));
+        $receiptDay = $this->realNow->copy()->subDays(3)->startOfDay();
+        $latestPostedDay = LedgerPosting::query()
+            ->whereIn('status', [LedgerPostingStatus::Posted, LedgerPostingStatus::Reversed])
+            ->whereRaw("jsonb_array_length(source_snapshot->'lines') > 0")
+            ->max(DB::raw("(source_snapshot->>'date')::date"));
+        if (is_string($latestPostedDay)) {
+            $receiptDay = $receiptDay->min(Carbon::parse($latestPostedDay)->startOfDay());
+        }
+
+        $this->travelTo($receiptDay->setTime(11, 15));
         $settings->setAccountingIntegrationSettings([...$integration, 'enabled' => false]);
         $cashbook = $this->cashbooks->getOrCreateForBranch($this->branches['TML']);
         /** @var CashbookEntry $unsent */
