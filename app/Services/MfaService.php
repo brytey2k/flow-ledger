@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\Landlord\User as LandlordUser;
 use App\Models\Tenant\User as TenantUser;
+use App\Notifications\TwoStepResetNotification;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -130,21 +131,33 @@ class MfaService
 
     /**
      * Turns two-step verification off: the secret and recovery codes are deleted. A reset is someone else doing it for
-     * a user who lost their device (a workspace admin as $by; a sys-admin, through the console or landlord:reset-mfa, with $reset).
+     * a user who lost their device: a workspace admin as $by, or with $reset a sys-admin through the console ($resetVia
+     * "support") or someone with server access through landlord:reset-mfa or tenant:reset-mfa ($resetVia "server").
+     * The user is emailed about a reset, so a reset they did not ask for does not go unnoticed.
      *
      * @param LandlordUser|TenantUser $user
      * @param LandlordUser|TenantUser|null|null $by
      * @param bool $reset
+     * @param 'support'|'server' $resetVia
      */
-    public function disable(LandlordUser|TenantUser $user, LandlordUser|TenantUser|null $by = null, bool $reset = false): void
+    public function disable(LandlordUser|TenantUser $user, LandlordUser|TenantUser|null $by = null, bool $reset = false, string $resetVia = 'support'): void
     {
         $reset = $reset || $by !== null;
+        $properties = match (true) {
+            $by !== null => ['reset_by' => $by->getKey()],
+            $reset => ['reset_via' => $user instanceof TenantUser ? $resetVia : 'server'],
+            default => [],
+        };
 
-        DB::connection($user->getConnectionName())->transaction(function () use ($user, $by, $reset): void {
+        DB::connection($user->getConnectionName())->transaction(function () use ($user, $by, $reset, $properties): void {
             $user->mfaRecoveryCodes()->delete();
             $user->forceFill(['mfa_secret' => null, 'mfa_confirmed_at' => null, 'mfa_last_used_step' => null])->saveQuietly();
-            $this->audit($user, $reset ? 'reset' : 'disabled', $by === null ? [] : ['reset_by' => $by->getKey()], $by);
+            $this->audit($user, $reset ? 'reset' : 'disabled', $properties, $by);
         });
+
+        if ($reset) {
+            $this->notifyOfReset($user, $by instanceof TenantUser ? $by : null);
+        }
     }
 
     /**
@@ -195,6 +208,32 @@ class MfaService
         }
 
         return $codes;
+    }
+
+    /**
+     * Emails the user that their two-step verification was reset. A failure to send is reported but does not undo the
+     * reset: the person asking is waiting to sign in.
+     *
+     * @param LandlordUser|TenantUser $user
+     * @param TenantUser|null $by the workspace administrator who reset it; null when support or the server reset it
+     */
+    private function notifyOfReset(LandlordUser|TenantUser $user, TenantUser|null $by): void
+    {
+        try {
+            $workspaceName = null;
+            if ($user instanceof TenantUser) {
+                $tenantName = tenant('name');
+                $workspaceName = is_string($tenantName) && $tenantName !== '' ? $tenantName : null;
+            }
+
+            $user->notify(new TwoStepResetNotification(
+                resetBy: $by === null ? null : trim($by->first_name . ' ' . $by->last_name),
+                workspaceName: $workspaceName,
+                resetAt: now()->toImmutable(),
+            ));
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     private static function normaliseRecoveryCode(string $code): string

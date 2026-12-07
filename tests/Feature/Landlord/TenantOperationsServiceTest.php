@@ -220,6 +220,24 @@ test('user admin turns off a user\'s two-step verification, and refuses when it 
     expect(fn() => $service->resetTwoStep($this->tenant, $user->id))->toThrow(LogicException::class);
 });
 
+test('user admin emails the user that support reset their two-step verification', function () {
+    Illuminate\Support\Facades\Notification::fake();
+    $user = User::factory()->create();
+    $user->forceFill(['mfa_secret' => app(PragmaRX\Google2FA\Google2FA::class)->generateSecretKey(32), 'mfa_confirmed_at' => now()])->save();
+
+    app(TenantUserAdminService::class)->resetTwoStep($this->tenant, $user->id);
+
+    expect(Spatie\Activitylog\Models\Activity::query()->where('event', 'auth.mfa_reset')->where('subject_id', $user->id)->first()?->properties?->get('reset_via'))->toBe('support');
+    Illuminate\Support\Facades\Notification::assertSentTo($user, App\Notifications\TwoStepResetNotification::class, function (App\Notifications\TwoStepResetNotification $notification) use ($user): bool {
+        $lines = implode(' ', $notification->toMail($user)->introLines);
+
+        return $notification->resetBy === null
+            && $notification->workspaceName === $this->tenant->getAttribute('name')
+            && str_contains($lines, config()->string('app.name') . ' support')
+            && str_contains($lines, (string) $this->tenant->getAttribute('name'));
+    });
+});
+
 test('maintenance mode blocks requests but lets impersonation through', function () {
     $announcements = app(TenantAnnouncementService::class);
     $announcements->update($this->tenant, ['maintenance_mode' => true, 'maintenance_message' => 'Back at 5', 'announcement_message' => 'Heads up', 'announcement_level' => 'warning']);

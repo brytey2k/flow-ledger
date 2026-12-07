@@ -16,6 +16,8 @@ return [
     'verify' => 'Verify',
     'use_recovery_code' => 'Use a recovery code instead',
     'use_app_code' => 'Use the app code instead',
+    'lost_everything' => 'Lost your phone and your recovery codes? Ask your organization\'s administrator to reset your two-step verification.',
+    'lost_everything_sys_admin' => 'Lost your phone and your recovery codes? Ask someone with access to the server to reset your two-step verification.',
     'cancel' => 'Cancel',
     'sign_in_expired' => 'Your sign-in has expired. Please sign in again.',
     'too_many_attempts' => 'Too many incorrect codes. Please sign in again.',

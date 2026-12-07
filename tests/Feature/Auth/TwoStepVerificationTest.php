@@ -9,6 +9,7 @@ use App\Features\LocalAuth;
 use App\Features\VerifyLoginWithIdp;
 use App\Models\Tenant\User;
 use App\Notifications\AccountLockedNotification;
+use App\Notifications\TwoStepResetNotification;
 use App\Services\IdpAccessVerificationService;
 use App\Services\LoginAttemptLimiter;
 use App\Services\MfaService;
@@ -85,7 +86,9 @@ test('the code from the app finishes signing in, keeping "remember me"', functio
     $user = twoStepTenantUser($this);
     $this->post(route('do-login'), ['email' => $user->email, 'password' => 'Correct-Password-1!', 'remember' => '1']);
 
-    $this->get(route('mfa.challenge'))->assertOk()->assertSee(__('two_step.challenge_intro'));
+    $this->get(route('mfa.challenge'))->assertOk()
+        ->assertSee(__('two_step.challenge_intro'))
+        ->assertSee(__('two_step.lost_everything'));
     $response = $this->post(route('mfa.challenge.verify'), ['code' => twoStepTenantCode($user)]);
 
     $response->assertRedirect(route('dashboard'));
@@ -445,6 +448,32 @@ test('an administrator can reset the two-step verification of someone who lost t
     expect($other->fresh()?->hasMfaEnabled())->toBeFalse()
         ->and(Activity::query()->where('event', 'auth.mfa_reset')->where('causer_id', $this->user->id)->exists())->toBeTrue();
 });
+test('the person whose two-step verification an administrator resets is emailed who did it', function () {
+    Notification::fake();
+    $other = twoStepTenantUser($this);
+
+    $this->actingAs($this->user)->from(route('users.index'))->delete(route('users.mfa.reset', $other))->assertSessionHas('success');
+
+    $admin = trim($this->user->first_name . ' ' . $this->user->last_name);
+    Notification::assertSentTo($other, TwoStepResetNotification::class, function (TwoStepResetNotification $notification) use ($other, $admin): bool {
+        $mail = $notification->toMail($other);
+        $lines = implode(' ', $mail->introLines);
+
+        return $notification->resetBy === $admin
+            && $mail->greeting === __('notifications.greeting', ['name' => 'Ama'])
+            && str_contains($lines, $admin)
+            && str_contains($lines, __('notifications.two_step_reset.not_you'));
+    });
+    Notification::assertCount(1);
+});
+test('turning your own two-step verification off sends no reset email', function () {
+    Notification::fake();
+    $user = twoStepTenantUser($this);
+
+    app(MfaService::class)->disable($user);
+
+    Notification::assertNothingSent();
+});
 test('nobody can reset their own two-step verification from the users page, nor while impersonating', function () {
     $own = twoStepTenantUser($this);
     $own->assignRole($this->role);
@@ -454,6 +483,47 @@ test('nobody can reset their own two-step verification from the users page, nor 
     $this->actingAs($this->user)->withSession(['impersonated' => true])->delete(route('users.mfa.reset', $other))->assertForbidden();
 
     expect($own->fresh()?->hasMfaEnabled())->toBeTrue()->and($other->fresh()?->hasMfaEnabled())->toBeTrue();
+});
+
+// ── Resetting it from the server ─────────────────────────────────────────────
+
+test('the server command resets a workspace user\'s two-step verification and emails them', function () {
+    Notification::fake();
+    $user = twoStepTenantUser($this);
+    twoStepTenantRecoveryCodes($user);
+    $tenantId = $this->tenant->getTenantKey();
+
+    $this->artisan('tenant:reset-mfa', ['tenant' => $tenantId, 'email' => strtoupper($user->email)])
+        ->expectsConfirmation("Reset two-step verification for [{$user->email}] of [{$tenantId}]? Only do this once you have confirmed who is asking.", 'yes')
+        ->assertSuccessful();
+
+    expect($user->fresh()?->hasMfaEnabled())->toBeFalse()
+        ->and(app(MfaService::class)->remainingRecoveryCodes($user))->toBe(0)
+        ->and(Activity::query()->where('event', 'auth.mfa_reset')->where('subject_id', $user->id)->first()?->properties?->get('reset_via'))->toBe('server');
+    Notification::assertSentTo($user, TwoStepResetNotification::class, fn(TwoStepResetNotification $notification): bool => $notification->resetBy === null
+        && str_contains(implode(' ', $notification->toMail($user)->introLines), config()->string('app.name') . ' support'));
+});
+test('the server command leaves two-step verification on when the reset is not confirmed', function () {
+    Notification::fake();
+    $user = twoStepTenantUser($this);
+    $tenantId = $this->tenant->getTenantKey();
+
+    $this->artisan('tenant:reset-mfa', ['tenant' => $tenantId, 'email' => $user->email])
+        ->expectsConfirmation("Reset two-step verification for [{$user->email}] of [{$tenantId}]? Only do this once you have confirmed who is asking.", 'no')
+        ->assertFailed();
+
+    expect($user->fresh()?->hasMfaEnabled())->toBeTrue();
+    Notification::assertNothingSent();
+});
+test('the server command refuses an unknown workspace or email, and has nothing to reset for someone without it', function () {
+    $user = twoStepTenantUser($this, enabled: false);
+    $tenantId = $this->tenant->getTenantKey();
+
+    $this->artisan('tenant:reset-mfa', ['tenant' => 'no-such-workspace', 'email' => $user->email])->assertFailed();
+    $this->artisan('tenant:reset-mfa', ['tenant' => $tenantId, 'email' => 'nobody@example.com'])->assertFailed();
+    $this->artisan('tenant:reset-mfa', ['tenant' => $tenantId, 'email' => $user->email])
+        ->expectsOutputToContain('nothing to reset')
+        ->assertSuccessful();
 });
 
 // ── Signing out ───────────────────────────────────────────────────────────────

@@ -117,4 +117,14 @@ return [
         'line_1' => 'There were too many failed sign-in attempts on your account, so it has been locked for :minutes minutes.',
         'line_2' => 'If this was you, wait and try again. If it was not, reset your password and tell your administrator.',
     ],
+
+    'two_step_reset' => [
+        'subject' => 'Your two-step verification was reset',
+        'reset_by_admin' => ':name, an administrator of :workspace, reset the two-step verification on your account on :when.',
+        'reset_by_support' => ':app support reset the two-step verification on your :workspace account on :when.',
+        'reset_sys_admin' => 'The two-step verification on your :app sys-admin account was reset from the server on :when.',
+        'next_sign_in' => 'Until you set it up again, your password alone protects your account. You can set it up again from your account menu the next time you sign in.',
+        'not_you' => 'If you did not ask for this, tell your organization\'s administrator straight away and change your password.',
+        'not_you_sys_admin' => 'If you did not ask for this, tell the other sys-admins straight away and change your password.',
+    ],
 ];

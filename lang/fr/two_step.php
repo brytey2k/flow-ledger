@@ -16,6 +16,8 @@ return [
     'verify' => 'Vérifier',
     'use_recovery_code' => 'Utiliser plutôt un code de récupération',
     'use_app_code' => 'Utiliser plutôt le code de l\'application',
+    'lost_everything' => 'Vous avez perdu votre téléphone et vos codes de récupération ? Demandez à l\'administrateur de votre organisation de réinitialiser votre vérification en deux étapes.',
+    'lost_everything_sys_admin' => 'Vous avez perdu votre téléphone et vos codes de récupération ? Demandez à une personne ayant accès au serveur de réinitialiser votre vérification en deux étapes.',
     'cancel' => 'Annuler',
     'sign_in_expired' => 'Votre connexion a expiré. Veuillez vous reconnecter.',
     'too_many_attempts' => 'Trop de codes incorrects. Veuillez vous reconnecter.',

@@ -1,4 +1,5 @@
-{{-- The code step of a password sign-in. Expects $verifyRoute and $cancelRoute. --}}
+{{-- The code step of a password sign-in. Expects $verifyRoute and $cancelRoute; $lostAccessHint, if given, tells someone
+     with neither their phone nor a recovery code whom to ask, under the recovery code field. --}}
 <div x-data="{ recovery: {{ old('recovery_code') ? 'true' : 'false' }} }">
     <h1 class="mb-2 text-[27px] font-semibold tracking-tight text-foreground">{{ __('two_step.title') }}</h1>
     <p class="mb-8 text-[14.5px] leading-relaxed text-muted-foreground">
@@ -67,4 +68,8 @@
             <button type="submit" class="text-muted-foreground underline">{{ __('two_step.cancel') }}</button>
         </form>
     </div>
+
+    @isset($lostAccessHint)
+        <p class="mt-6 border-t border-border pt-5 text-sm text-muted-foreground" x-show="recovery" x-cloak>{{ $lostAccessHint }}</p>
+    @endisset
 </div>

@@ -13,7 +13,7 @@ use Illuminate\Console\Command;
 /**
  * For a sys-admin who has lost both their authenticator app and their recovery codes. Run on a server, so it needs
  * shell access, not just a sys-admin account. They set two-step verification up again at their next password
- * sign-in. The reset is written to the application log.
+ * sign-in, and are emailed that it was reset. The reset is written to the application log.
  */
 #[Signature('landlord:reset-mfa {email : The sys-admin\'s email address}')]
 #[Description('Turn off two-step verification for a sys-admin, so they can set it up again')]
@@ -42,7 +42,7 @@ class ResetLandlordMfa extends Command
         }
 
         $mfa->disable($user, reset: true);
-        $this->info("Two-step verification was reset for [{$user->email}]. They will set it up again when they next sign in.");
+        $this->info("Two-step verification was reset for [{$user->email}]. They have been emailed, and will set it up again when they next sign in.");
 
         return self::SUCCESS;
     }

@@ -76,7 +76,7 @@ class TenantUserAdminService
     /**
      * Turns off two-step verification for a user who has lost their phone and their recovery codes, for when no one
      * in the workspace can reset it for them (say, its only administrator). They set it up again at their next
-     * sign-in if the workspace requires it.
+     * sign-in if the workspace requires it, and are emailed that support reset it.
      *
      * @param Tenant $tenant
      * @param int $userId

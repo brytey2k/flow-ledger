@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 uses(Tests\LandlordTestCase::class);
 use App\Models\Landlord\User as LandlordUser;
+use App\Notifications\TwoStepResetNotification;
 use App\Services\LoginAttemptLimiter;
 use App\Services\MfaService;
 use App\Support\Auth\IdpEndSession;
 use App\Support\Auth\IdpSignIn;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
 use PragmaRX\Google2FA\Google2FA;
 
 beforeEach(function () {
@@ -45,7 +47,9 @@ test('a sys-admin with two-step verification on signs in with the password and t
         ->assertRedirect(route('landlord.mfa.challenge'));
     $this->assertGuest('landlord');
 
-    $this->get(route('landlord.mfa.challenge'))->assertOk()->assertSee(__('two_step.challenge_intro'));
+    $this->get(route('landlord.mfa.challenge'))->assertOk()
+        ->assertSee(__('two_step.challenge_intro'))
+        ->assertSee(__('two_step.lost_everything_sys_admin'));
     $this->post(route('landlord.mfa.challenge.verify'), ['code' => twoStepSysAdminCode($user)])
         ->assertRedirect(route('landlord.tenants.index'));
 
@@ -132,7 +136,8 @@ test('nothing is required when the setting is off', function () {
 
 // ── Recovery and signing out ──────────────────────────────────────────────────
 
-test('the reset command turns a sys-admin\'s two-step verification off once confirmed', function () {
+test('the reset command turns a sys-admin\'s two-step verification off once confirmed, and emails them', function () {
+    Notification::fake();
     $user = twoStepSysAdmin();
 
     $this->artisan('landlord:reset-mfa', ['email' => strtoupper($user->email)])
@@ -141,6 +146,24 @@ test('the reset command turns a sys-admin\'s two-step verification off once conf
 
     expect($user->fresh()?->hasMfaEnabled())->toBeFalse()
         ->and(app(MfaService::class)->remainingRecoveryCodes($user))->toBe(0);
+    Notification::assertSentTo($user, TwoStepResetNotification::class, function (TwoStepResetNotification $notification) use ($user): bool {
+        $mail = $notification->toMail($user);
+
+        return $notification->resetBy === null
+            && $mail->greeting === __('notifications.greeting', ['name' => $user->name])
+            && str_contains(implode(' ', $mail->introLines), __('notifications.two_step_reset.not_you_sys_admin'));
+    });
+});
+test('the reset command leaves a sys-admin\'s two-step verification on, and sends nothing, when not confirmed', function () {
+    Notification::fake();
+    $user = twoStepSysAdmin();
+
+    $this->artisan('landlord:reset-mfa', ['email' => $user->email])
+        ->expectsConfirmation("Reset two-step verification for [{$user->email}]? Only do this once you have confirmed who is asking.", 'no')
+        ->assertFailed();
+
+    expect($user->fresh()?->hasMfaEnabled())->toBeTrue();
+    Notification::assertNothingSent();
 });
 test('the reset command refuses an unknown email', function () {
     $this->artisan('landlord:reset-mfa', ['email' => 'nobody@landlord.test'])->assertFailed();

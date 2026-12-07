@@ -117,4 +117,14 @@ return [
         'line_1' => 'Trop de tentatives de connexion echouees ont ete detectees sur votre compte, il est donc verrouille pendant :minutes minutes.',
         'line_2' => "Si c'etait vous, patientez puis reessayez. Sinon, reinitialisez votre mot de passe et prevenez votre administrateur.",
     ],
+
+    'two_step_reset' => [
+        'subject' => 'Votre vérification en deux étapes a été réinitialisée',
+        'reset_by_admin' => ':name, administrateur de :workspace, a réinitialisé la vérification en deux étapes de votre compte le :when.',
+        'reset_by_support' => 'Le support de :app a réinitialisé la vérification en deux étapes de votre compte :workspace le :when.',
+        'reset_sys_admin' => 'La vérification en deux étapes de votre compte administrateur système :app a été réinitialisée depuis le serveur le :when.',
+        'next_sign_in' => 'Tant que vous ne l\'aurez pas réactivée, seul votre mot de passe protège votre compte. Vous pourrez la réactiver depuis le menu de votre compte lors de votre prochaine connexion.',
+        'not_you' => 'Si vous n\'avez rien demandé, prévenez immédiatement l\'administrateur de votre organisation et changez votre mot de passe.',
+        'not_you_sys_admin' => 'Si vous n\'avez rien demandé, prévenez immédiatement les autres administrateurs système et changez votre mot de passe.',
+    ],
 ];
