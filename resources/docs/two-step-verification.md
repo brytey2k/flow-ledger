@@ -1,6 +1,6 @@
 ---
 title: Two-Step Verification
-description: "Protecting your account with a code from your phone, recovery codes, a lost phone, and requiring it for everyone."
+description: "Protecting your account with a code from your phone, recovery codes, a lost phone, resets, and requiring it for everyone."
 order: 2
 ---
 
@@ -41,7 +41,7 @@ To turn two-step verification off, enter a current code or a recovery code on th
 ## If you lose your phone {#lost-phone}
 
 - **You still have a recovery code:** sign in with it, then on the **Two-step verification** page turn it off (using another recovery code) and set it up again on your new phone.
-- **You have no recovery codes left:** ask an administrator to [reset your two-step verification](#resetting). You'll set it up again the next time you sign in, if your organization requires it.
+- **You have no recovery codes left:** ask an administrator to [reset your two-step verification](#resetting). The code page reminds you of this: click **Use a recovery code instead**, and it's under the recovery code box. Once it's reset, you sign in with just your password, and you're emailed that it was reset. If your organization requires two-step verification, you set it up again straight after signing in; otherwise, set it up again from the user menu as soon as you can.
 
 If you sign in with single sign-on, your single sign-on provider handles a lost phone, not Flow Ledger.
 
@@ -63,9 +63,15 @@ The users list marks everyone who has turned it on with a **Two-step on** badge.
 
 ## Resetting someone else's {#resetting}
 
-If someone has lost both their phone and their recovery codes, an administrator with the **Manage user permissions** permission can reset it: on **Settings → Users**, click the shield icon (**Reset two-step verification**) on that person's row and confirm. Do this only once you've confirmed who is asking. The reset is recorded in the [Activity Log](/docs/settings/#activity-log).
+If someone has lost both their phone and their recovery codes, an administrator with the **Manage user permissions** permission can reset it: on **Settings → Users**, click the shield icon (**Reset two-step verification**) on that person's row and confirm. Do this only once you've confirmed who is asking. The reset is recorded in the [Activity Log](/docs/settings/#activity-log), and the person is emailed that you reset it — see [The reset email](#reset-email).
 
-You can't reset your own this way — use the **Two-step verification** page instead. If nobody in your organization can reset it (for example, your only administrator lost their phone), [contact support](/docs/troubleshooting/#support).
+You can't reset your own this way — use the **Two-step verification** page instead. If nobody in your organization can reset it (for example, your only administrator lost their phone), [contact support](/docs/troubleshooting/#support). Support will confirm who you are before resetting it.
+
+## The reset email {#reset-email}
+
+Whenever someone else resets your two-step verification, you get an email titled *"Your two-step verification was reset"*. It says who reset it — the administrator's name, or Flow Ledger support — and when. Until you set it up again, your password alone protects your account.
+
+If you didn't ask for the reset, tell your organization's administrator straight away and change your password: someone may be trying to get into your account. The email doesn't ask you to click anything; go to Flow Ledger the way you usually do.
 
 ## Single sign-on {#single-sign-on}
 

@@ -46,6 +46,10 @@ Open **Finance → Ledger Postings → Reconciliation** for the month in the ema
 
 Sign in with one of the recovery codes you saved when you set up two-step verification: click **Use a recovery code instead** on the code page. With no recovery codes left, ask an administrator to reset your two-step verification — see [If you lose your phone](/docs/two-step-verification/#lost-phone). If you sign in with SSO, your single sign-on provider handles this instead.
 
+## I got an email saying my two-step verification was reset {#two-step-reset-email}
+
+If you asked for it, sign in with your password and set two-step verification up again. If you didn't, tell your organization's administrator straight away and change your password. See [The reset email](/docs/two-step-verification/#reset-email).
+
 ## My single sign-on provider asks me for a code {#sso-code}
 
 Your organization requires two-step verification, and your last sign-in didn't include a code. Enter the code from your authenticator app there, or set it up if your provider asks you to; you then return to the page you were on. Flow Ledger itself never asks you for a second code when you sign in with SSO. See [Single sign-on](/docs/two-step-verification/#single-sign-on).
