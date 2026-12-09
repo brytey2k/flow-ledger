@@ -7,6 +7,7 @@ use App\Http\Controllers\Web\Auth\SsoController;
 use App\Http\Controllers\Web\Landlord\Auth\LoginController;
 use App\Http\Controllers\Web\Landlord\Auth\MfaChallengeController;
 use App\Http\Controllers\Web\Landlord\Auth\MfaSettingsController;
+use App\Http\Controllers\Web\Landlord\Auth\RegisterHaltedController;
 use App\Http\Controllers\Web\Landlord\DocumentationController;
 use App\Http\Controllers\Web\Landlord\HomeController;
 use App\Http\Controllers\Web\Landlord\LocaleController;
@@ -24,7 +25,6 @@ use App\Http\Controllers\Web\Landlord\TenantsController;
 use App\Http\Controllers\Web\Landlord\TenantStorageController;
 use App\Http\Controllers\Web\Landlord\TenantUserAdminController;
 use App\Http\Controllers\Web\Landlord\UserGuideController;
-use App\Http\Inertia\Data\Auth\RegisterHaltedProps;
 use App\Support\UserGuide;
 use Illuminate\Support\Facades\Route;
 
@@ -50,8 +50,7 @@ foreach (config('tenancy.central_domains') as $domain) {
         Route::get('health/heartbeat', PlatformHeartbeatController::class)->name('heartbeat')->middleware('throttle:60,1');
 
         // Self-service sign-up is paused while new organizations are onboarded by hand.
-        Route::inertia('register', 'Auth/Landlord/RegisterHalted', (new RegisterHaltedProps(orgUrl: config()->string('app.org_url')))->toArray())
-            ->name('register')->middleware('inertia');
+        Route::get('register', RegisterHaltedController::class)->name('register')->middleware('inertia');
 
         Route::post('locale', [LocaleController::class, 'update'])->name('locale.update');
 
