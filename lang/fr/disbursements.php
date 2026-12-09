@@ -20,4 +20,14 @@ return [
     'buttons' => [
         'disburse' => 'Decaisser',
     ],
+
+    'count' => '{1} :count demande|[0,*] :count demandes',
+    'search_placeholder' => 'Rechercher par numéro de demande ou employé…',
+
+    'cash_position' => [
+        'unknown_branch' => 'Succursale inconnue',
+        'available' => 'Fonds disponibles pour décaissement',
+        'balance' => 'Solde de caisse',
+        'commitments' => 'Engagements approuvés',
+    ],
 ];

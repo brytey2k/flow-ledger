@@ -137,4 +137,54 @@ return [
             'mine' => 'My Requests',
         ],
     ],
+
+    'count' => '{1} :count Request|[0,*] :count Requests',
+    'item_count' => '{1} :count item|[0,*] :count items',
+    'retirement_count' => '{1} :count retirement|[0,*] :count retirements',
+    'file_count' => '{1} :count file|[0,*] :count files',
+    'search_placeholder' => 'Search request ID, staff, notes, or reference…',
+
+    'form' => [
+        'notes_placeholder' => 'Optional: provide context or justification for this request…',
+        'description_placeholder' => 'e.g. Transport to Accra',
+        'description_placeholder_more' => 'e.g. Accommodation',
+        'receipt_placeholder' => 'Optional',
+        'remove_item' => 'Remove item',
+    ],
+
+    'page' => [
+        'created_at' => 'Created :date at :time',
+        'by' => 'by :name',
+        'unknown_user' => 'Unknown',
+        'delete_comment' => 'Delete',
+        'confirm_delete_comment' => 'Delete this comment?',
+        'upload_hint' => 'PDF, JPG, PNG, Word, Excel — max 10MB',
+        'reference' => 'Reference',
+        'reference_optional' => '(optional)',
+    ],
+
+    'statuses' => [
+        'draft' => 'Draft',
+        'in_workflow' => 'In Workflow',
+        'approved' => 'Approved',
+        'disbursed' => 'Disbursed',
+        'retired' => 'Retired',
+        'settled' => 'Settled',
+        'sent_back' => 'Sent Back',
+        'cancelled' => 'Cancelled',
+        'denied' => 'Denied',
+    ],
+
+    'difference_types' => [
+        'refund_to_company' => 'Refund To Company',
+        'pay_to_staff' => 'Pay To Staff',
+        'nil' => 'Nil',
+    ],
+
+    'methods' => [
+        'cash' => 'Cash',
+        'bank_transfer' => 'Bank Transfer',
+        'mobile_money' => 'Mobile Money',
+        'cheque' => 'Cheque',
+    ],
 ];

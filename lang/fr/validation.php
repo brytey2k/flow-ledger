@@ -164,6 +164,13 @@ return [
             'date' => 'Veuillez saisir une date valide.',
             'before_or_equal' => 'La date de saisie ne peut pas etre dans le futur.',
         ],
+    ],
+
+    /*
+    | The currency form's own messages (CurrencyStoreRequest, CurrencyUpdateRequest). They are not under 'custom',
+    | which would apply them to every form with a name field.
+    */
+    'currency' => [
         'name' => [
             'required' => 'Veuillez saisir un nom de devise.',
             'unique' => 'Une devise avec ce nom existe deja.',

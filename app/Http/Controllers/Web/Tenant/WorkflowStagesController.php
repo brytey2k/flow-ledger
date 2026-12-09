@@ -6,8 +6,15 @@ namespace App\Http\Controllers\Web\Tenant;
 
 use App\DTOs\Tenant\WorkflowStageDto;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\OptionData;
+use App\Http\Inertia\Data\Tenant\WorkflowStageCreateProps;
+use App\Http\Inertia\Data\Tenant\WorkflowStageEditProps;
+use App\Http\Inertia\Data\Tenant\WorkflowStageFormData;
+use App\Http\Inertia\Data\Tenant\WorkflowStageGroupOptionData;
+use App\Http\Inertia\Data\Tenant\WorkflowTemplateData;
 use App\Http\Requests\Tenant\WorkflowStageStoreRequest;
 use App\Http\Requests\Tenant\WorkflowStageUpdateRequest;
+use App\Models\Role;
 use App\Models\Tenant\WorkflowParallelGroup;
 use App\Models\Tenant\WorkflowStage;
 use App\Models\Tenant\WorkflowTemplate;
@@ -15,8 +22,8 @@ use App\Repositories\RoleRepository;
 use App\Services\WorkflowStageService;
 use App\Services\WorkflowTemplateVersioningService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Collection;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class WorkflowStagesController extends Controller
 {
@@ -26,13 +33,13 @@ class WorkflowStagesController extends Controller
         private readonly WorkflowTemplateVersioningService $versioning,
     ) {}
 
-    public function create(WorkflowTemplate $workflowTemplate): View
+    public function create(WorkflowTemplate $workflowTemplate): Response
     {
-        $roles = $this->roleRepository->allOrderedByName();
-        $parallelGroups = $workflowTemplate->parallelGroups()->with('stages')->orderBy('name')->get();
-        $parallelGroupStages = $this->parallelGroupStagesForJs($parallelGroups);
-
-        return view('tenant.workflow-stages.create', compact('workflowTemplate', 'roles', 'parallelGroups', 'parallelGroupStages'));
+        return Inertia::render('Tenant/WorkflowStages/Create', new WorkflowStageCreateProps(
+            template: WorkflowTemplateData::fromModel($workflowTemplate),
+            roles: $this->roleOptions(),
+            parallelGroups: $this->parallelGroupOptions($workflowTemplate),
+        ));
     }
 
     public function store(WorkflowStageStoreRequest $request, WorkflowTemplate $workflowTemplate): RedirectResponse
@@ -57,16 +64,18 @@ class WorkflowStagesController extends Controller
             ->with('success', __('flash.workflows.stage_added'));
     }
 
-    public function edit(WorkflowTemplate $workflowTemplate, WorkflowStage $workflowStage): View
+    public function edit(WorkflowTemplate $workflowTemplate, WorkflowStage $workflowStage): Response
     {
         $this->assertStageBelongsToTemplate($workflowStage, $workflowTemplate);
 
-        $roles = $this->roleRepository->allOrderedByName();
-        $parallelGroups = $workflowTemplate->parallelGroups()->with('stages')->orderBy('name')->get();
-        $parallelGroupStages = $this->parallelGroupStagesForJs($parallelGroups);
         $workflowStage->load(['roles', 'fallbackRoles']);
 
-        return view('tenant.workflow-stages.edit', compact('workflowTemplate', 'workflowStage', 'roles', 'parallelGroups', 'parallelGroupStages'));
+        return Inertia::render('Tenant/WorkflowStages/Edit', new WorkflowStageEditProps(
+            template: WorkflowTemplateData::fromModel($workflowTemplate),
+            stage: WorkflowStageFormData::fromModel($workflowStage),
+            roles: $this->roleOptions(),
+            parallelGroups: $this->parallelGroupOptions($workflowTemplate),
+        ));
     }
 
     public function update(WorkflowStageUpdateRequest $request, WorkflowTemplate $workflowTemplate, WorkflowStage $workflowStage): RedirectResponse
@@ -155,26 +164,32 @@ class WorkflowStagesController extends Controller
     }
 
     /**
-     * Lets the stage form warn client-side, before submit, when the chosen
-     * display order would desync from the other members of a parallel group.
+     * Every role, by name, for the stage's approver and fallback roles.
      *
-     * @param Collection<int, WorkflowParallelGroup> $parallelGroups
-     *
-     * @return array<int, array<int, array{id: int, name: string, display_order: int}>>
+     * @return list<OptionData>
      */
-    private function parallelGroupStagesForJs(Collection $parallelGroups): array
+    private function roleOptions(): array
     {
-        return $parallelGroups
-            ->mapWithKeys(fn(WorkflowParallelGroup $group): array => [
-                $group->id => $group->stages
-                    ->map(fn(WorkflowStage $stage): array => [
-                        'id' => $stage->id,
-                        'name' => $stage->name,
-                        'display_order' => $stage->display_order,
-                    ])
-                    ->values()
-                    ->all(),
-            ])
-            ->all();
+        return array_values($this->roleRepository->allOrderedByName()
+            ->map(fn(Role $role): OptionData => new OptionData(value: (string) $role->id, label: $role->name))
+            ->all());
+    }
+
+    /**
+     * The template's parallel groups, by name, each with the stages already in it, so the stage form can warn before
+     * a save moves the group's other stages to a new display order.
+     *
+     * @param WorkflowTemplate $workflowTemplate
+     *
+     * @return list<WorkflowStageGroupOptionData>
+     */
+    private function parallelGroupOptions(WorkflowTemplate $workflowTemplate): array
+    {
+        return array_values($workflowTemplate->parallelGroups()
+            ->with('stages')
+            ->orderBy('name')
+            ->get()
+            ->map(WorkflowStageGroupOptionData::fromModel(...))
+            ->all());
     }
 }

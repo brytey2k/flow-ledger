@@ -14,9 +14,11 @@
         "bacon/bacon-qr-code": "^3.0",
         "barryvdh/laravel-dompdf": "^3.1",
         "franzose/closure-table": "^6.2",
+        "inertiajs/inertia-laravel": "^3.0",
         "laravel/framework": "^13.7",
         "laravel/pennant": "^1.18",
         "laravel/tinker": "^3.0",
+        "laravel/wayfinder": "^0.1.20",
         "lcobucci/jwt": "^5.6",
         "league/commonmark": "^2.10",
         "league/flysystem-aws-s3-v3": "^3.0",
@@ -26,6 +28,7 @@
         "secondnetwork/blade-tabler-icons": "^3.46",
         "sentry/sentry-laravel": "^4.26",
         "spatie/laravel-activitylog": "^5.0",
+        "spatie/laravel-data": "^4.23",
         "spatie/laravel-permission": "^6.23",
         "stancl/tenancy": "^3.9",
         "symfony/http-client": "^8.1",
@@ -47,7 +50,8 @@
         "pestphp/pest": "^5.0",
         "pestphp/pest-plugin-drift": "^5.0",
         "pestphp/pest-plugin-laravel": "^5.0",
-        "phpunit/phpunit": "^13.2"
+        "phpunit/phpunit": "^13.2",
+        "spatie/laravel-typescript-transformer": "^3.3"
     },
     "autoload": {
         "psr-4": {

@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Tenant\CurrencyData;
+use App\Http\Inertia\Data\Tenant\CurrencyDenominationCreateProps;
+use App\Http\Inertia\Data\Tenant\CurrencyDenominationData;
+use App\Http\Inertia\Data\Tenant\CurrencyDenominationEditProps;
+use App\Http\Inertia\Data\Tenant\CurrencyDenominationsIndexProps;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Tenant\CurrencyDenominationStoreRequest;
 use App\Http\Requests\Tenant\CurrencyDenominationUpdateRequest;
@@ -14,7 +19,8 @@ use App\Repositories\CurrencyDenominationRepository;
 use App\Services\CurrencyDenominationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class CurrencyDenominationsController extends Controller
 {
@@ -23,17 +29,26 @@ class CurrencyDenominationsController extends Controller
         private readonly CurrencyDenominationService $service,
     ) {}
 
-    public function index(IndexFilterRequest $request, Currency $currency): View
+    public function index(IndexFilterRequest $request, Currency $currency): Response
     {
         $filters = $request->filters();
         $denominations = $this->repository->allForCurrency($currency, $filters);
 
-        return view('tenant.currencies.denominations.index', compact('currency', 'denominations', 'filters'));
+        return Inertia::render('Tenant/Currencies/Denominations/Index', new CurrencyDenominationsIndexProps(
+            currency: CurrencyData::fromModel($currency),
+            denominations: array_values($denominations->map(CurrencyDenominationData::fromModel(...))->all()),
+            query: $filters['q'] ?? null,
+            type: $filters['type'] ?? null,
+            types: CurrencyDenominationData::typeOptions(),
+        ));
     }
 
-    public function create(Currency $currency): View
+    public function create(Currency $currency): Response
     {
-        return view('tenant.currencies.denominations.create', compact('currency'));
+        return Inertia::render('Tenant/Currencies/Denominations/Create', new CurrencyDenominationCreateProps(
+            currency: CurrencyData::fromModel($currency),
+            types: CurrencyDenominationData::typeOptions(),
+        ));
     }
 
     public function store(CurrencyDenominationStoreRequest $request, Currency $currency): RedirectResponse
@@ -48,9 +63,13 @@ class CurrencyDenominationsController extends Controller
             ->with('success', __('flash.denomination.created'));
     }
 
-    public function edit(Currency $currency, CurrencyDenomination $denomination): View
+    public function edit(Currency $currency, CurrencyDenomination $denomination): Response
     {
-        return view('tenant.currencies.denominations.edit', compact('currency', 'denomination'));
+        return Inertia::render('Tenant/Currencies/Denominations/Edit', new CurrencyDenominationEditProps(
+            currency: CurrencyData::fromModel($currency),
+            denomination: CurrencyDenominationData::fromModel($denomination),
+            types: CurrencyDenominationData::typeOptions(),
+        ));
     }
 
     public function update(CurrencyDenominationUpdateRequest $request, Currency $currency, CurrencyDenomination $denomination): RedirectResponse

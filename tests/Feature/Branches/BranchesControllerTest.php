@@ -10,6 +10,8 @@ use App\Models\Tenant\Currency;
 use App\Models\Tenant\Department;
 use App\Models\Tenant\Level;
 use App\Models\Tenant\Staff;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function validBranchPayload(Level $level, Currency $currency, Branch|null $parent = null): array
 {
@@ -52,13 +54,102 @@ test('user without create branch cannot store', function () {
     $this->actingAs($this->user)->post(route('branches.store'), [])->assertForbidden();
 });
 test('authorized user can view branches index', function () {
-    $this->actingAs($this->user)->get(route('branches.index'))->assertOk();
+    $this->actingAs($this->user)->get(route('branches.index'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Branches/Index')
+            ->has('branches')
+            ->has('levels')
+            ->where('query', null)
+            ->where('levelId', null)
+            ->where('can', ['create' => true, 'manage' => true, 'accessCashbook' => true]));
+});
+test('index sends each branch with its level, parent and children count', function () {
+    $level = Level::factory()->create(['name' => 'Index Level']);
+    $currency = Currency::factory()->create();
+    $parent = Branch::factory()->create(['name' => 'Index Parent', 'code' => 'IDX-P', 'level_id' => $level->id, 'currency_id' => $currency->id]);
+    $child = Branch::factory()->create(['name' => 'Index Child', 'code' => null, 'level_id' => $level->id, 'currency_id' => $currency->id, 'parent_id' => $parent->id]);
+
+    $branches = collect($this->actingAs($this->user)->get(route('branches.index'))->inertiaProps('branches'))->keyBy('id');
+
+    expect($branches[$parent->id])->toBe([
+        'id' => $parent->id,
+        'name' => 'Index Parent',
+        'code' => 'IDX-P',
+        'levelId' => $level->id,
+        'levelName' => 'Index Level',
+        'currencyId' => $currency->id,
+        'parentId' => null,
+        'parentName' => null,
+        'childrenCount' => 1,
+    ])
+        ->and($branches[$child->id]['parentName'])->toBe('Index Parent')
+        ->and($branches[$child->id]['code'])->toBeNull()
+        ->and($branches[$child->id]['childrenCount'])->toBe(0);
+});
+test('index counts children without a query per branch', function () {
+    $countBranchQueries = function (): int {
+        $count = 0;
+        DB::listen(function ($query) use (&$count): void {
+            if (str_contains($query->sql, '"branches"')) {
+                $count++;
+            }
+        });
+        $this->actingAs($this->user)->get(route('branches.index'))->assertOk();
+
+        return $count;
+    };
+
+    $level = Level::factory()->create();
+    $parent = Branch::factory()->create(['level_id' => $level->id]);
+    Branch::factory()->create(['level_id' => $level->id, 'parent_id' => $parent->id]);
+    $before = $countBranchQueries();
+
+    foreach (range(1, 4) as $ignored) {
+        $another = Branch::factory()->create(['level_id' => $level->id]);
+        Branch::factory()->create(['level_id' => $level->id, 'parent_id' => $another->id]);
+    }
+
+    expect($countBranchQueries())->toBe($before);
+});
+test('index filters by level and keeps that level chosen in the filter', function () {
+    $chosen = Level::factory()->create();
+    $kept = Branch::factory()->create(['level_id' => $chosen->id]);
+    Branch::factory()->create();
+
+    $this->actingAs($this->user)
+        ->get(route('branches.index', ['level_id' => (string) $chosen->id]))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('levelId', $chosen->id)
+            ->where('branches', fn($branches) => collect($branches)->pluck('id')->all() === [$kept->id]));
+});
+test('a user without the cashbook permission is not offered the cashbook link', function () {
+    $this->role->revokePermissionTo(PermissionKey::AccessCashbook->value);
+    $this->role->revokePermissionTo(PermissionKey::CreateBranch->value);
+
+    $this->actingAs($this->user)
+        ->get(route('branches.index'))
+        ->assertInertia(fn(Assert $page) => $page->where('can', ['create' => false, 'manage' => true, 'accessCashbook' => false]));
 });
 test('authorized user can view create form', function () {
     $this->actingAs($this->user)->get(route('branches.create'))
         ->assertOk()
-        ->assertViewHas('levels')
-        ->assertViewHas('currencies');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Branches/Create')
+            ->has('options.levels')
+            ->has('options.currencies')
+            ->has('options.parents'));
+});
+test('create form labels its choices as the form shows them', function () {
+    $level = Level::factory()->create(['name' => 'Label Level', 'position' => 7]);
+    $currency = Currency::factory()->create(['name' => 'Label Dollar', 'short_name' => 'LBD']);
+    $branch = Branch::factory()->create(['name' => 'Label Branch', 'level_id' => $level->id]);
+
+    $options = $this->actingAs($this->user)->get(route('branches.create'))->inertiaProps('options');
+
+    expect(collect($options['levels'])->firstWhere('value', (string) $level->id)['label'])->toBe('Label Level (Position: 7)')
+        ->and(collect($options['currencies'])->firstWhere('value', (string) $currency->id)['label'])->toBe('Label Dollar (LBD)')
+        ->and(collect($options['parents'])->firstWhere('value', (string) $branch->id)['label'])->toBe('Label Branch (Label Level)');
 });
 test('authorized user can store a root branch', function () {
     $level = Level::factory()->create();
@@ -95,7 +186,30 @@ test('store fails validation when name is missing', function () {
 test('authorized user can view edit form', function () {
     $branch = Branch::factory()->create();
 
-    $this->actingAs($this->user)->get(route('branches.edit', $branch))->assertOk();
+    $this->actingAs($this->user)->get(route('branches.edit', $branch))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Branches/Edit')
+            ->where('branch.id', $branch->id)
+            ->where('branch.levelId', $branch->level_id)
+            ->where('descendantsCount', 0)
+            ->where('currencyLocked', false)
+            ->where('options.parents', fn($parents) => ! collect($parents)->contains('value', (string) $branch->id))
+            ->where('can.manage', true));
+});
+test('edit form warns about descendants and locks the currency once there is a cashbook', function () {
+    $level = Level::factory()->create();
+    $currency = Currency::factory()->create();
+    $branch = Branch::factory()->create(['level_id' => $level->id, 'currency_id' => $currency->id]);
+    $child = Branch::factory()->create(['level_id' => $level->id, 'currency_id' => $currency->id, 'parent_id' => $branch->id]);
+    Branch::factory()->create(['level_id' => $level->id, 'currency_id' => $currency->id, 'parent_id' => $child->id]);
+    Cashbook::create(['branch_id' => $branch->id, 'currency_id' => $currency->id, 'balance' => 0]);
+
+    $this->actingAs($this->user)->get(route('branches.edit', $branch))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('descendantsCount', 2)
+            ->where('currencyLocked', true)
+            ->where('branch.currencyId', $currency->id));
 });
 test('authorized user can update a branch', function () {
     $level = Level::factory()->create();

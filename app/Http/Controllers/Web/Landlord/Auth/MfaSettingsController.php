@@ -24,14 +24,14 @@ class MfaSettingsController extends BaseMfaSettingsController
         return 'landlord.mfa';
     }
 
-    protected function settingsView(): string
+    protected function settingsPage(): string
     {
-        return 'landlord.account.mfa';
+        return 'Landlord/Account/TwoStep';
     }
 
-    protected function codesView(): string
+    protected function codesPage(): string
     {
-        return 'landlord.account.mfa-recovery-codes';
+        return 'Landlord/Account/RecoveryCodes';
     }
 
     /** Required of every sys-admin outside local development. */

@@ -8,16 +8,18 @@ use App\Data\Auth\IdTokenIdentity;
 use App\Data\Auth\SsoUserClaimsDto;
 use App\Exceptions\UnverifiedEmailException;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Auth\SsoConfirmProps;
 use App\Interfaces\SessionInvalidatorInterface;
 use App\Models\Tenant;
 use App\Services\SsoUserProvisioningService;
 use App\Support\Auth\IdpSignIn;
 use App\Support\SsoBinding;
-use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class SsoFinalizeController extends Controller
 {
@@ -35,7 +37,7 @@ class SsoFinalizeController extends Controller
      *
      * @param Request $request
      */
-    public function __invoke(Request $request): RedirectResponse|View
+    public function __invoke(Request $request): RedirectResponse|Response
     {
         $token = $this->tokenFrom($request);
         $raw = $this->peek($token);
@@ -45,7 +47,7 @@ class SsoFinalizeController extends Controller
             return $this->complete($request, $token);
         }
 
-        return view('tenant.auth.sso-confirm', ['token' => $token, 'name' => $claims->name, 'email' => $claims->email]);
+        return Inertia::render('Auth/Tenant/SsoConfirm', new SsoConfirmProps(token: $token, name: $claims->name, email: $claims->email));
     }
 
     /** The person confirmed who they are signing in as. */

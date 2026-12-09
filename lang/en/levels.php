@@ -39,4 +39,11 @@ return [
 
     'confirm_delete' => 'Are you sure you want to delete this level? This action cannot be undone.',
     'confirm_delete_short' => 'Delete this level?',
+
+    'placeholders' => [
+        'name' => 'e.g. Regional Office',
+        'position' => 'e.g. 1',
+    ],
+    'search_placeholder' => 'Search levels…',
+    'count' => '{1} :count Level|[0,*] :count Levels',
 ];

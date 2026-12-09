@@ -44,11 +44,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             App\Http\Middleware\SetLocale::class,
             App\Http\Middleware\AddSecurityHeaders::class,
+            App\Http\Middleware\HandleInertiaRequests::class,
         ]);
         $middleware->api(append: [
             App\Http\Middleware\AddSecurityHeaders::class,
         ]);
         $middleware->alias([
+            // Marks a route whose page is React (Inertia); see HandleInertiaRequests::handle()
+            App\Http\Middleware\InertiaPage::ALIAS => App\Http\Middleware\InertiaPage::class,
             'tenant.active' => App\Http\Middleware\EnsureTenantIsActive::class,
             'tenant.maintenance' => App\Http\Middleware\EnsureTenantIsNotInMaintenance::class,
             'check.force.logout' => App\Http\Middleware\CheckForceLogout::class,

@@ -11,6 +11,7 @@ use App\Support\Auth\IdpEndSession;
 use App\Support\Auth\IdpSignIn;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
 use PragmaRX\Google2FA\Google2FA;
 
 beforeEach(function () {
@@ -48,8 +49,7 @@ test('a sys-admin with two-step verification on signs in with the password and t
     $this->assertGuest('landlord');
 
     $this->get(route('landlord.mfa.challenge'))->assertOk()
-        ->assertSee(__('two_step.challenge_intro'))
-        ->assertSee(__('two_step.lost_everything_sys_admin'));
+        ->assertInertia(fn(Assert $page) => $page->component('Auth/Landlord/MfaChallenge'));
     $this->post(route('landlord.mfa.challenge.verify'), ['code' => twoStepSysAdminCode($user)])
         ->assertRedirect(route('landlord.tenants.index'));
 
@@ -77,7 +77,10 @@ test('a password sys-admin without it can only set it up or sign out until they 
 
     $this->get(route('landlord.tenants.index'))->assertRedirect(route('landlord.mfa.show'))
         ->assertSessionHas('info', __('two_step.required_setup_landlord'));
-    $this->get(route('landlord.mfa.show'))->assertOk()->assertSee(__('two_step.setup_title'));
+    $this->get(route('landlord.mfa.show'))->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Landlord/Account/TwoStep')
+        ->where('enabled', false)
+        ->where('setup.qrSvg', fn(string $svg) => str_contains($svg, '<svg')));
     $this->get(route('landlord.session.keep-alive'))->assertNoContent();
 
     $this->post(route('landlord.mfa.confirm'), ['code' => twoStepSysAdminCode($user)])->assertRedirect(route('landlord.mfa.recovery-codes'));
@@ -126,7 +129,7 @@ test('a single sign-on sys-admin without a code is sent to the IdP for one', fun
 });
 test('the single sign-on sys-admin\'s account page points to their provider', function () {
     $this->actingAs(twoStepSysAdmin(enabled: false), 'landlord')->withSession(twoStepSysAdminSso(['pwd', 'mfa']))
-        ->get(route('landlord.mfa.show'))->assertOk()->assertSee(__('two_step.managed_externally'));
+        ->get(route('landlord.mfa.show'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('managedExternally', true));
 });
 test('nothing is required when the setting is off', function () {
     config(['mfa.landlord_required' => false]);
@@ -173,7 +176,7 @@ test('a plain sys-admin sign-out of a single sign-on session ends only Flow Ledg
         ->post(route('landlord.logout'))->assertRedirect(route('landlord.login'));
 
     $this->assertGuest('landlord');
-    $this->get(route('landlord.login'))->assertOk()->assertSee(__('sso.sign_out_there_too'));
+    $this->get(route('landlord.login'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('ssoSignOutUrl', IdpEndSession::url(null)));
 });
 test('a sys-admin signing out of all apps hands the ID token back to the IdP', function () {
     $location = (string) $this->actingAs(twoStepSysAdmin(), 'landlord')->withSession(twoStepSysAdminSso(['mfa']))
@@ -185,6 +188,9 @@ test('a sys-admin signing out of all apps hands the ID token back to the IdP', f
     $this->assertGuest('landlord');
 });
 test('the console sign-in page shows single sign-on failures by code only', function () {
-    $this->get(route('landlord.login', ['sso_error' => 'not_authorised']))->assertOk()->assertSee(__('sso.errors.not_authorised'));
-    $this->get(route('landlord.login', ['sso_error' => 'Call +233 000 000 000']))->assertOk()->assertDontSee('Call +233');
+    $this->get(route('landlord.login', ['sso_error' => 'not_authorised']))->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->where('ssoError', __('sso.errors.not_authorised')));
+    $this->get(route('landlord.login', ['sso_error' => 'Call +233 000 000 000']))->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->where('ssoError', null))
+        ->assertDontSee('Call +233');
 });

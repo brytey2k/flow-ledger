@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Collection;
 class StaffRepository
 {
     /**
+     * The staff in the given branches, and those in no branch, whom every user with access to staff may see.
+     *
      * @param array<int, int> $branchIds
      * @param array{q?: string, branch_id?: int, department_id?: int, position_id?: int} $filters
      *
@@ -24,7 +26,7 @@ class StaffRepository
         $positionId = $filters['position_id'] ?? null;
 
         return Staff::with(['department', 'position'])
-            ->whereIn('branch_id', $branchIds)
+            ->where(fn($query) => $query->whereIn('branch_id', $branchIds)->orWhereNull('branch_id'))
             ->when($search, fn($query) => $query->where(
                 fn($query) => $query->where('first_name', 'ilike', "%{$search}%")
                     ->orWhere('last_name', 'ilike', "%{$search}%")

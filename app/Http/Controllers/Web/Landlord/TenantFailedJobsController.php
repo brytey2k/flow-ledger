@@ -5,18 +5,25 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Landlord;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Landlord\FailedJobData;
+use App\Http\Inertia\Data\Landlord\LandlordTenantData;
+use App\Http\Inertia\Data\Landlord\TenantFailedJobsProps;
 use App\Models\Tenant;
 use App\Services\AuditLogRecorder;
 use App\Services\TenantFailedJobService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use InvalidArgumentException;
 
 class TenantFailedJobsController extends Controller
 {
-    public function index(Tenant $tenant, TenantFailedJobService $failedJobs): View
+    public function index(Tenant $tenant, TenantFailedJobService $failedJobs): Response
     {
-        return view('landlord.tenants.failed-jobs', ['tenant' => $tenant, 'jobs' => $failedJobs->list($tenant)]);
+        return Inertia::render('Landlord/Tenants/FailedJobs', new TenantFailedJobsProps(
+            tenant: LandlordTenantData::fromModel($tenant),
+            jobs: array_map(FailedJobData::fromArray(...), $failedJobs->list($tenant)),
+        ));
     }
 
     public function retry(Tenant $tenant, string $scope, string $uuid, TenantFailedJobService $failedJobs, AuditLogRecorder $audit): RedirectResponse

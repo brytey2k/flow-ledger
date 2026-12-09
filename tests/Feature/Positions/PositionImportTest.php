@@ -6,6 +6,7 @@ uses(Tests\TenantAppTestCase::class);
 use App\Enums\Tenant\PermissionKey;
 use App\Models\Tenant\Position;
 use Illuminate\Http\UploadedFile;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guest is redirected from import form', function () {
     $response = $this->get(route('positions.import'));
@@ -48,7 +49,8 @@ test('user without create permission cannot submit import', function () {
 test('authorised user can view import form', function () {
     $this->actingAs($this->user)
         ->get(route('positions.import'))
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->component('Tenant/Positions/Import'));
 });
 test('authorised user can download import template', function () {
     $this->actingAs($this->user)

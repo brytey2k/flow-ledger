@@ -9,6 +9,7 @@ use App\Models\Tenant\Cashbook;
 use App\Models\Tenant\CashCount;
 use App\Models\Tenant\Currency;
 use App\Models\Tenant\CurrencyDenomination;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function cashbookWithCurrency(Branch|null $branch = null, float|string $balance = 500.0): array
 {
@@ -88,7 +89,12 @@ test('authorised user sees cash count index', function () {
     $this->actingAs($this->user)
         ->get(route('cash-count.index', $this->branch))
         ->assertOk()
-        ->assertViewIs('tenant.cash-count.index');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/CashCount/Index')
+            ->where('branch', ['id' => $this->branch->id, 'name' => $this->branch->name])
+            ->where('cashCounts', [])
+            ->where('filters', ['query' => null, 'dateFrom' => null, 'dateTo' => null])
+            ->where('can', ['create' => true, 'view' => true, 'delete' => true]));
 });
 test('create redirects when no denominations configured', function () {
     cashbookWithCurrency();
@@ -105,7 +111,9 @@ test('create shows denomination grid when denominations exist', function () {
     $this->actingAs($this->user)
         ->get(route('cash-count.create', $this->branch))
         ->assertOk()
-        ->assertViewIs('tenant.cash-count.create');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/CashCount/Create')
+            ->has('denominations', 1));
 });
 test('store creates cash count with correct totals', function () {
     [$cashbook, $currency] = cashbookWithCurrency(balance: 500.0);
@@ -268,7 +276,10 @@ test('authorised user can view cash count', function () {
     $this->actingAs($this->user)
         ->get(route('cash-count.show', [$this->branch, $cashCount]))
         ->assertOk()
-        ->assertViewIs('tenant.cash-count.show');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/CashCount/Show')
+            ->where('cashCount.id', $cashCount->id)
+            ->where('cashCount.status', 'equal'));
 });
 test('authorised user can delete cash count', function () {
     [$cashbook] = cashbookWithCurrency();
@@ -346,4 +357,79 @@ test('snapshot is stored not live balance', function () {
 
     $cashCount = CashCount::where('cashbook_id', $cashbook->id)->latest()->first();
     expect((float) $cashCount->cashbook_balance_at_count)->toEqual(300.00);
+});
+test('index sends each count with its sums formatted as the list shows them', function () {
+    [$cashbook, $currency] = cashbookWithCurrency();
+    $cashCount = CashCount::create([
+        'cashbook_id' => $cashbook->id,
+        'counted_by_user_id' => $this->user->id,
+        'counted_at' => '2026-03-01 14:30:00',
+        'cashbook_balance_at_count' => 1500,
+        'counted_total' => 1350.5,
+        'difference' => -149.5,
+    ]);
+
+    $response = $this->actingAs($this->user)->get(route('cash-count.index', $this->branch));
+
+    expect($response->inertiaProps('currency'))->toBe(['name' => $currency->name, 'symbol' => $currency->symbol])
+        ->and($response->inertiaProps('cashCounts'))->toBe([[
+            'id' => $cashCount->id,
+            'countedAt' => '2026-03-01T14:30:00+00:00',
+            'countedByName' => $this->user->name,
+            'countedTotal' => '1,350.50',
+            'balanceAtCount' => '1,500.00',
+            'status' => 'deficit',
+            'difference' => '149.50',
+            'notes' => null,
+        ]])
+        ->and($response->inertiaProps('pagination.total'))->toBe(1);
+});
+test('index only offers what the user may do', function () {
+    cashbookWithCurrency();
+    $this->role->revokePermissionTo([PermissionKey::CreateCashCount->value, PermissionKey::DeleteCashCount->value]);
+
+    $this->actingAs($this->user)
+        ->get(route('cash-count.index', $this->branch))
+        ->assertInertia(fn(Assert $page) => $page->where('can', ['create' => false, 'view' => true, 'delete' => false]));
+});
+test('create sends the balance and the denominations in their sort order', function () {
+    [$cashbook, $currency] = cashbookWithCurrency(balance: 2500.75);
+    $coin = denominationForCashCountController($currency, 0.5, 2);
+    $coin->update(['type' => 'coin']);
+    $note = denominationForCashCountController($currency, 50.0, 1);
+
+    $this->actingAs($this->user)
+        ->get(route('cash-count.create', $this->branch))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('balance', 2500.75)
+            ->where('formattedBalance', '2,500.75')
+            ->where('currency', ['name' => $currency->name, 'symbol' => $currency->symbol])
+            ->where('denominations', [
+                ['id' => $note->id, 'type' => 'note', 'label' => 'GHS 50', 'value' => 50, 'formattedValue' => '50.00'],
+                ['id' => $coin->id, 'type' => 'coin', 'label' => 'GHS 0.5', 'value' => 0.5, 'formattedValue' => '0.50'],
+            ]));
+});
+test('show sends the count lines smallest denomination first', function () {
+    [$cashbook, $currency] = cashbookWithCurrency(balance: 500.0);
+    $d50 = denominationForCashCountController($currency, 50.0);
+    $d5 = denominationForCashCountController($currency, 5.0);
+
+    $this->actingAs($this->user)->post(route('cash-count.store', $this->branch), [
+        'notes' => 'Evening count',
+        'items' => [
+            ['denomination_id' => $d50->id, 'quantity' => 11],
+            ['denomination_id' => $d5->id, 'quantity' => 0],
+        ],
+    ]);
+    $cashCount = CashCount::latest('id')->firstOrFail();
+
+    $response = $this->actingAs($this->user)->get(route('cash-count.show', [$this->branch, $cashCount]));
+
+    expect($response->inertiaProps('cashCount.status'))->toBe('surplus')
+        ->and($response->inertiaProps('cashCount.difference'))->toBe('50.00')
+        ->and($response->inertiaProps('cashCount.notes'))->toBe('Evening count')
+        ->and($response->inertiaProps('items'))->toBe([
+            ['id' => $cashCount->items->firstWhere('denomination_id', $d5->id)->id, 'type' => 'note', 'label' => 'GHS 5', 'value' => '5.00', 'quantity' => 0, 'subtotal' => '0.00'],
+            ['id' => $cashCount->items->firstWhere('denomination_id', $d50->id)->id, 'type' => 'note', 'label' => 'GHS 50', 'value' => '50.00', 'quantity' => 11, 'subtotal' => '550.00'],
+        ]);
 });

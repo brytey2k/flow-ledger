@@ -8,6 +8,30 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Tenant\User;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+
+/**
+ * The ids of the permissions a permission picker offers, across its groups.
+ *
+ * @param list<array{permissions: list<array{id: int}>}> $groups
+ *
+ * @return list<int>
+ */
+function offeredPermissionIds(array $groups): array
+{
+    return collect($groups)->flatMap(fn(array $group) => array_column($group['permissions'], 'id'))->values()->all();
+}
+
+/**
+ * Whether the roles index offers cloning the role: the user may clone, and the role is one they could clone.
+ *
+ * @param Illuminate\Testing\TestResponse $response
+ * @param Role $role
+ */
+function rolesIndexOffersClone(Illuminate\Testing\TestResponse $response, Role $role): bool
+{
+    return $response->inertiaProps('can.clone') && in_array($role->id, $response->inertiaProps('clonableRoleIds'), true);
+}
 
 test('guest is redirected from index', function () {
     $this->get(route('roles.index'))->assertRedirect(route('login'));
@@ -64,10 +88,18 @@ test('user without delete permission cannot destroy', function () {
     $this->actingAs($this->user)->delete(route('roles.destroy', $role))->assertForbidden();
 });
 test('authorised user can view index', function () {
-    $this->actingAs($this->user)->get(route('roles.index'))->assertOk();
+    $this->actingAs($this->user)->get(route('roles.index'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Roles/Index')
+            ->has('roles')
+            ->where('query', null)
+            ->where('can', ['create' => true, 'edit' => true, 'delete' => true, 'managePermissions' => true, 'clone' => true]));
 });
 test('authorised user can view create form', function () {
-    $this->actingAs($this->user)->get(route('roles.create'))->assertOk();
+    $this->actingAs($this->user)->get(route('roles.create'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->component('Tenant/Roles/Create'));
 });
 test('authorised user can store valid role', function () {
     $roleName = 'Manager-' . Str::uuid();
@@ -99,8 +131,35 @@ test('authorised user can view edit form', function () {
 
     $response = $this->actingAs($this->user)->get(route('roles.edit', $role));
 
-    $response->assertOk();
-    $response->assertViewHas('role');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Roles/Edit')
+        ->where('role.id', $role->id)
+        ->where('role.name', $role->name)
+        ->where('can.managePermissions', true)
+        ->where('can.delete', true));
+});
+test('edit does not offer managing permissions or deleting to a user who may not', function () {
+    $this->role->revokePermissionTo([PermissionKey::ManageRolePermissions->value, PermissionKey::DeleteRole->value]);
+    app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    $role = Role::create(['name' => 'edit-limited-' . Str::uuid(), 'guard_name' => 'web']);
+
+    $this->actingAs($this->user)->get(route('roles.edit', $role))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('can.managePermissions', false)
+            ->where('can.delete', false));
+});
+test('index sends each role with its user and permission counts', function () {
+    $role = Role::create(['name' => 'counted-' . Str::uuid(), 'guard_name' => 'web']);
+    $role->givePermissionTo([PermissionKey::AccessRoles->value, PermissionKey::AccessLevels->value]);
+    User::factory()->create()->assignRole($role);
+
+    $roles = collect($this->actingAs($this->user)->get(route('roles.index', ['q' => $role->name]))->inertiaProps('roles'));
+
+    expect($roles)->toHaveCount(1)
+        ->and($roles[0]['id'])->toBe($role->id)
+        ->and($roles[0]['usersCount'])->toBe(1)
+        ->and($roles[0]['permissionsCount'])->toBe(2);
 });
 test('authorised user can update role name', function () {
     $role = Role::create(['name' => 'original-name-' . Str::uuid(), 'guard_name' => 'web']);
@@ -156,11 +215,29 @@ test('destroy is blocked when role has users', function () {
 test('authorised user can view permissions edit form', function () {
     $role = Role::create(['name' => 'perm-edit-' . Str::uuid(), 'guard_name' => 'web']);
 
+    $role->givePermissionTo(PermissionKey::AccessRoles->value);
+    $accessRoles = Permission::findByName(PermissionKey::AccessRoles->value, 'web');
+
     $response = $this->actingAs($this->user)->get(route('roles.permissions.edit', $role));
 
-    $response->assertOk();
-    $response->assertViewHas('role');
-    $response->assertViewHas('permissions');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Roles/Permissions')
+        ->where('role.id', $role->id)
+        ->where('selectedPermissionIds', [$accessRoles->id])
+        ->has('permissionGroups'));
+});
+test('permissions edit groups the permissions by category in the declared order', function () {
+    $role = Role::create(['name' => 'perm-groups-' . Str::uuid(), 'guard_name' => 'web']);
+
+    $groups = $this->actingAs($this->user)->get(route('roles.permissions.edit', $role))->inertiaProps('permissionGroups');
+
+    $categoryOrder = array_map(fn(App\Enums\Tenant\PermissionCategory $category) => $category->value, App\Enums\Tenant\PermissionCategory::cases());
+    $sentCategories = array_column($groups, 'category');
+    expect($sentCategories)->toBe(array_values(array_intersect($categoryOrder, $sentCategories)));
+
+    $roles = collect($groups)->firstWhere('category', 'roles');
+    expect($roles['label'])->toBe(__('permissions.category_roles'))
+        ->and(array_column($roles['permissions'], 'label'))->toContain('Access Roles');
 });
 test('permissions update syncs permissions to role', function () {
     $role = Role::create(['name' => 'sync-test-' . Str::uuid(), 'guard_name' => 'web']);
@@ -286,9 +363,11 @@ test('clone form prefills a copy name for the source role', function () {
 
     $response = $this->actingAs($this->user)->get(route('roles.clone', $role));
 
-    $response->assertOk();
-    $response->assertViewIs('tenant.roles.clone');
-    $response->assertSee(__('roles.clone_default_name', ['name' => $role->name]));
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Roles/Clone')
+        ->where('role.id', $role->id)
+        ->where('role.name', $role->name)
+        ->where('role.permissionsCount', 0));
 });
 test('clone copies every permission of the source role to the new role', function () {
     $source = Role::create(['name' => 'clone-source-' . Str::uuid(), 'guard_name' => 'web']);
@@ -394,23 +473,17 @@ test('roles index shows clone action only to users who can clone', function () {
     $viewer->givePermissionTo(PermissionKey::AccessRoles->value);
     app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
-    $this->actingAs($viewer)->get(route('roles.index'))
-        ->assertOk()
-        ->assertDontSee(route('roles.clone', $role));
+    expect(rolesIndexOffersClone($this->actingAs($viewer)->get(route('roles.index'))->assertOk(), $role))->toBeFalse();
 
     $viewer->givePermissionTo(PermissionKey::CreateRole->value);
     app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
-    $this->actingAs($viewer->fresh())->get(route('roles.index'))
-        ->assertOk()
-        ->assertDontSee(route('roles.clone', $role));
+    expect(rolesIndexOffersClone($this->actingAs($viewer->fresh())->get(route('roles.index'))->assertOk(), $role))->toBeFalse();
 
     $viewer->givePermissionTo(PermissionKey::ManageRolePermissions->value);
     app(Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
 
-    $this->actingAs($viewer->fresh())->get(route('roles.index'))
-        ->assertOk()
-        ->assertSee(route('roles.clone', $role));
+    expect(rolesIndexOffersClone($this->actingAs($viewer->fresh())->get(route('roles.index'))->assertOk(), $role))->toBeTrue();
 });
 test('index hides the clone action for roles holding permissions the actor lacks', function () {
     $this->role->revokePermissionTo(PermissionKey::AccessSettings->value);
@@ -424,9 +497,9 @@ test('index hides the clone action for roles holding permissions the actor lacks
     $response = $this->actingAs($this->user)->get(route('roles.index'));
 
     $response->assertOk();
-    $response->assertSee(route('roles.clone', $clonableRole), false);
-    $response->assertDontSee(route('roles.clone', $escalatingRole), false);
-    $response->assertSee($escalatingRole->name);
+    expect(rolesIndexOffersClone($response, $clonableRole))->toBeTrue()
+        ->and(rolesIndexOffersClone($response, $escalatingRole))->toBeFalse()
+        ->and(array_column($response->inertiaProps('roles'), 'name'))->toContain($escalatingRole->name);
 });
 test('index shows the clone action for every role to an actor holding every permission', function () {
     $escalatingRole = Role::create(['name' => 'escalating-' . Str::uuid(), 'guard_name' => 'web']);
@@ -435,7 +508,7 @@ test('index shows the clone action for every role to an actor holding every perm
     $response = $this->actingAs($this->user)->get(route('roles.index'));
 
     $response->assertOk();
-    $response->assertSee(route('roles.clone', $escalatingRole), false);
+    expect(rolesIndexOffersClone($response, $escalatingRole))->toBeTrue();
 });
 test('permissions edit hides permissions the actor lacks but keeps the ones the role already holds', function () {
     $heldPermission = Permission::findOrCreate(PermissionKey::AccessCostCodes->value, 'web');
@@ -451,12 +524,11 @@ test('permissions edit hides permissions the actor lacks but keeps the ones the 
     $response = $this->actingAs($this->user)->get(route('roles.permissions.edit', $role));
 
     $response->assertOk();
-    $permissionIds = $response->viewData('permissions')->modelKeys();
+    $permissionIds = offeredPermissionIds($response->inertiaProps('permissionGroups'));
     expect($permissionIds)->toContain($grantablePermission->id)
         ->toContain($heldPermission->id)
-        ->not->toContain($lackedPermission->id);
-    $response->assertSee('id="permission-' . $heldPermission->id . '"', false);
-    $response->assertDontSee('id="permission-' . $lackedPermission->id . '"', false);
+        ->not->toContain($lackedPermission->id)
+        ->and($response->inertiaProps('selectedPermissionIds'))->toBe([$heldPermission->id]);
 });
 test('permissions edit offers every permission to an actor holding every permission', function () {
     $role = Role::create(['name' => 'picker-test-' . Str::uuid(), 'guard_name' => 'web']);
@@ -464,5 +536,5 @@ test('permissions edit offers every permission to an actor holding every permiss
     $response = $this->actingAs($this->user)->get(route('roles.permissions.edit', $role));
 
     $response->assertOk();
-    expect($response->viewData('permissions'))->toHaveCount(Permission::count());
+    expect(offeredPermissionIds($response->inertiaProps('permissionGroups')))->toHaveCount(Permission::count());
 });

@@ -7,6 +7,8 @@ return [
     'subtitle' => 'Configure approval workflows for requests',
     'add_new' => 'New Template',
     'all' => 'All Templates',
+    'search_placeholder' => 'Search workflow templates…',
+    'count' => '{1} :count Template|[0,*] :count Templates',
 
     'create_title' => 'New Workflow Template',
     'create_subtitle' => 'Define a reusable approval workflow',
@@ -26,6 +28,7 @@ return [
         'branch' => 'Branch',
         'branch_master' => 'Master (all branches)',
         'branch_hint' => 'Leave blank to use this as the default workflow for all branches.',
+        'name_placeholder' => 'e.g. Standard Advance Approval',
     ],
 
     'buttons' => [
@@ -44,6 +47,13 @@ return [
 
     'show' => [
         'version_history' => 'Version History',
+        'stages_count' => '{1} :count stage|[0,*] :count stages',
+        'group_name' => 'Group Name',
+        'group_name_placeholder' => 'e.g. Finance & HR',
+        'group_logic' => 'Logic',
+        'logic_all' => 'ALL must approve (AND)',
+        'logic_any' => 'ANY one approves (OR)',
+        'more_info' => 'More information',
         'version_badge' => 'Version :number',
         'superseded_badge' => 'Superseded',
         'draft_badge' => 'Draft',
@@ -145,6 +155,8 @@ return [
         'details_card' => 'Stage Details',
         'fields' => [
             'name' => 'Stage Name',
+            'name_placeholder' => 'e.g. Line Manager Approval',
+            'skip_below_placeholder' => 'e.g. 500.00',
             'display_order' => 'Display Order',
             'order_hint' => 'Lower numbers run first. Same number = parallel.',
             'skip_below' => 'Skip Below Amount',

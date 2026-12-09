@@ -7,6 +7,11 @@ namespace App\Http\Controllers\Web\Landlord;
 use App\Enums\AuditLogStatus;
 use App\Enums\TenantDataTool;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Landlord\DataToolData;
+use App\Http\Inertia\Data\Landlord\DataToolPreviewData;
+use App\Http\Inertia\Data\Landlord\DataToolRunData;
+use App\Http\Inertia\Data\Landlord\LandlordTenantData;
+use App\Http\Inertia\Data\Landlord\TenantDataToolsProps;
 use App\Http\Requests\Landlord\TenantDataToolRequest;
 use App\Jobs\RunTenantDataToolJob;
 use App\Models\Landlord\AuditLog;
@@ -14,23 +19,26 @@ use App\Models\Tenant;
 use App\Services\AuditLogRecorder;
 use App\Services\TenantDataToolService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use LogicException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TenantDataToolsController extends Controller
 {
-    public function index(Tenant $tenant): View
+    public function index(Request $request, Tenant $tenant): Response
     {
-        return view('landlord.tenants.data-tools', [
-            'tenant' => $tenant,
-            'tools' => TenantDataTool::cases(),
-            'tenantName' => $this->resolveTenantName($tenant),
-            'recentRuns' => AuditLog::where('tenant_id', $tenant->getTenantKey())->latest('id')->limit(15)->get(),
-            'hasActiveRun' => $this->hasActiveRun($tenant),
-        ]);
+        return Inertia::render('Landlord/Tenants/DataTools', new TenantDataToolsProps(
+            tenant: LandlordTenantData::fromModel($tenant),
+            confirmName: $this->resolveTenantName($tenant),
+            hasActiveRun: $this->hasActiveRun($tenant),
+            tools: array_map(DataToolData::fromEnum(...), TenantDataTool::cases()),
+            preview: DataToolPreviewData::fromSession($request->session()->get('preview')),
+            recentRuns: array_values(AuditLog::where('tenant_id', $tenant->getTenantKey())->latest('id')->limit(15)->get()->map(DataToolRunData::fromModel(...))->all()),
+        ));
     }
 
     public function preview(TenantDataToolRequest $request, Tenant $tenant, TenantDataTool $tool, TenantDataToolService $service): RedirectResponse

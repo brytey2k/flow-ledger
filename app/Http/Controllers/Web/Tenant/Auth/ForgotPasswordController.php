@@ -7,17 +7,19 @@ namespace App\Http\Controllers\Web\Tenant\Auth;
 use App\Features\DelegateIdentityToIdp;
 use App\Features\LocalAuth;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Auth\PasswordFormProps;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use Laravel\Pennant\Feature;
 
 class ForgotPasswordController extends Controller
 {
-    public function showForm(): View
+    public function showForm(): Response
     {
-        return view('tenant.auth.forgot-password');
+        return Inertia::render('Auth/Tenant/ForgotPassword', PasswordFormProps::fromSession());
     }
 
     public function sendLink(Request $request): RedirectResponse

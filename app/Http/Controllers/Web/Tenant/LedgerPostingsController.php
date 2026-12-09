@@ -6,22 +6,32 @@ namespace App\Http\Controllers\Web\Tenant;
 
 use App\Enums\Tenant\LedgerPostingStatus;
 use App\Enums\Tenant\LedgerReconciliationStatus;
+use App\Enums\Tenant\PermissionKey;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\OptionData;
+use App\Http\Inertia\Data\PaginationData;
+use App\Http\Inertia\Data\Tenant\LedgerPostingData;
+use App\Http\Inertia\Data\Tenant\LedgerPostingsIndexProps;
+use App\Http\Inertia\Data\Tenant\LedgerPostingSummaryTileData;
+use App\Http\Inertia\Data\Tenant\LedgerReconciliationAlertData;
 use App\Http\Requests\IndexFilterRequest;
 use App\Models\Tenant\LedgerPosting;
 use App\Models\Tenant\LedgerReconciliation;
+use App\Models\Tenant\User;
 use App\Services\AccountingIntegrationService;
 use App\Services\LedgerDeliveryService;
 use App\Services\LedgerPostingService;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class LedgerPostingsController extends Controller
 {
     public function __construct(private readonly AccountingIntegrationService $integration) {}
 
-    public function index(IndexFilterRequest $request): View
+    public function index(IndexFilterRequest $request, #[CurrentUser] User $user): Response
     {
         abort_unless($this->integration->isOffered(), 404);
 
@@ -42,21 +52,55 @@ class LedgerPostingsController extends Controller
             ->withQueryString();
 
         $counts = LedgerPosting::query()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $count = static fn(LedgerPostingStatus ...$statuses): int => array_sum(array_map(
+            static fn(LedgerPostingStatus $status): int => is_numeric($counts[$status->value] ?? null) ? (int) $counts[$status->value] : 0,
+            $statuses,
+        ));
+        $isActive = $this->integration->isActive();
+        $mayRetry = $isActive && $user->can(PermissionKey::ManageAccountingIntegration->value);
 
-        return view('tenant.accounting.postings', [
-            'postings' => $postings,
-            'filters' => $filters,
-            'statuses' => LedgerPostingStatus::cases(),
-            'counts' => $counts,
-            'stalePending' => LedgerPosting::query()->where('status', LedgerPostingStatus::Pending)->whereNull('receipt_id')->where('created_at', '<', now()->subHour())->count(),
-            'isActive' => $this->integration->isActive(),
-            // The newest of this month and last that disagreed with Business, or couldn't read it.
-            'reconciliationAlert' => LedgerReconciliation::query()
-                ->whereDate('period', '>=', now()->startOfMonth()->subMonth()->toDateString())
-                ->where('status', '!=', LedgerReconciliationStatus::Matched)
-                ->latest('period')
-                ->first(),
-        ]);
+        // The newest of this month and last that disagreed with Business, or couldn't read it.
+        $reconciliationAlert = LedgerReconciliation::query()
+            ->whereDate('period', '>=', now()->startOfMonth()->subMonth()->toDateString())
+            ->where('status', '!=', LedgerReconciliationStatus::Matched)
+            ->latest('period')
+            ->first();
+
+        $statuses = [];
+        foreach (LedgerPostingStatus::cases() as $case) {
+            $statuses[] = new OptionData(value: $case->value, label: __('accounting.postings.statuses.' . $case->value));
+        }
+
+        return Inertia::render('Tenant/Accounting/Postings', new LedgerPostingsIndexProps(
+            postings: array_values(array_map(
+                static fn(LedgerPosting $posting): LedgerPostingData => LedgerPostingData::fromModel($posting, $mayRetry),
+                $postings->items(),
+            )),
+            pagination: PaginationData::fromPaginator($postings),
+            summary: [
+                new LedgerPostingSummaryTileData('awaiting_mapping', $count(LedgerPostingStatus::AwaitingMapping), LedgerPostingStatus::AwaitingMapping),
+                new LedgerPostingSummaryTileData(
+                    'stale',
+                    LedgerPosting::query()->where('status', LedgerPostingStatus::Pending)->whereNull('receipt_id')->where('created_at', '<', now()->subHour())->count(),
+                    LedgerPostingStatus::Pending,
+                ),
+                new LedgerPostingSummaryTileData('attention', $count(LedgerPostingStatus::Blocked, LedgerPostingStatus::Failed), LedgerPostingStatus::Blocked),
+                new LedgerPostingSummaryTileData(
+                    'review',
+                    $count(LedgerPostingStatus::Unprepared, LedgerPostingStatus::Conflict, LedgerPostingStatus::Invalid, LedgerPostingStatus::Rejected),
+                    $count(LedgerPostingStatus::Unprepared) > 0 ? LedgerPostingStatus::Unprepared : LedgerPostingStatus::Conflict,
+                ),
+            ],
+            statuses: $statuses,
+            query: $search,
+            status: $filters['status'] ?? null,
+            isActive: $isActive,
+            reconciliationAlert: $reconciliationAlert === null ? null : new LedgerReconciliationAlertData(
+                month: $reconciliationAlert->period->format('Y-m'),
+                label: $reconciliationAlert->period->translatedFormat('F Y'),
+            ),
+            canManage: $user->can(PermissionKey::ManageAccountingIntegration->value),
+        ));
     }
 
     /**

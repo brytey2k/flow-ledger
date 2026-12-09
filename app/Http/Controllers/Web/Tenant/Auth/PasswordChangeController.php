@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Auth\PasswordFormProps;
 use App\Interfaces\SessionInvalidatorInterface;
 use App\Models\Tenant\User;
 use Illuminate\Http\RedirectResponse;
@@ -12,15 +13,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class PasswordChangeController extends Controller
 {
     public function __construct(private readonly SessionInvalidatorInterface $sessionInvalidator) {}
 
-    public function show(): View
+    public function show(): Response
     {
-        return view('tenant.auth.change-password');
+        return Inertia::render('Auth/Tenant/ChangePassword', PasswordFormProps::fromSession());
     }
 
     public function update(Request $request): RedirectResponse

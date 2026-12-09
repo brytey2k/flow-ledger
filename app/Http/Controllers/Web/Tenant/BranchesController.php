@@ -6,16 +6,28 @@ namespace App\Http\Controllers\Web\Tenant;
 
 use App\Exceptions\BranchCurrencyLockedException;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\OptionData;
+use App\Http\Inertia\Data\Tenant\BranchAbilities;
+use App\Http\Inertia\Data\Tenant\BranchCreateProps;
+use App\Http\Inertia\Data\Tenant\BranchData;
+use App\Http\Inertia\Data\Tenant\BranchEditProps;
+use App\Http\Inertia\Data\Tenant\BranchesIndexProps;
+use App\Http\Inertia\Data\Tenant\BranchFormOptions;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Tenant\BranchStoreRequest;
 use App\Http\Requests\Tenant\BranchUpdateRequest;
 use App\Models\Tenant\Branch;
+use App\Models\Tenant\Level;
+use App\Models\Tenant\User;
 use App\Repositories\BranchRepository;
 use App\Repositories\CurrencyRepository;
 use App\Repositories\LevelRepository;
+use Illuminate\Container\Attributes\CurrentUser;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class BranchesController extends Controller
 {
@@ -25,22 +37,26 @@ class BranchesController extends Controller
         private readonly CurrencyRepository $currencyRepository,
     ) {}
 
-    public function index(IndexFilterRequest $request): View
+    public function index(IndexFilterRequest $request, #[CurrentUser] User $user): Response
     {
         $filters = $request->filters();
-        $branches = $this->repository->allWithRelations($filters);
+        $branches = $this->repository->allWithRelations($filters)->loadCount('children');
         $levels = $this->levelRepository->allOrderedByPosition();
 
-        return view('tenant.branches.index', compact('branches', 'filters', 'levels'));
+        return Inertia::render('Tenant/Branches/Index', new BranchesIndexProps(
+            branches: array_values($branches->map(BranchData::fromModel(...))->all()),
+            levels: array_values($levels->map(static fn(Level $level): OptionData => new OptionData((string) $level->id, $level->name))->all()),
+            query: $filters['q'] ?? null,
+            levelId: isset($filters['level_id']) ? (int) $filters['level_id'] : null,
+            can: BranchAbilities::for($user),
+        ));
     }
 
-    public function create(): View
+    public function create(): Response
     {
-        $levels = $this->levelRepository->allOrderedByPosition();
-        $branches = $this->repository->allOrderedByName();
-        $currencies = $this->currencyRepository->allOrderedByShortName();
-
-        return view('tenant.branches.create', compact('levels', 'branches', 'currencies'));
+        return Inertia::render('Tenant/Branches/Create', new BranchCreateProps(
+            options: $this->formOptions($this->repository->allOrderedByName()),
+        ));
     }
 
     public function store(BranchStoreRequest $request): RedirectResponse
@@ -73,15 +89,15 @@ class BranchesController extends Controller
         return redirect()->route('branches.index')->with('success', __('flash.branches.created'));
     }
 
-    public function edit(Branch $branch): View
+    public function edit(Branch $branch, #[CurrentUser] User $user): Response
     {
-        $levels = $this->levelRepository->allOrderedByPosition();
-        $branches = $this->repository->allExcept($branch->id);
-        $currencies = $this->currencyRepository->allOrderedByShortName();
-        $descendantsCount = $branch->descendants()->count();
-        $currencyLocked = $branch->cashbook()->exists();
-
-        return view('tenant.branches.edit', compact('branch', 'levels', 'branches', 'currencies', 'descendantsCount', 'currencyLocked'));
+        return Inertia::render('Tenant/Branches/Edit', new BranchEditProps(
+            branch: BranchData::fromModel($branch),
+            options: $this->formOptions($this->repository->allExcept($branch->id)),
+            descendantsCount: $branch->descendants()->count(),
+            currencyLocked: $branch->cashbook()->exists(),
+            can: BranchAbilities::for($user),
+        ));
     }
 
     public function update(BranchUpdateRequest $request, Branch $branch): RedirectResponse
@@ -151,5 +167,19 @@ class BranchesController extends Controller
         $branch->delete();
 
         return redirect()->route('branches.index')->with('success', __('flash.branches.deleted'));
+    }
+
+    /**
+     * The branch form's choices: the levels, the currencies, and the branches it can sit under.
+     *
+     * @param Collection<int, Branch> $parents
+     */
+    private function formOptions(Collection $parents): BranchFormOptions
+    {
+        return BranchFormOptions::fromModels(
+            $this->levelRepository->allOrderedByPosition(),
+            $this->currencyRepository->allOrderedByShortName(),
+            $parents->load('level'),
+        );
     }
 }

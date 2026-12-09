@@ -9,6 +9,8 @@ use App\Jobs\RunTenantDataToolJob;
 use App\Models\Landlord\AuditLog;
 use App\Services\TenantDataToolService;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function dataToolRunUrl(TenantDataTool $tool = TenantDataTool::ClearPaymentRequests): string
 {
@@ -24,8 +26,51 @@ test('authenticated user can view data tools page', function () {
     $this->actingAs($this->landlordUser, 'landlord')
         ->get(route('landlord.tenants.data-tools.index', $this->tenant))
         ->assertOk()
-        ->assertViewHas('tools')
-        ->assertSee('Clear payment requests');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Landlord/Tenants/DataTools')
+            ->where('tenant.id', $this->tenant->id)
+            ->where('hasActiveRun', false)
+            ->where('preview', null)
+            ->has('tools', count(TenantDataTool::cases()))
+            ->where('tools.0', [
+                'value' => 'clear-payment-requests',
+                'label' => 'Clear payment requests',
+                'description' => TenantDataTool::ClearPaymentRequests->description(),
+                'destructive' => true,
+                'dateRange' => true,
+                'statuses' => array_map(fn(string $status) => ['value' => $status, 'label' => Str::headline($status)], TenantDataTool::ClearPaymentRequests->statusOptions()),
+                'keepDrafts' => true,
+            ])
+            ->where('tools.6.destructive', false));
+});
+
+test('the data tools page shows the preview just taken and the run history', function () {
+    AuditLog::create([
+        'landlord_user_email' => 'ops@example.com',
+        'tenant_id' => $this->tenant->id,
+        'action' => TenantDataTool::ExportData->value,
+        'status' => AuditLogStatus::Completed,
+        'result' => ['payment_requests' => 1200],
+        'artifact_path' => 'exports/x.zip',
+    ]);
+
+    $this->actingAs($this->landlordUser, 'landlord')
+        ->withSession(['preview' => ['tool' => 'clear-retirements', 'counts' => ['retirement_requests' => 3]]])
+        ->get(route('landlord.tenants.data-tools.index', $this->tenant))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('preview', ['tool' => 'clear-retirements', 'counts' => [['label' => 'Retirement Requests', 'count' => 3]]])
+            ->where('recentRuns.0.label', TenantDataTool::ExportData->label())
+            ->where('recentRuns.0.statusLabel', 'Completed')
+            ->where('recentRuns.0.userEmail', 'ops@example.com')
+            ->where('recentRuns.0.result', [['label' => 'Payment Requests', 'count' => 1200]])
+            ->where('recentRuns.0.hasExport', true));
+});
+
+test('the data tools page is in French for a French-speaking admin', function () {
+    app()->setLocale('fr');
+
+    expect(TenantDataTool::ClearPaymentRequests->label())->toBe('Effacer les demandes de paiement');
 });
 
 test('run is rejected when the confirmation name does not match', function () {

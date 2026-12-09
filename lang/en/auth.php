@@ -24,6 +24,8 @@ return [
     'email' => 'Email',
     'email_placeholder' => 'email@email.com',
     'password' => 'Password',
+    'current_password' => 'Current Password',
+    'enter_current_password' => 'Enter your current password',
     'new_password' => 'New Password',
     'confirm_password' => 'Confirm Password',
     'enter_password' => 'Enter Password',

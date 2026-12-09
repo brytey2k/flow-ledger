@@ -8,13 +8,25 @@ use App\Enums\Tenant\UserStatus;
 use App\Features\DelegateIdentityToIdp;
 use App\Features\LocalAuth;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\OptionData;
+use App\Http\Inertia\Data\PermissionGroupData;
+use App\Http\Inertia\Data\Tenant\UserAbilities;
+use App\Http\Inertia\Data\Tenant\UserCreateProps;
+use App\Http\Inertia\Data\Tenant\UserData;
+use App\Http\Inertia\Data\Tenant\UserEditProps;
+use App\Http\Inertia\Data\Tenant\UserFormOptions;
+use App\Http\Inertia\Data\Tenant\UserPermissionsProps;
+use App\Http\Inertia\Data\Tenant\UserShowProps;
+use App\Http\Inertia\Data\Tenant\UsersIndexProps;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Tenant\PermissionsSyncRequest;
 use App\Http\Requests\Tenant\UserInviteRequest;
 use App\Http\Requests\Tenant\UserStoreRequest;
 use App\Http\Requests\Tenant\UserUpdateRequest;
 use App\Jobs\InviteUserToIamJob;
+use App\Models\Role;
 use App\Models\Tenant;
+use App\Models\Tenant\Branch;
 use App\Models\Tenant\User;
 use App\Notifications\WelcomeNotification;
 use App\Repositories\BranchRepository;
@@ -24,12 +36,13 @@ use App\Repositories\UserRepository;
 use App\Services\PermissionEscalationGuard;
 use App\Services\SettingsService;
 use App\Services\UserService;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use Laravel\Pennant\Feature;
 
 class UsersController extends Controller
@@ -73,40 +86,40 @@ class UsersController extends Controller
         return $currentTenant?->idp_tenant_id;
     }
 
-    public function index(IndexFilterRequest $request): View
+    public function index(IndexFilterRequest $request, #[CurrentUser] User $actor): Response
     {
         $filters = $request->filters();
         $users = $this->repository->allWithRoles($filters);
         $roles = $this->roleRepository->allOrderedByName();
 
-        return view('tenant.users.index', [
-            'users' => $users,
-            'roles' => $roles,
-            'filters' => $filters,
-            'identityDelegated' => $this->identityDelegated(),
-            'requiresTwoStep' => $this->settingsService->requiresTwoStep(),
-            'passwordSignInAllowed' => Feature::for(tenant())->active(LocalAuth::class),
-        ]);
+        return Inertia::render('Tenant/Users/Index', new UsersIndexProps(
+            users: array_values($users->map(UserData::fromModel(...))->all()),
+            statuses: array_map(fn(UserStatus $status): OptionData => new OptionData($status->value, $status->label()), UserStatus::cases()),
+            roles: array_values($roles->map(fn(Role $role): OptionData => new OptionData((string) $role->id, Str::headline($role->name)))->all()),
+            query: $filters['q'] ?? null,
+            status: $filters['status'] ?? null,
+            roleId: isset($filters['role_id']) ? (int) $filters['role_id'] : null,
+            identityDelegated: $this->identityDelegated(),
+            requiresTwoStep: $this->settingsService->requiresTwoStep(),
+            passwordSignInAllowed: Feature::for(tenant())->active(LocalAuth::class),
+            can: UserAbilities::for($actor),
+        ));
     }
 
-    public function create(Request $request): View
+    /**
+     * The form for adding a user, or for inviting one where the IdP holds the users' identities.
+     *
+     * @param User $actor
+     */
+    public function create(#[CurrentUser] User $actor): Response
     {
-        /** @var User $actor */
-        $actor = $request->user();
         $roles = $this->permissionEscalationGuard->assignableRoles($actor, $this->roleRepository->allOrderedByName());
         $branches = $this->branchRepository->allOrderedByName();
 
-        if ($this->identityDelegated()) {
-            return view('tenant.users.invite', [
-                'roles' => $roles,
-                'branches' => $branches,
-            ]);
-        }
-
-        return view('tenant.users.create', [
-            'roles' => $roles,
-            'branches' => $branches,
-        ]);
+        return Inertia::render(
+            $this->identityDelegated() ? 'Tenant/Users/Invite' : 'Tenant/Users/Create',
+            new UserCreateProps(options: UserFormOptions::of($branches, $roles)),
+        );
     }
 
     public function store(UserStoreRequest $request): RedirectResponse
@@ -224,30 +237,36 @@ class UsersController extends Controller
             ->with('success', __('flash.users.invite_resent'));
     }
 
-    public function edit(Request $request, User $user): View
+    public function edit(User $user, #[CurrentUser] User $actor): Response
     {
-        /** @var User $actor */
-        $actor = $request->user();
         $user->load('roles');
-        /** @var array<int, int> $currentRoleIds */
-        $currentRoleIds = $user->roles->modelKeys();
+        /** @var list<int> $currentRoleIds */
+        $currentRoleIds = array_values(array_map(intval(...), $user->roles->modelKeys()));
         $roles = $this->permissionEscalationGuard->assignableRoles($actor, $this->roleRepository->allOrderedByName(), $currentRoleIds);
         $branches = $this->branchRepository->allOrderedByName();
 
-        return view('tenant.users.edit', [
-            'user' => $user,
-            'roles' => $roles,
-            'branches' => $branches,
-        ]);
+        return Inertia::render('Tenant/Users/Edit', new UserEditProps(
+            user: UserData::fromModel($user),
+            roleIds: $currentRoleIds,
+            options: UserFormOptions::of($branches, $roles),
+            can: UserAbilities::for($actor),
+        ));
     }
 
-    public function show(User $user): View
+    public function show(User $user, #[CurrentUser] User $actor): Response
     {
-        $user->load('staffProfile');
+        $user->load(['roles', 'branch', 'staffProfile']);
+        $staffProfile = $user->staffProfile;
+        /** @var Branch|null $branch the branch may since have been deleted */
+        $branch = $user->branch;
 
-        return view('tenant.users.show', [
-            'user' => $user,
-        ]);
+        return Inertia::render('Tenant/Users/Show', new UserShowProps(
+            user: UserData::fromModel($user),
+            branchName: $branch?->name,
+            staffProfileId: $staffProfile?->id,
+            staffProfileName: $staffProfile !== null ? "{$staffProfile->first_name} {$staffProfile->last_name}" : null,
+            can: UserAbilities::for($actor),
+        ));
     }
 
     public function update(UserUpdateRequest $request, User $user): RedirectResponse
@@ -289,19 +308,18 @@ class UsersController extends Controller
             ->with('success', __('flash.users.deleted'));
     }
 
-    public function editPermissions(Request $request, User $user): View
+    public function editPermissions(User $user, #[CurrentUser] User $actor): Response
     {
-        /** @var User $actor */
-        $actor = $request->user();
-        $user->load('permissions');
-        /** @var array<int, int> $currentPermissionIds */
-        $currentPermissionIds = $user->permissions->modelKeys();
+        $user->load(['permissions', 'roles']);
+        /** @var list<int> $currentPermissionIds */
+        $currentPermissionIds = array_values(array_map(intval(...), $user->permissions->modelKeys()));
         $permissions = $this->permissionEscalationGuard->assignablePermissions($actor, $this->permissionRepository->allOrderedByName(), $currentPermissionIds);
 
-        return view('tenant.users.permissions', [
-            'user' => $user,
-            'permissions' => $permissions,
-        ]);
+        return Inertia::render('Tenant/Users/Permissions', new UserPermissionsProps(
+            user: UserData::fromModel($user),
+            permissionGroups: PermissionGroupData::groupsOf($permissions),
+            selectedPermissionIds: $currentPermissionIds,
+        ));
     }
 
     public function updatePermissions(PermissionsSyncRequest $request, User $user): RedirectResponse

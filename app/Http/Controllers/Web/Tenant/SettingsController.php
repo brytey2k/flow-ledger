@@ -5,13 +5,22 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\OptionData;
+use App\Http\Inertia\Data\Tenant\RetirementReminderSettingsData;
+use App\Http\Inertia\Data\Tenant\SettingsIndexProps;
+use App\Http\Inertia\Data\Tenant\SettingsLogosData;
 use App\Http\Requests\Tenant\SettingsUpdateRequest;
+use App\Models\Role;
+use App\Models\Tenant\Branch;
+use App\Models\Tenant\CostCode;
+use App\Models\Tenant\Department;
 use App\Repositories\BranchRepository;
 use App\Repositories\CostCodeRepository;
 use App\Repositories\RoleRepository;
 use App\Services\SettingsService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class SettingsController extends Controller
 {
@@ -22,22 +31,37 @@ class SettingsController extends Controller
         private readonly BranchRepository $branchRepository,
     ) {}
 
-    public function index(): View
+    public function index(): Response
     {
-        $lightLogoUrl = $this->settingsService->getLightLogoUrl();
-        $darkLogoUrl = $this->settingsService->getDarkLogoUrl();
-        $smallLogoUrl = $this->settingsService->getSmallLogoUrl();
-        $costCodes = $this->costCodeRepository->allWithDepartment();
-        $defaultAdvanceCostCodeId = $this->settingsService->getDefaultAdvanceCostCodeId();
-        $requireExpenseSourceDocuments = $this->settingsService->isExpenseSourceDocumentRequired();
-        $requireRetirementSourceDocuments = $this->settingsService->isRetirementSourceDocumentRequired();
-        $retirementReminderSettings = $this->settingsService->getRetirementReminderSettings();
-        $roles = $this->roleRepository->allOrderedByName();
-        $branches = $this->branchRepository->allOrderedByName();
-        $ssoDefaultBranchId = $this->settingsService->getSsoDefaultBranchId();
-        $ssoStaffRoleName = $this->settingsService->getSsoStaffRoleName();
+        return Inertia::render('Tenant/Settings/Index', new SettingsIndexProps(
+            logos: new SettingsLogosData(
+                lightUrl: $this->settingsService->getLightLogoUrl(),
+                darkUrl: $this->settingsService->getDarkLogoUrl(),
+                smallUrl: $this->settingsService->getSmallLogoUrl(),
+            ),
+            costCodes: array_values($this->costCodeRepository->allWithDepartment()->map(
+                static function (CostCode $costCode): OptionData {
+                    $department = self::departmentOf($costCode);
 
-        return view('tenant.settings.index', compact('lightLogoUrl', 'darkLogoUrl', 'smallLogoUrl', 'costCodes', 'defaultAdvanceCostCodeId', 'requireExpenseSourceDocuments', 'requireRetirementSourceDocuments', 'retirementReminderSettings', 'roles', 'branches', 'ssoDefaultBranchId', 'ssoStaffRoleName'));
+                    return new OptionData(
+                        value: (string) $costCode->id,
+                        label: "{$costCode->code} — {$costCode->name}" . ($department === null ? '' : " ({$department->name})"),
+                    );
+                },
+            )->all()),
+            defaultAdvanceCostCodeId: $this->settingsService->getDefaultAdvanceCostCodeId(),
+            requireExpenseSourceDocuments: $this->settingsService->isExpenseSourceDocumentRequired(),
+            requireRetirementSourceDocuments: $this->settingsService->isRetirementSourceDocumentRequired(),
+            retirementReminders: RetirementReminderSettingsData::fromSettings($this->settingsService->getRetirementReminderSettings()),
+            roles: array_values($this->roleRepository->allOrderedByName()->map(
+                static fn(Role $role): OptionData => new OptionData(value: (string) $role->id, label: $role->name),
+            )->all()),
+            branches: array_values($this->branchRepository->allOrderedByName()->map(
+                static fn(Branch $branch): OptionData => new OptionData(value: (string) $branch->id, label: $branch->name),
+            )->all()),
+            ssoDefaultBranchId: $this->settingsService->getSsoDefaultBranchId(),
+            ssoStaffRoleName: $this->settingsService->getSsoStaffRoleName(),
+        ));
     }
 
     public function update(SettingsUpdateRequest $request): RedirectResponse
@@ -87,5 +111,18 @@ class SettingsController extends Controller
         }
 
         return redirect()->route('settings.index')->with('success', __('flash.settings.updated'));
+    }
+
+    /**
+     * The cost code's department, which may since have been removed.
+     *
+     * @param CostCode $costCode
+     */
+    private static function departmentOf(CostCode $costCode): Department|null
+    {
+        /** @var Department|null $department */
+        $department = $costCode->department;
+
+        return $department;
     }
 }

@@ -20,4 +20,14 @@ return [
     'buttons' => [
         'disburse' => 'Disburse',
     ],
+
+    'count' => '{1} :count Request|[0,*] :count Requests',
+    'search_placeholder' => 'Search request ID or staff…',
+
+    'cash_position' => [
+        'unknown_branch' => 'Unknown Branch',
+        'available' => 'Cash available for release',
+        'balance' => 'Cashbook balance',
+        'commitments' => 'Approved commitments',
+    ],
 ];

@@ -17,6 +17,7 @@ use App\Models\Tenant\WorkflowInstanceStage;
 use App\Models\Tenant\WorkflowStage;
 use App\Models\Tenant\WorkflowTemplate;
 use App\Services\RetirementService;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function ownStaffIdForRetirementRequestsController(): int
 {
@@ -68,7 +69,40 @@ test('index renders', function () {
     $response = $this->actingAs($this->user)->get(route('retirement-requests.index'));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.retirement-requests.index');
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/RetirementRequests/Index')
+        ->where('retirements', [])
+        ->where('pagination.total', 0)
+        ->where('filters', ['query' => null, 'status' => null]));
+});
+test('index lists retirements in the user branches with their amounts formatted as the page prints them', function () {
+    $paymentRequest = disbursedAdvanceForRetirementRequestsController();
+    $retirement = RetirementRequest::factory()->create([
+        'payment_request_id' => $paymentRequest->id,
+        'status' => 'sent_back',
+        'total_amount_expended' => '1234.5',
+        'difference_amount' => '34.5',
+        'difference_type' => 'pay_to_staff',
+    ]);
+    $otherBranchAdvance = PaymentRequest::factory()->advance()->create(['status' => 'disbursed', 'disbursed_at' => now()]);
+    RetirementRequest::factory()->create(['payment_request_id' => $otherBranchAdvance->id]);
+
+    $this->actingAs($this->user)
+        ->get(route('retirement-requests.index', ['status' => 'sent_back', 'q' => (string) $retirement->id]))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/RetirementRequests/Index')
+            ->has('retirements', 1)
+            ->where('retirements.0.id', $retirement->id)
+            ->where('retirements.0.paymentRequestId', $paymentRequest->id)
+            ->where('retirements.0.staffName', $paymentRequest->staff->full_name)
+            ->where('retirements.0.currencySymbol', $paymentRequest->currency->symbol)
+            ->where('retirements.0.totalAmountExpended', '1,234.50')
+            ->where('retirements.0.differenceAmount', '34.50')
+            ->where('retirements.0.differenceType', 'pay_to_staff')
+            ->where('retirements.0.status', 'sent_back')
+            ->where('pagination.total', 1)
+            ->where('filters', ['query' => (string) $retirement->id, 'status' => 'sent_back']));
 });
 test('blocked retirement stage supports one-request recovery and shows the template warning', function () {
     $template = WorkflowTemplate::factory()->retirement()->create();
@@ -101,7 +135,10 @@ test('blocked retirement stage supports one-request recovery and shows the templ
     $this->actingAs($this->user)
         ->get(route('retirement-requests.show', $retirement))
         ->assertOk()
-        ->assertSee(__('workflows.separation.template_repair_required_heading'));
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/RetirementRequests/Show')
+            ->where('stages.0.recoveryRoleNames', [$recoveryRole->name])
+            ->where('stages.0.templateRepairRoles', [['id' => $recoveryRole->id, 'name' => $recoveryRole->name]]));
 });
 test('create renders for disbursed advance', function () {
     $paymentRequest = disbursedAdvanceForRetirementRequestsController();
@@ -109,8 +146,39 @@ test('create renders for disbursed advance', function () {
     $response = $this->actingAs($this->user)->get(route('retirement-requests.create', $paymentRequest));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.retirement-requests.create');
-    $response->assertSee(__('retirements.fields.no_spend_warning'), false);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/RetirementRequests/Create')
+        ->where('advance.id', $paymentRequest->id)
+        ->where('advance.staffName', $paymentRequest->staff->full_name)
+        ->where('advance.branchName', $this->branch->name)
+        ->where('advance.totalAmount', number_format((float) $paymentRequest->total_amount, 2))
+        ->where('advance.totalAmountValue', (float) $paymentRequest->total_amount)
+        ->has('costCodes'));
+});
+test('create sends the advance lines and the cost codes labelled as the select shows them', function () {
+    $paymentRequest = disbursedAdvanceForRetirementRequestsController();
+    $costCode = CostCode::factory()->create(['code' => 'ZZ-RET-01', 'name' => 'Travel']);
+    PaymentRequestItem::factory()->create([
+        'payment_request_id' => $paymentRequest->id,
+        'description' => 'Bus fare',
+        'amount' => '1500',
+        'cost_code_id' => $costCode->id,
+        'receipt_number' => 'RCP-9',
+    ]);
+
+    $this->actingAs($this->user)
+        ->get(route('retirement-requests.create', $paymentRequest))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/RetirementRequests/Create')
+            ->where('advanceItems', [[
+                'description' => 'Bus fare',
+                'costCode' => 'ZZ-RET-01',
+                'costCodeName' => 'Travel',
+                'receiptNumber' => 'RCP-9',
+                'amount' => '1,500.00',
+            ]])
+            ->where('costCodes', fn($codes) => collect($codes)->contains(fn($option) => $option['value'] === (string) $costCode->id && $option['label'] === 'ZZ-RET-01 — Travel')));
 });
 test('create rejects expense type', function () {
     $paymentRequest = PaymentRequest::factory()->expense()->create([
@@ -283,9 +351,107 @@ test('show renders', function () {
     $response = $this->actingAs($this->user)->get(route('retirement-requests.show', $retirement));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.retirement-requests.show');
-    $response->assertSee(route('attachments.preview', $attachment), false);
-    $response->assertDontSee('sandbox=', false);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/RetirementRequests/Show')
+        ->where('retirement.id', $retirement->id)
+        ->where('retirement.paymentRequestId', $retirement->payment_request_id)
+        ->has('attachments', 1)
+        ->where('attachments.0.id', $attachment->id)
+        ->where('attachments.0.previewable', $attachment->isPreviewable())
+        ->where('attachments.0.canDelete', false)
+        ->where('stages', null)
+        ->where('documentRequest', null)
+        ->where('can.isOwner', false)
+        ->where('can.uploadAttachments', false));
+});
+test('show lets the owner of a draft upload and delete their own files, and formats amounts as the page prints them', function () {
+    $paymentRequest = disbursedAdvanceForRetirementRequestsController();
+    $paymentRequest->update(['total_amount' => '2000']);
+    $retirement = RetirementRequest::factory()->create([
+        'payment_request_id' => $paymentRequest->id,
+        'status' => 'draft',
+        'total_amount_expended' => '1500',
+        'difference_amount' => '500',
+        'difference_type' => 'refund_to_company',
+        'notes' => 'Two nights only',
+    ]);
+    $costCode = CostCode::factory()->create(['code' => 'ZZ-RET-02', 'name' => 'Lodging']);
+    RetirementRequestItem::factory()->create([
+        'retirement_request_id' => $retirement->id,
+        'description' => 'Hotel',
+        'amount' => '1500',
+        'cost_code_id' => $costCode->id,
+        'receipt_number' => 'H-1',
+    ]);
+    $ownFile = Attachment::factory()->create([
+        'attachable_type' => RetirementRequest::class,
+        'attachable_id' => $retirement->id,
+        'user_id' => $this->user->id,
+    ]);
+    $someoneElsesFile = Attachment::factory()->create([
+        'attachable_type' => RetirementRequest::class,
+        'attachable_id' => $retirement->id,
+        'user_id' => User::factory()->create()->id,
+    ]);
+
+    $this->actingAs($this->user)
+        ->get(route('retirement-requests.show', $retirement))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/RetirementRequests/Show')
+            ->where('retirement.status', 'draft')
+            ->where('retirement.advanceAmount', '2,000.00')
+            ->where('retirement.totalAmountExpended', '1,500.00')
+            ->where('retirement.differenceAmount', '500.00')
+            ->where('retirement.differenceType', 'refund_to_company')
+            ->where('retirement.notes', 'Two nights only')
+            ->where('items', [[
+                'description' => 'Hotel',
+                'costCode' => 'ZZ-RET-02',
+                'costCodeName' => 'Lodging',
+                'receiptNumber' => 'H-1',
+                'amount' => '1,500.00',
+            ]])
+            ->where('attachments', fn($attachments) => collect($attachments)->firstWhere('id', $ownFile->id)['canDelete'] === true
+                && collect($attachments)->firstWhere('id', $someoneElsesFile->id)['canDelete'] === false)
+            ->where('can.isOwner', true)
+            ->where('can.uploadAttachments', true)
+            ->where('can.reviewStageId', null));
+});
+test('show does not offer uploads to a non-owner who may create retirements', function () {
+    $retirement = RetirementRequest::factory()->create([
+        'status' => 'draft',
+        'payment_request_id' => PaymentRequest::factory()->advance()->create(['status' => 'disbursed', 'disbursed_at' => now(), 'branch_id' => $this->branch->id])->id,
+    ]);
+
+    expect($this->user->can(PermissionKey::CreateRetirementRequest->value))->toBeTrue();
+
+    $this->actingAs($this->user)
+        ->get(route('retirement-requests.show', $retirement))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('can.isOwner', false)
+            ->where('can.uploadAttachments', false));
+});
+test('show lists activities and comments newest first', function () {
+    $paymentRequest = disbursedAdvanceForRetirementRequestsController();
+    $retirement = RetirementRequest::factory()->create(['payment_request_id' => $paymentRequest->id, 'status' => 'draft']);
+    $this->travel(-2)->hours();
+    activity()->performedOn($retirement)->causedBy($this->user)->event('retirement.created')->log('created');
+    $this->travelBack();
+    $this->travel(1)->hours();
+    $retirement->comments()->create(['user_id' => $this->user->id, 'body' => 'Receipts to follow']);
+    $this->travelBack();
+
+    $this->actingAs($this->user)
+        ->get(route('retirement-requests.show', $retirement))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('timeline.0.kind', 'comment')
+            ->where('timeline.0.body', 'Receipts to follow')
+            ->where('timeline.0.userName', $this->user->name)
+            ->where('timeline', fn($timeline) => collect($timeline)->last()['event'] === 'retirement.created'
+                && collect($timeline)->last()['userName'] === $this->user->name));
 });
 test('show passes active instance stage when workflow is in progress', function () {
     $template = WorkflowTemplate::factory()->retirement()->create();
@@ -299,7 +465,11 @@ test('show passes active instance stage when workflow is in progress', function 
     $response = $this->actingAs($this->user)->get(route('retirement-requests.show', $retirement));
 
     $response->assertOk();
-    $response->assertViewHas('canActOnActiveStage');
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/RetirementRequests/Show')
+        ->has('stages', 1)
+        ->where('stages.0.name', $stage->name)
+        ->where('stages.0.id', WorkflowInstanceStage::latest()->firstOrFail()->id));
 });
 // ── Submit ────────────────────────────────────────────────────────────────
 function draftRetirementWithOwner(): RetirementRequest
@@ -422,9 +592,37 @@ test('edit renders for sent back retirement owner', function () {
     $response = $this->actingAs($this->user)->get(route('retirement-requests.edit', $retirement));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.retirement-requests.edit');
-    $response->assertViewHas(['retirementRequest', 'costCodes']);
-    $response->assertSee(__('retirements.fields.no_spend_warning'), false);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/RetirementRequests/Edit')
+        ->where('retirementId', $retirement->id)
+        ->where('advance.id', $retirement->payment_request_id)
+        ->has('costCodes'));
+});
+test('edit sends the saved lines and notes to fill the form in', function () {
+    $retirement = sentBackRetirementWithOwner();
+    $retirement->update(['notes' => 'Taxi receipts attached', 'no_money_spent' => false]);
+    $costCode = CostCode::factory()->create();
+    RetirementRequestItem::factory()->create([
+        'retirement_request_id' => $retirement->id,
+        'description' => 'Taxi',
+        'amount' => '45.5',
+        'cost_code_id' => $costCode->id,
+        'receipt_number' => null,
+    ]);
+
+    $this->actingAs($this->user)
+        ->get(route('retirement-requests.edit', $retirement))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/RetirementRequests/Edit')
+            ->where('notes', 'Taxi receipts attached')
+            ->where('noMoneySpent', false)
+            ->where('items', [[
+                'description' => 'Taxi',
+                'costCodeId' => $costCode->id,
+                'amount' => '45.50',
+                'receiptNumber' => null,
+            ]]));
 });
 test('edit renders for draft retirement owner', function () {
     $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
@@ -442,7 +640,7 @@ test('edit renders for draft retirement owner', function () {
     $response = $this->actingAs($this->user)->get(route('retirement-requests.edit', $retirement));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.retirement-requests.edit');
+    $response->assertInertia(fn(Assert $page) => $page->component('Tenant/RetirementRequests/Edit'));
 });
 test('edit redirects if not editable status', function () {
     $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();

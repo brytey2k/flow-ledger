@@ -31,14 +31,14 @@ class MfaSettingsController extends BaseMfaSettingsController
         return 'mfa';
     }
 
-    protected function settingsView(): string
+    protected function settingsPage(): string
     {
-        return 'tenant.account.mfa';
+        return 'Tenant/Account/TwoStep';
     }
 
-    protected function codesView(): string
+    protected function codesPage(): string
     {
-        return 'tenant.account.mfa-recovery-codes';
+        return 'Tenant/Account/RecoveryCodes';
     }
 
     /** A workspace that requires two-step verification does not let its users turn it off. */

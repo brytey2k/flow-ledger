@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Auth\MfaChallengeProps;
 use App\Http\Requests\Auth\MfaChallengeRequest;
 use App\Models\Landlord\User as LandlordUser;
 use App\Models\Tenant\User as TenantUser;
@@ -13,7 +14,8 @@ use App\Services\MfaChallenge;
 use App\Services\MfaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 /**
  * The second step of a password sign-in for an account with two-step verification: a code from the authenticator
@@ -36,8 +38,8 @@ abstract class MfaChallengeController extends Controller
 
     abstract protected function loginRoute(): string;
 
-    /** @return view-string */
-    abstract protected function view(): string;
+    /** The Inertia page of the code step. */
+    abstract protected function page(): string;
 
     abstract protected function findUser(int $id): LandlordUser|TenantUser|null;
 
@@ -47,7 +49,7 @@ abstract class MfaChallengeController extends Controller
     /** Signs the user in and says where they go next. */
     abstract protected function signIn(Request $request, LandlordUser|TenantUser $user, bool $remember): RedirectResponse;
 
-    public function show(Request $request): RedirectResponse|View
+    public function show(Request $request): RedirectResponse|Response
     {
         $pending = $this->challenge->pending($request, $this->guard());
 
@@ -55,7 +57,11 @@ abstract class MfaChallengeController extends Controller
             return $this->restart($request, __('two_step.sign_in_expired'));
         }
 
-        return view($this->view());
+        $recoveryCode = $request->old('recovery_code');
+
+        return Inertia::render($this->page(), new MfaChallengeProps(
+            recoveryCode: is_string($recoveryCode) && $recoveryCode !== '' ? $recoveryCode : null,
+        ));
     }
 
     public function verify(MfaChallengeRequest $request): RedirectResponse

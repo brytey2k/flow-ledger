@@ -31,6 +31,7 @@ function makeActiveInstanceStageForRole(Role $role): WorkflowInstanceStage
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -77,6 +78,7 @@ test('active stages for user excludes non active stages', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -101,7 +103,7 @@ test('approval turnaround stages returns collection', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->approvalTurnaroundStages($dateFrom, $dateTo);
+    $result = $this->repository->approvalTurnaroundStages([test()->branch->id], $dateFrom, $dateTo);
 
     expect($result)->toBeInstanceOf(Illuminate\Database\Eloquent\Collection::class);
 });
@@ -114,6 +116,7 @@ test('approval turnaround stages returns completed stages in range', function ()
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'completed',
     ]);
 
@@ -128,7 +131,7 @@ test('approval turnaround stages returns completed stages in range', function ()
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->approvalTurnaroundStages($dateFrom, $dateTo);
+    $result = $this->repository->approvalTurnaroundStages([test()->branch->id], $dateFrom, $dateTo);
 
     expect($result->count())->toBeGreaterThan(0);
 });
@@ -141,6 +144,7 @@ test('approval turnaround stages excludes stages without completed at', function
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -155,7 +159,7 @@ test('approval turnaround stages excludes stages without completed at', function
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->approvalTurnaroundStages($dateFrom, $dateTo);
+    $result = $this->repository->approvalTurnaroundStages([test()->branch->id], $dateFrom, $dateTo);
 
     expect($result->count())->toBe(0);
 });
@@ -163,7 +167,7 @@ test('retirement turnaround stages returns collection', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->retirementTurnaroundStages($dateFrom, $dateTo);
+    $result = $this->repository->retirementTurnaroundStages([test()->branch->id], $dateFrom, $dateTo);
 
     expect($result)->toBeInstanceOf(Illuminate\Database\Eloquent\Collection::class);
 });
@@ -176,6 +180,7 @@ test('retirement turnaround stages only returns retirement stages', function () 
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'completed',
     ]);
     WorkflowInstanceStage::create([
@@ -189,14 +194,14 @@ test('retirement turnaround stages only returns retirement stages', function () 
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->retirementTurnaroundStages($dateFrom, $dateTo);
+    $result = $this->repository->retirementTurnaroundStages([test()->branch->id], $dateFrom, $dateTo);
 
     foreach ($result as $instanceStage) {
         expect($instanceStage->instance->workflowable_type)->toBe(RetirementRequest::class);
     }
 });
 test('active request stages returns collection', function () {
-    $result = $this->repository->activeRequestStages();
+    $result = $this->repository->activeRequestStages([test()->branch->id]);
 
     expect($result)->toBeInstanceOf(Illuminate\Database\Eloquent\Collection::class);
 });
@@ -209,6 +214,7 @@ test('active request stages returns only active stages with started at', functio
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -220,7 +226,7 @@ test('active request stages returns only active stages with started at', functio
         'completed_at' => null,
     ]);
 
-    $result = $this->repository->activeRequestStages();
+    $result = $this->repository->activeRequestStages([test()->branch->id]);
 
     expect($result->count())->toBeGreaterThan(0);
     foreach ($result as $instanceStage) {
@@ -237,6 +243,7 @@ test('active request stages excludes pending stages', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -248,7 +255,7 @@ test('active request stages excludes pending stages', function () {
         'completed_at' => null,
     ]);
 
-    $result = $this->repository->activeRequestStages();
+    $result = $this->repository->activeRequestStages([test()->branch->id]);
 
     foreach ($result as $instanceStage) {
         $this->assertNotSame('pending', $instanceStage->status);

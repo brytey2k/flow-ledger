@@ -9,6 +9,8 @@ use App\Features\DelegateIdentityToIdp;
 use App\Features\LocalAuth;
 use App\Features\VerifyLoginWithIdp;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Auth\ResetPasswordProps;
+use App\Http\Inertia\SessionErrors;
 use App\Interfaces\SessionInvalidatorInterface;
 use App\Models\Tenant\User;
 use App\Services\IdpAccessVerificationService;
@@ -24,7 +26,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use Laravel\Pennant\Feature;
 
 class ResetPasswordController extends Controller
@@ -37,16 +40,19 @@ class ResetPasswordController extends Controller
         private readonly SignInCompleter $signInCompleter,
     ) {}
 
-    public function showForm(Request $request, string $token): RedirectResponse|View
+    public function showForm(Request $request, string $token): RedirectResponse|Response
     {
         if (Feature::for(tenant())->active(DelegateIdentityToIdp::class)) {
             return redirect()->route('login')->with('status', __('auth.password_managed_by_idp'));
         }
 
-        return view('tenant.auth.reset-password', [
-            'token' => $token,
-            'email' => $request->query('email', ''),
-        ]);
+        $email = $request->old('email', $request->query('email', ''));
+
+        return Inertia::render('Auth/Tenant/ResetPassword', new ResetPasswordProps(
+            token: $token,
+            email: is_string($email) ? $email : '',
+            errorMessages: SessionErrors::for('*'),
+        ));
     }
 
     public function reset(Request $request): RedirectResponse

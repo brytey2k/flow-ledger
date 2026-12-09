@@ -42,7 +42,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
  * @property \Illuminate\Support\Carbon|null $deleted_at
- * @property-read Branch $branch
+ * @property-read Branch|null $branch
  * @property-read Branch $operationalBranch
  *
  * @method static \Database\Factories\Tenant\UserFactory factory($count = null, $state = [])

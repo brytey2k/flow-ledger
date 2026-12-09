@@ -9,6 +9,7 @@ use App\Models\Tenant\WorkflowInstance;
 use App\Models\Tenant\WorkflowParallelGroup;
 use App\Models\Tenant\WorkflowStage;
 use App\Models\Tenant\WorkflowTemplate;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guest is redirected from create form', function () {
     $template = WorkflowTemplate::factory()->create();
@@ -52,10 +53,11 @@ test('create form returns ok with roles and parallel groups', function () {
     $response = $this->actingAs($this->user)
         ->get(route('workflow-templates.stages.create', $template));
 
-    $response->assertOk();
-    $response->assertViewHas('workflowTemplate');
-    $response->assertViewHas('roles');
-    $response->assertViewHas('parallelGroups');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/WorkflowStages/Create')
+        ->where('template.id', $template->id)
+        ->has('roles', Role::count())
+        ->has('parallelGroups', 1));
 });
 test('create form exposes existing group members for client side sync check', function () {
     $template = WorkflowTemplate::factory()->create();
@@ -70,13 +72,15 @@ test('create form exposes existing group members for client side sync check', fu
     $response = $this->actingAs($this->user)
         ->get(route('workflow-templates.stages.create', $template));
 
-    $response->assertViewHas('parallelGroupStages', fn(array $data) => $data[$group->id][0] === [
-        'id' => $existing->id,
-        'name' => 'Existing Sibling',
-        'display_order' => 4,
-    ]);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->where('parallelGroups.0.id', $group->id)
+        ->where('parallelGroups.0.stages', [[
+            'id' => $existing->id,
+            'name' => 'Existing Sibling',
+            'displayOrder' => 4,
+        ]]));
 });
-test('create page renders stage names with quotes safely in alpine data', function () {
+test('create page sends stage names with quotes intact', function () {
     $template = WorkflowTemplate::factory()->create();
     $group = WorkflowParallelGroup::factory()->create(['workflow_template_id' => $template->id]);
     WorkflowStage::factory()->create([
@@ -89,12 +93,8 @@ test('create page renders stage names with quotes safely in alpine data', functi
     $response = $this->actingAs($this->user)
         ->get(route('workflow-templates.stages.create', $template));
 
-    $response->assertOk();
-    $response->assertSee("x-data='workflowStageForm(", false);
-    preg_match('/x-data=\'workflowStageForm\((.*?), null\)\'/s', $response->getContent(), $matches);
-    expect($matches)->not->toBeEmpty();
-    $decoded = json_decode($matches[1], true);
-    expect($decoded[$group->id][0]['name'])->toBe('Manager\'s "Special" Review');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->where('parallelGroups.0.stages.0.name', 'Manager\'s "Special" Review'));
 });
 test('user can create stage with roles', function () {
     $template = WorkflowTemplate::factory()->create();
@@ -331,10 +331,46 @@ test('edit form returns ok with stage data', function () {
     $response = $this->actingAs($this->user)
         ->get(route('workflow-templates.stages.edit', [$template, $stage]));
 
-    $response->assertOk();
-    $response->assertViewHas('workflowTemplate');
-    $response->assertViewHas('workflowStage');
-    $response->assertViewHas('roles');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/WorkflowStages/Edit')
+        ->where('template.id', $template->id)
+        ->where('stage.id', $stage->id)
+        ->where('stage.name', $stage->name)
+        ->has('roles', Role::count()));
+});
+test('edit form fills its fields with the stage settings', function () {
+    $template = WorkflowTemplate::factory()->create();
+    $group = WorkflowParallelGroup::factory()->create(['workflow_template_id' => $template->id]);
+    $fallbackRole = Role::create(['name' => 'fallback_' . uniqid(), 'guard_name' => 'web']);
+    $stage = WorkflowStage::factory()->create([
+        'workflow_template_id' => $template->id,
+        'display_order' => 3,
+        'skip_below_amount' => 250,
+        'parallel_group_id' => $group->id,
+        'scope_to_department' => true,
+        'scope_to_branch' => false,
+        'allow_send_back' => false,
+        'allow_document_requests' => true,
+    ]);
+    $stage->roles()->attach($this->role->id);
+    $stage->fallbackRoles()->attach($fallbackRole->id);
+
+    $this->actingAs($this->user)
+        ->get(route('workflow-templates.stages.edit', [$template, $stage]))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->where('stage', [
+            'id' => $stage->id,
+            'name' => $stage->name,
+            'displayOrder' => 3,
+            'skipBelowAmount' => '250.00',
+            'parallelGroupId' => $group->id,
+            'roleIds' => [$this->role->id],
+            'fallbackRoleIds' => [$fallbackRole->id],
+            'scopeToDepartment' => true,
+            'scopeToBranch' => false,
+            'allowSendBack' => false,
+            'allowDocumentRequests' => true,
+        ]));
 });
 test('edit form exposes parallel group stages for client side sync check', function () {
     $template = WorkflowTemplate::factory()->create();
@@ -348,10 +384,11 @@ test('edit form exposes parallel group stages for client side sync check', funct
     $response = $this->actingAs($this->user)
         ->get(route('workflow-templates.stages.edit', [$template, $stage]));
 
-    $response->assertViewHas('parallelGroupStages', fn(array $data) => count($data[$group->id]) === 1
-        && $data[$group->id][0]['id'] === $stage->id);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->has('parallelGroups.0.stages', 1)
+        ->where('parallelGroups.0.stages.0.id', $stage->id));
 });
-test('edit page renders stage names with quotes safely in alpine data', function () {
+test('edit page sends stage names with quotes intact', function () {
     $template = WorkflowTemplate::factory()->create();
     $group = WorkflowParallelGroup::factory()->create(['workflow_template_id' => $template->id]);
     $stage = WorkflowStage::factory()->create([
@@ -364,12 +401,9 @@ test('edit page renders stage names with quotes safely in alpine data', function
     $response = $this->actingAs($this->user)
         ->get(route('workflow-templates.stages.edit', [$template, $stage]));
 
-    $response->assertOk();
-    $response->assertSee("x-data='workflowStageForm(", false);
-    preg_match('/x-data=\'workflowStageForm\((.*?), ' . $stage->id . '\)\'/s', $response->getContent(), $matches);
-    expect($matches)->not->toBeEmpty();
-    $decoded = json_decode($matches[1], true);
-    expect($decoded[$group->id][0]['name'])->toBe('Manager\'s "Special" Review');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->where('stage.name', 'Manager\'s "Special" Review')
+        ->where('parallelGroups.0.stages.0.name', 'Manager\'s "Special" Review'));
 });
 test('user can update stage and sync roles', function () {
     $template = WorkflowTemplate::factory()->create();

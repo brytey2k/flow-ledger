@@ -13,14 +13,16 @@ use Illuminate\Support\Facades\DB;
 class WorkflowActionRepository
 {
     /**
+     * @param array<int, int> $branchIds
      * @param string $dateFrom
      * @param string $dateTo
      *
      * @return EloquentCollection<int, WorkflowAction>
      */
-    public function workflowActionTotals(string $dateFrom, string $dateTo): EloquentCollection
+    public function workflowActionTotals(array $branchIds, string $dateFrom, string $dateTo): EloquentCollection
     {
         return WorkflowAction::with('user')
+            ->whereHas('instanceStage.instance', fn($query) => $query->whereIn('branch_id', $branchIds))
             ->where('created_at', '>=', Carbon::parse($dateFrom)->startOfDay())
             ->where('created_at', '<', Carbon::parse($dateTo)->startOfDay()->addDay())
             ->select('user_id', DB::raw('COUNT(*) as total_actions'))
@@ -30,14 +32,16 @@ class WorkflowActionRepository
     }
 
     /**
+     * @param array<int, int> $branchIds
      * @param string $dateFrom
      * @param string $dateTo
      *
      * @return EloquentCollection<int, WorkflowAction>
      */
-    public function workflowActionSentBackTotals(string $dateFrom, string $dateTo): EloquentCollection
+    public function workflowActionSentBackTotals(array $branchIds, string $dateFrom, string $dateTo): EloquentCollection
     {
         return WorkflowAction::with('user')
+            ->whereHas('instanceStage.instance', fn($query) => $query->whereIn('branch_id', $branchIds))
             ->where('action', 'sent_back')
             ->where('created_at', '>=', Carbon::parse($dateFrom)->startOfDay())
             ->where('created_at', '<', Carbon::parse($dateTo)->startOfDay()->addDay())
@@ -48,6 +52,7 @@ class WorkflowActionRepository
     }
 
     /**
+     * @param array<int, int> $branchIds
      * @param string $dateFrom
      * @param string $dateTo
      * @param ?string $action
@@ -55,8 +60,13 @@ class WorkflowActionRepository
      *
      * @return LengthAwarePaginator<int, WorkflowAction>
      */
-    public function auditTrail(string $dateFrom, string $dateTo, string|null $action, int $perPage = 50): LengthAwarePaginator
-    {
+    public function auditTrail(
+        array $branchIds,
+        string $dateFrom,
+        string $dateTo,
+        string|null $action,
+        int $perPage = 50,
+    ): LengthAwarePaginator {
         $start = Carbon::parse($dateFrom)->startOfDay();
         $endExclusive = Carbon::parse($dateTo)->startOfDay()->addDay();
 
@@ -65,6 +75,7 @@ class WorkflowActionRepository
             'instanceStage.stage',
             'instanceStage.instance.workflowable',
         ])
+            ->whereHas('instanceStage.instance', fn($query) => $query->whereIn('branch_id', $branchIds))
             ->where('created_at', '>=', $start)
             ->where('created_at', '<', $endExclusive)
             ->when($action, fn($query) => $query->where('action', $action))

@@ -6,6 +6,18 @@ return [
     'title' => 'Retirement Requests',
     'subtitle' => 'Advance retirement and expense reconciliation',
     'all' => 'All Retirements',
+    'search_placeholder' => 'Search retirement ID, advance ID, or staff…',
+    'count' => '{1} :count Retirement|[0,*] :count Retirements',
+    'items_count' => '{1} :count item|[0,*] :count items',
+    'files_count' => '{1} :count file|[0,*] :count files',
+    'statuses' => [
+        'draft' => 'Draft',
+        'in_workflow' => 'In Workflow',
+        'approved' => 'Approved',
+        'settled' => 'Settled',
+        'sent_back' => 'Sent Back',
+        'cancelled' => 'Cancelled',
+    ],
 
     'create' => [
         'title' => 'Retire Request #:id',
@@ -14,6 +26,8 @@ return [
     ],
 
     'show' => [
+        'settlement_notes_placeholder' => 'e.g. Cheque #1234 issued...',
+        'upload_hint' => 'PDF, JPG, PNG, Word, Excel — max 10MB',
         'title' => 'Retirement #:id',
         'for_advance' => 'For Advance',
         'back' => 'Back to Retirements',
@@ -31,6 +45,8 @@ return [
     ],
 
     'fields' => [
+        'select' => 'Select…',
+        'amount' => 'Amount',
         'advance_summary' => 'Advance Summary',
         'advance_amount' => 'Advance Amount',
         'expenditure_items' => 'Expenditure Items',
@@ -64,6 +80,7 @@ return [
     ],
 
     'buttons' => [
+        'remove_item' => 'Remove item',
         'save_draft' => 'Save as Draft',
         'save_changes' => 'Save Changes',
         'submit' => 'Submit for Approval',
@@ -80,6 +97,8 @@ return [
     ],
 
     'timeline' => [
+        'by' => 'by :name',
+        'unknown_user' => 'Unknown',
         'created_draft' => 'Created as draft',
         'submitted' => 'Submitted for approval',
         'fully_approved' => 'Fully approved',

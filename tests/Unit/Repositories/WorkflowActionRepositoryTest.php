@@ -24,6 +24,7 @@ function makeInstanceStage(): WorkflowInstanceStage
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -39,7 +40,7 @@ test('workflow action totals returns collection', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->workflowActionTotals($dateFrom, $dateTo);
+    $result = $this->repository->workflowActionTotals([test()->branch->id], $dateFrom, $dateTo);
 
     expect($result)->toBeInstanceOf(Illuminate\Database\Eloquent\Collection::class);
 });
@@ -65,7 +66,7 @@ test('workflow action totals groups by user', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->workflowActionTotals($dateFrom, $dateTo);
+    $result = $this->repository->workflowActionTotals([test()->branch->id], $dateFrom, $dateTo);
 
     expect($result->toArray())->toHaveKey($this->user->id);
 });
@@ -91,7 +92,7 @@ test('workflow action totals counts actions correctly', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->workflowActionTotals($dateFrom, $dateTo);
+    $result = $this->repository->workflowActionTotals([test()->branch->id], $dateFrom, $dateTo);
 
     $userRow = $result->get($this->user->id);
     expect($userRow)->not->toBeNull();
@@ -112,7 +113,7 @@ test('workflow action totals excludes actions outside date range', function () {
     $dateFrom = now()->subYear()->startOfYear()->subDay()->toDateTimeString();
     $dateTo = now()->subYear()->startOfYear()->subDay()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->workflowActionTotals($dateFrom, $dateTo);
+    $result = $this->repository->workflowActionTotals([test()->branch->id], $dateFrom, $dateTo);
 
     $this->assertArrayNotHasKey($this->user->id, $result->toArray());
 });
@@ -120,7 +121,7 @@ test('workflow action sent back totals returns collection', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->workflowActionSentBackTotals($dateFrom, $dateTo);
+    $result = $this->repository->workflowActionSentBackTotals([test()->branch->id], $dateFrom, $dateTo);
 
     expect($result)->toBeInstanceOf(Illuminate\Database\Eloquent\Collection::class);
 });
@@ -146,7 +147,7 @@ test('workflow action sent back totals counts only sent back actions', function 
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->workflowActionSentBackTotals($dateFrom, $dateTo);
+    $result = $this->repository->workflowActionSentBackTotals([test()->branch->id], $dateFrom, $dateTo);
 
     $userRow = $result->get($this->user->id);
     expect($userRow)->not->toBeNull();
@@ -166,7 +167,7 @@ test('workflow action sent back totals excludes non sent back actions', function
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->workflowActionSentBackTotals($dateFrom, $dateTo);
+    $result = $this->repository->workflowActionSentBackTotals([test()->branch->id], $dateFrom, $dateTo);
 
     $this->assertArrayNotHasKey($this->user->id, $result->toArray());
 });
@@ -174,7 +175,7 @@ test('audit trail returns paginator', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->auditTrail($dateFrom, $dateTo, null);
+    $result = $this->repository->auditTrail([test()->branch->id], $dateFrom, $dateTo, null);
 
     expect($result)->toBeInstanceOf(Illuminate\Contracts\Pagination\LengthAwarePaginator::class);
 });
@@ -192,7 +193,7 @@ test('audit trail returns actions within date range', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->auditTrail($dateFrom, $dateTo, null);
+    $result = $this->repository->auditTrail([test()->branch->id], $dateFrom, $dateTo, null);
 
     expect($result->total())->toBeGreaterThan(0);
 });
@@ -218,7 +219,7 @@ test('audit trail filters by action type', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->auditTrail($dateFrom, $dateTo, 'sent_back');
+    $result = $this->repository->auditTrail([test()->branch->id], $dateFrom, $dateTo, 'sent_back');
 
     $actions = $result->items();
     foreach ($actions as $action) {
@@ -242,7 +243,7 @@ test('audit trail excludes actions outside date range', function () {
     $dateFrom = $pastDate->copy()->subDay()->toDateTimeString();
     $dateTo = $pastDate->copy()->subDay()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->auditTrail($dateFrom, $dateTo, null);
+    $result = $this->repository->auditTrail([test()->branch->id], $dateFrom, $dateTo, null);
 
     expect($result->total())->toBe(0);
 });
@@ -250,7 +251,7 @@ test('audit trail per page parameter is respected', function () {
     $dateFrom = now()->startOfDay()->toDateTimeString();
     $dateTo = now()->endOfDay()->toDateTimeString();
 
-    $result = $this->repository->auditTrail($dateFrom, $dateTo, null, 10);
+    $result = $this->repository->auditTrail([test()->branch->id], $dateFrom, $dateTo, null, 10);
 
     expect($result->perPage())->toBe(10);
 });

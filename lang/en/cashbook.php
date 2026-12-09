@@ -67,4 +67,7 @@ return [
     ],
 
     'confirm_delete' => 'Delete this receipt?',
+
+    'entries_count' => '{1} :count Entry|[0,*] :count Entries',
+    'branches_count' => '{1} :count Branch|[0,*] :count Branches',
 ];

@@ -15,6 +15,7 @@ use App\Models\Tenant\WorkflowStage;
 use App\Models\Tenant\WorkflowTemplate;
 use App\Services\PaymentRequestService;
 use App\Services\WorkflowTemplateVersioningService;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function submitRequestWithTemplate(): array
 {
@@ -70,15 +71,76 @@ test('index shows active stages for user role', function () {
 
     $response = $this->actingAs($this->user)->get(route('approvals.index'));
 
-    $response->assertOk();
-    $response->assertViewIs('tenant.approvals.index');
-    $response->assertViewHas('instanceStages');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Approvals/Index')
+        ->has('items', 1)
+        ->where('pagination.total', 1)
+        ->where('referrals', []));
+});
+test('index lists each waiting request with its staff, amount and stage', function () {
+    [$paymentRequest, $instanceStage] = submitRequestWithTemplate();
+    $paymentRequest->load(['staff', 'currency']);
+
+    $this->actingAs($this->user)
+        ->get(route('approvals.index'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('items.0.instanceStageId', $instanceStage->id)
+            ->where('items.0.requestId', $paymentRequest->id)
+            ->where('items.0.staffName', $paymentRequest->staff?->full_name)
+            ->where('items.0.type', 'advance')
+            ->where('items.0.currencySymbol', $paymentRequest->currency->symbol ?? '')
+            ->where('items.0.totalAmount', number_format((float) $paymentRequest->total_amount, 2))
+            ->where('items.0.stageName', $instanceStage->stage->name));
+});
+test('index and review screen show a retirement at the amount it spent', function () {
+    $template = WorkflowTemplate::factory()->create(['type' => 'retirement']);
+    $stage = WorkflowStage::factory()->create(['workflow_template_id' => $template->id, 'display_order' => 1]);
+    $stage->roles()->attach($this->role->id);
+    $advance = PaymentRequest::factory()->advance()->create(['branch_id' => $this->branch->id, 'status' => 'disbursed', 'total_amount' => 900]);
+    $retirement = App\Models\Tenant\RetirementRequest::factory()->create([
+        'payment_request_id' => $advance->id,
+        'status' => 'in_workflow',
+        'total_amount_expended' => 640.5,
+    ]);
+    $instance = WorkflowInstance::create([
+        'workflow_template_id' => $template->id,
+        'workflowable_type' => App\Models\Tenant\RetirementRequest::class,
+        'workflowable_id' => $retirement->id,
+        'status' => 'in_progress',
+        'branch_id' => $this->branch->id,
+    ]);
+    $instanceStage = WorkflowInstanceStage::create([
+        'workflow_instance_id' => $instance->id,
+        'workflow_stage_id' => $stage->id,
+        'status' => 'active',
+        'approver_pool' => 'primary',
+        'started_at' => now(),
+    ]);
+
+    $this->actingAs($this->user)
+        ->get(route('approvals.index'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('items.0.type', 'retirement')
+            ->where('items.0.totalAmount', '640.50'));
+
+    $this->actingAs($this->user)
+        ->get(route('approvals.show', $instanceStage))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('request.totalAmount', '640.50')
+            ->where('request.retiredRequest.id', $advance->id)
+            ->where('request.retiredRequest.totalAmount', '900.00')
+            ->where('request.url', route('retirement-requests.show', $retirement)));
 });
 test('index shows empty state when nothing pending', function () {
     $response = $this->actingAs($this->user)->get(route('approvals.index'));
 
-    $response->assertOk();
-    $response->assertSee('All caught up');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Approvals/Index')
+        ->where('items', [])
+        ->where('pagination.total', 0));
 });
 test('index excludes branch scoped stage when user branch does not match', function () {
     $template = WorkflowTemplate::factory()->advance()->create();
@@ -102,7 +164,7 @@ test('index excludes branch scoped stage when user branch does not match', funct
     $response = $this->actingAs($this->user)->get(route('approvals.index'));
 
     $response->assertOk();
-    expect($response->viewData('instanceStages'))->toHaveCount(0);
+    expect($response->inertiaProps('items'))->toHaveCount(0);
 });
 test('index includes branch scoped stage when user branch matches', function () {
     $template = WorkflowTemplate::factory()->advance()->create();
@@ -125,7 +187,7 @@ test('index includes branch scoped stage when user branch matches', function () 
     $response = $this->actingAs($this->user)->get(route('approvals.index'));
 
     $response->assertOk();
-    expect($response->viewData('instanceStages'))->toHaveCount(1);
+    expect($response->inertiaProps('items'))->toHaveCount(1);
 });
 test('index excludes department scoped stage when user department does not match', function () {
     $template = WorkflowTemplate::factory()->advance()->create();
@@ -154,7 +216,7 @@ test('index excludes department scoped stage when user department does not match
     $response = $this->actingAs($this->user)->get(route('approvals.index'));
 
     $response->assertOk();
-    expect($response->viewData('instanceStages'))->toHaveCount(0);
+    expect($response->inertiaProps('items'))->toHaveCount(0);
 });
 test('index includes department scoped stage when user department matches', function () {
     $template = WorkflowTemplate::factory()->advance()->create();
@@ -182,7 +244,7 @@ test('index includes department scoped stage when user department matches', func
     $response = $this->actingAs($this->user)->get(route('approvals.index'));
 
     $response->assertOk();
-    expect($response->viewData('instanceStages'))->toHaveCount(1);
+    expect($response->inertiaProps('items'))->toHaveCount(1);
 });
 test('index excludes branch scoped stage for user without staff profile', function () {
     $template = WorkflowTemplate::factory()->advance()->create();
@@ -203,7 +265,7 @@ test('index excludes branch scoped stage for user without staff profile', functi
     $response = $this->actingAs($this->user)->get(route('approvals.index'));
 
     $response->assertOk();
-    expect($response->viewData('instanceStages'))->toHaveCount(0);
+    expect($response->inertiaProps('items'))->toHaveCount(0);
 });
 test('index excludes department scoped stage for user without staff profile', function () {
     $template = WorkflowTemplate::factory()->advance()->create();
@@ -229,7 +291,7 @@ test('index excludes department scoped stage for user without staff profile', fu
     $response = $this->actingAs($this->user)->get(route('approvals.index'));
 
     $response->assertOk();
-    expect($response->viewData('instanceStages'))->toHaveCount(0);
+    expect($response->inertiaProps('items'))->toHaveCount(0);
 });
 test('workflow administrator can retry a blocked stage after adding a fallback approver', function () {
     $template = WorkflowTemplate::factory()->advance()->create();
@@ -299,28 +361,36 @@ test('workflow administrator can recover a pinned stage and prepare the main wor
     $this->actingAs($this->user)
         ->get(route('payment-requests.show', $paymentRequest))
         ->assertOk()
-        ->assertSee(__('workflows.separation.template_repair_required_heading'))
-        ->assertSee(__('workflows.separation.recovery_approvers', ['roles' => $recoveryRole->name]))
-        ->assertSee(trans_choice('workflows.separation.eligible_approver_count', 1, ['count' => 1]))
-        ->assertSee(__('workflows.separation.you_cannot_act'))
-        ->assertSee(route('approvals.eligible-approvers', $instanceStage), false)
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/PaymentRequests/Show')
+            ->where('stages.0.id', $instanceStage->id)
+            ->where('stages.0.templateRepairRoles', [['id' => $recoveryRole->id, 'name' => $recoveryRole->name]])
+            ->where('stages.0.recoveryRoleNames', [$recoveryRole->name])
+            ->where('stages.0.eligibility.isFallback', true)
+            ->where('stages.0.eligibility.eligibleCount', 1)
+            ->where('stages.0.eligibility.canCurrentUserAct', false)
+            ->where('can.workflowStages.editWorkflowTemplate', true))
         ->assertDontSee($eligibleApprover->email);
 
     $this->actingAs($this->user)
         ->get(route('approvals.eligible-approvers', [$instanceStage, 'q' => 'Eligible']))
         ->assertOk()
-        ->assertViewIs('tenant.approvals.eligible-approvers')
-        ->assertViewHas('eligibleApprovers', fn($approvers) => $approvers->total() === 1
-            && $approvers->perPage() === 25
-            && $approvers->first()->is($eligibleApprover))
-        ->assertSee($eligibleApprover->name)
-        ->assertSee($eligibleApprover->email);
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Approvals/EligibleApprovers')
+            ->where('instanceStageId', $instanceStage->id)
+            ->where('requestUrl', route('payment-requests.show', $paymentRequest))
+            ->where('search', 'Eligible')
+            ->where('eligibleApproverCount', 1)
+            ->where('pagination.total', 1)
+            ->where('pagination.perPage', 25)
+            ->where('approvers', [['id' => $eligibleApprover->id, 'name' => $eligibleApprover->name, 'email' => $eligibleApprover->email]]));
 
     $this->actingAs($this->user)
         ->get(route('approvals.eligible-approvers', [$instanceStage, 'q' => 'Nobody']))
         ->assertOk()
-        ->assertSee(__('workflows.separation.no_eligible_approvers'))
-        ->assertDontSee($eligibleApprover->email);
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('search', 'Nobody')
+            ->where('approvers', []));
 
     $this->actingAs($this->user)
         ->post(route('approvals.recovery.template', $instanceStage), ['role_id' => $recoveryRole->id])
@@ -335,6 +405,12 @@ test('workflow administrator can recover a pinned stage and prepare the main wor
         'prepared_workflow_template_id' => $fork->newTemplate->id,
         'template_repair_status' => 'draft',
     ]);
+    $this->actingAs($this->user)
+        ->get(route('payment-requests.show', $paymentRequest))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('stages.0.templateRepairRoles', [])
+            ->where('stages.0.draftTemplateId', $fork->newTemplate->id));
 
     app(WorkflowTemplateVersioningService::class)->publish($fork->newTemplate);
 
@@ -347,7 +423,10 @@ test('workflow administrator can recover a pinned stage and prepare the main wor
     $this->actingAs($this->user)
         ->get(route('payment-requests.show', $paymentRequest))
         ->assertOk()
-        ->assertSee(__('workflows.separation.template_repair_complete_heading'));
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('stages.0.recoveryRoleNames', [$recoveryRole->name])
+            ->where('stages.0.templateRepairRoles', [])
+            ->where('stages.0.draftTemplateId', null));
 
     $futureRequest = PaymentRequest::factory()->advance()->create([
         'branch_id' => $this->branch->id,
@@ -424,25 +503,32 @@ test('review screen renders for eligible approver', function () {
 
     $response = $this->actingAs($this->user)->get(route('approvals.show', $instanceStage));
 
-    $response->assertOk();
-    $response->assertViewIs('tenant.approvals.show');
-    $response->assertViewHas('instanceStage');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Approvals/Show')
+        ->where('stage.id', $instanceStage->id)
+        ->where('stage.name', $instanceStage->stage->name)
+        ->where('documentRequest', null)
+        ->has('progress', 1)
+        ->where('progress.0.isCurrent', true)
+        ->where('progress.0.status', 'active')
+        ->where('can.cancelDocumentRequest', true));
 });
 test('review screen shows workflow version badge', function () {
     [, $instanceStage] = submitRequestWithTemplate();
 
     $response = $this->actingAs($this->user)->get(route('approvals.show', $instanceStage));
 
-    $response->assertOk();
-    $response->assertSee("Version {$instanceStage->instance->template->version}");
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->where('stage.templateVersion', $instanceStage->instance->template->version));
 });
 test('review screen shows action form when stage is active', function () {
     [, $instanceStage] = submitRequestWithTemplate();
 
     $response = $this->actingAs($this->user)->get(route('approvals.show', $instanceStage));
 
-    $response->assertOk();
-    $response->assertSee('id="approval-form"', false);
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->where('stage.isActive', true)
+        ->where('documentRequest', null));
 });
 test('review screen hides action form when stage already resolved', function () {
     [, $instanceStage] = submitRequestWithTemplate();
@@ -450,9 +536,7 @@ test('review screen hides action form when stage already resolved', function () 
 
     $response = $this->actingAs($this->user)->get(route('approvals.show', $instanceStage));
 
-    $response->assertOk();
-    $response->assertDontSee('id="approval-form"', false);
-    $response->assertSee(__('approvals.show.already_resolved_heading'));
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page->where('stage.isActive', false));
 });
 test('review screen hides send back button when the stage disallows it', function () {
     [, $instanceStage] = submitRequestWithTemplate();
@@ -460,16 +544,14 @@ test('review screen hides send back button when the stage disallows it', functio
 
     $response = $this->actingAs($this->user)->get(route('approvals.show', $instanceStage));
 
-    $response->assertOk();
-    $response->assertDontSee(__('common.send_back'));
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page->where('stage.allowSendBack', false));
 });
 test('review screen shows send back button when the stage allows it', function () {
     [, $instanceStage] = submitRequestWithTemplate();
 
     $response = $this->actingAs($this->user)->get(route('approvals.show', $instanceStage));
 
-    $response->assertOk();
-    $response->assertSee(__('common.send_back'));
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page->where('stage.allowSendBack', true));
 });
 test('sending back against a stage that disallows it redirects with an error and makes no change', function () {
     [, $instanceStage] = submitRequestWithTemplate();
@@ -593,4 +675,30 @@ test('user whose role is not on stage cannot act', function () {
     ]);
 
     $response->assertForbidden();
+});
+test('recovery form offers only the roles not already on the blocked stage', function () {
+    $template = WorkflowTemplate::factory()->advance()->create(['name' => 'Advance Approval']);
+    $stage = WorkflowStage::factory()->create([
+        'workflow_template_id' => $template->id,
+        'name' => 'Line Manager',
+        'display_order' => 1,
+    ]);
+    $stage->roles()->attach($this->role->id);
+    $paymentRequest = PaymentRequest::factory()->advance()->create(['branch_id' => $this->branch->id, 'status' => 'draft']);
+    app(PaymentRequestService::class)->submit($paymentRequest, $this->user);
+    $instanceStage = WorkflowInstanceStage::latest()->firstOrFail();
+    expect($instanceStage->status)->toBe('blocked');
+    $otherRole = Role::create(['name' => 'recovery_option_' . uniqid(), 'guard_name' => 'web']);
+
+    $this->actingAs($this->user)
+        ->get(route('approvals.recovery.create', $instanceStage))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Approvals/Recovery')
+            ->where('instanceStageId', $instanceStage->id)
+            ->where('requestUrl', route('payment-requests.show', $paymentRequest))
+            ->where('workflowName', 'Advance Approval')
+            ->where('stageName', 'Line Manager')
+            ->where('roles', fn($roles) => collect($roles)->pluck('value')->contains((string) $otherRole->id)
+                && ! collect($roles)->pluck('value')->contains((string) $this->role->id)));
 });

@@ -5,6 +5,15 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Landlord;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Landlord\IdpTenantOptionData;
+use App\Http\Inertia\Data\Landlord\ImpersonationUserData;
+use App\Http\Inertia\Data\Landlord\LandlordTenantData;
+use App\Http\Inertia\Data\Landlord\TenantCreateProps;
+use App\Http\Inertia\Data\Landlord\TenantEditProps;
+use App\Http\Inertia\Data\Landlord\TenantRowData;
+use App\Http\Inertia\Data\Landlord\TenantSelectUserProps;
+use App\Http\Inertia\Data\Landlord\TenantsIndexProps;
+use App\Http\Inertia\Data\PaginationData;
 use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Landlord\PostImpersonateTenantRequest;
@@ -20,17 +29,19 @@ use App\Services\TenantResetService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use Stancl\Tenancy\Jobs\DeleteDatabase;
 use Throwable;
 
 class TenantsController extends Controller
 {
-    public function index(IndexFilterRequest $request, IdpTenantService $idpTenantService): View
+    public function index(IndexFilterRequest $request, IdpTenantService $idpTenantService): Response
     {
         $filters = $request->filters();
         $search = $filters['q'] ?? null;
         $status = $filters['status'] ?? null;
+        /** @var \Illuminate\Database\Eloquent\Collection<int, Tenant> $tenants */
         $tenants = Tenant::with('domains')
             ->when($search, fn($query) => $query->where(
                 fn($query) => $query->where('id', 'ilike', "%{$search}%")
@@ -41,20 +52,22 @@ class TenantsController extends Controller
             ->get();
 
         if ($status !== null) {
-            $tenants = $tenants->filter(function ($tenant) use ($status): bool {
-                assert($tenant instanceof Tenant);
-
-                return $tenant->isSuspended() === ($status === 'suspended');
-            })->values();
+            $tenants = $tenants->filter(fn(Tenant $tenant): bool => $tenant->isSuspended() === ($status === 'suspended'))->values();
         }
         $idpTenantNames = $this->fetchIdpTenantNames($idpTenantService);
 
-        return view('landlord.tenants.index', compact('tenants', 'idpTenantNames', 'filters'));
+        return Inertia::render('Landlord/Tenants/Index', new TenantsIndexProps(
+            tenants: array_values($tenants->map(static fn(Tenant $tenant): TenantRowData => TenantRowData::fromModel($tenant, $idpTenantNames))->all()),
+            query: $search,
+            status: $status,
+        ));
     }
 
-    public function create(IdpTenantService $idpTenantService): View
+    public function create(IdpTenantService $idpTenantService): Response
     {
-        return view('landlord.tenants.create', ['idpTenants' => $this->fetchIdpTenants($idpTenantService)]);
+        return Inertia::render('Landlord/Tenants/Create', new TenantCreateProps(
+            idpTenants: IdpTenantOptionData::listOf($this->fetchIdpTenants($idpTenantService)),
+        ));
     }
 
     public function store(TenantCreateRequest $request, NewTenantSetupService $service): RedirectResponse
@@ -75,12 +88,17 @@ class TenantsController extends Controller
             ->with('success', __('flash.tenants.created'));
     }
 
-    public function edit(Tenant $tenant, IdpTenantService $idpTenantService): View
+    public function edit(Tenant $tenant, IdpTenantService $idpTenantService): Response
     {
-        return view('landlord.tenants.edit', [
-            'tenant' => $tenant,
-            'idpTenants' => $this->fetchIdpTenants($idpTenantService),
-        ]);
+        $name = $tenant->getAttribute('name');
+        $idpTenantId = $tenant->getAttribute('idp_tenant_id');
+
+        return Inertia::render('Landlord/Tenants/Edit', new TenantEditProps(
+            id: $tenant->tenantId(),
+            name: is_scalar($name) ? (string) $name : '',
+            idpTenantId: is_scalar($idpTenantId) && (string) $idpTenantId !== '' ? (string) $idpTenantId : null,
+            idpTenants: IdpTenantOptionData::listOf($this->fetchIdpTenants($idpTenantService)),
+        ));
     }
 
     public function update(TenantUpdateRequest $request, Tenant $tenant): RedirectResponse
@@ -188,7 +206,7 @@ class TenantsController extends Controller
             ->with('success', __('flash.tenants.deleted'));
     }
 
-    public function selectUser(Tenant $tenant, Request $request, TenantImpersonationService $impersonationService): View
+    public function selectUser(Tenant $tenant, Request $request, TenantImpersonationService $impersonationService): Response
     {
         $tenant->loadMissing('domains');
         $page = (int) $request->query('page', 1);
@@ -199,7 +217,12 @@ class TenantsController extends Controller
             AddSecurityHeaders::allowFormsTo($request, $tenant->primary_domain_hostname);
         }
 
-        return view('landlord.tenants.select-user', compact('tenant', 'users'));
+        return Inertia::render('Landlord/Tenants/SelectUser', new TenantSelectUserProps(
+            tenant: LandlordTenantData::fromModel($tenant),
+            users: array_values(array_map(ImpersonationUserData::fromModel(...), $users->items())),
+            pagination: PaginationData::fromPaginator($users),
+            csrfToken: (string) csrf_token(),
+        ));
     }
 
     public function users(Tenant $tenant, Request $request, TenantImpersonationService $impersonationService): JsonResponse
@@ -220,11 +243,11 @@ class TenantsController extends Controller
         $user = $impersonationService->findTenantUser($tenant, $userIdentifier);
 
         if ($user === null) {
-            return back()->withInput()->with('error', 'User not found in this tenant.');
+            return back()->withInput()->with('error', __('flash.landlord.impersonate_user_not_found'));
         }
 
         if (! $tenant->domains()->exists()) {
-            return back()->withInput()->with('error', 'Tenant has no domain configured.');
+            return back()->withInput()->with('error', __('flash.landlord.impersonate_no_domain'));
         }
 
         // The primary address, as single sign-on uses, and the one selectUser() lets this redirect reach.

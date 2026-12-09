@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Tenant\DashboardProps;
+use App\Models\Tenant\User;
 use App\Services\DashboardAnalyticsService;
-use Illuminate\View\View;
+use Carbon\CarbonImmutable;
+use Illuminate\Container\Attributes\CurrentUser;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class DashboardController extends Controller
 {
@@ -14,15 +19,11 @@ class DashboardController extends Controller
         private readonly DashboardAnalyticsService $dashboardAnalyticsService,
     ) {}
 
-    public function index(): View
+    public function index(#[CurrentUser] User $user): Response
     {
-        $user = auth()->user();
-        assert($user instanceof \App\Models\Tenant\User);
-        $dashboard = $this->dashboardAnalyticsService->payloadForUser($user);
-
-        return view('tenant.dashboard.index', [
-            'dashboard' => $dashboard,
-            'lowCashBranches' => $dashboard['insights']['low_cash_branches'],
-        ]);
+        return Inertia::render('Tenant/Dashboard/Index', DashboardProps::fromPayload(
+            $this->dashboardAnalyticsService->payloadForUser($user),
+            CarbonImmutable::now(),
+        ));
     }
 }

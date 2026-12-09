@@ -11,13 +11,14 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Pennant\Feature;
 
 test('forgot password form renders', function () {
     $response = $this->get(route('password.request'));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.auth.forgot-password');
+    $response->assertInertia(fn(Assert $page) => $page->component('Auth/Tenant/ForgotPassword')->where('errorMessages', []));
 });
 test('reset link sent for valid email', function () {
     Notification::fake();
@@ -68,11 +69,14 @@ test('reset link not sent when identity delegated to idp', function () {
 test('reset password form renders with token', function () {
     $token = Password::createToken($this->user);
 
-    $response = $this->get(route('password.reset', ['token' => $token]));
+    $response = $this->get(route('password.reset', ['token' => $token, 'email' => $this->user->email]));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.auth.reset-password');
-    $response->assertViewHas('token', $token);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Auth/Tenant/ResetPassword')
+        ->where('token', $token)
+        ->where('email', $this->user->email)
+        ->where('errorMessages', []));
 });
 test('reset password form redirects to login when identity delegated to idp', function () {
     Feature::for($this->tenant)->activate(DelegateIdentityToIdp::class);
@@ -82,6 +86,16 @@ test('reset password form redirects to login when identity delegated to idp', fu
 
     $response->assertRedirect(route('login'));
     $response->assertSessionHas('status');
+});
+test('the sign-in page shows why a reset link sent the person there', function () {
+    Feature::for($this->tenant)->activate(DelegateIdentityToIdp::class);
+    $token = Password::createToken($this->user);
+
+    $this->followingRedirects()
+        ->get(route('password.reset', ['token' => $token]))
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Auth/Tenant/Login')
+            ->where('flash', [['type' => 'success', 'title' => null, 'messages' => [__('auth.password_managed_by_idp')]]]));
 });
 test('password reset succeeds and logs in', function () {
     $token = Password::createToken($this->user);

@@ -198,4 +198,12 @@ return [
         'changed' => 'Votre mot de passe a été modifié avec succès.',
     ],
     'and_more_count' => 'et :count de plus',
+    'landlord' => [
+        'role_permissions_updated' => 'Les permissions du rôle ont été mises à jour.',
+        'user_roles_updated' => 'Les rôles de l’utilisateur ont été mis à jour.',
+        'user_permissions_updated' => 'Les permissions de l’utilisateur ont été mises à jour.',
+        'overview_refreshing' => '{1} Actualisation de :count client. Rechargez dans un instant.|[0,*] Actualisation de :count clients. Rechargez dans un instant.',
+        'impersonate_user_not_found' => 'Utilisateur introuvable dans ce locataire.',
+        'impersonate_no_domain' => 'Aucun domaine n’est configuré pour ce locataire.',
+    ],
 ];

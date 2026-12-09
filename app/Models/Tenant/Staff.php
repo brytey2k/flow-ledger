@@ -22,8 +22,8 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property \Illuminate\Support\Carbon|null $deleted_at
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
- * @property-read Department $department
- * @property-read Position $position
+ * @property-read Department|null $department
+ * @property-read Position|null $position
  * @property-read User|null $user
  * @property-read Branch|null $branch
  */

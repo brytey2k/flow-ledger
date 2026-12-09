@@ -6,31 +6,45 @@ namespace App\Http\Controllers\Web\Landlord;
 
 use App\Enums\FeatureFlag;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Landlord\FeatureFlagData;
+use App\Http\Inertia\Data\Landlord\FeatureFlagsOverviewProps;
+use App\Http\Inertia\Data\Landlord\FeatureFlagTenantData;
+use App\Http\Inertia\Data\Landlord\LandlordTenantData;
+use App\Http\Inertia\Data\Landlord\TenantFeatureFlagsProps;
 use App\Http\Requests\Landlord\BulkFeatureFlagUpdateRequest;
 use App\Http\Requests\Landlord\TenantFeatureFlagUpdateRequest;
 use App\Interfaces\FeatureFlagServiceInterface;
 use App\Models\Tenant;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class TenantFeatureFlagsController extends Controller
 {
     public function __construct(private readonly FeatureFlagServiceInterface $featureFlagService) {}
 
-    public function overview(): View
+    public function overview(): Response
     {
+        /** @var \Illuminate\Database\Eloquent\Collection<int, Tenant> $tenants */
         $tenants = Tenant::with('domains')->orderBy('id')->get();
-        $flagDefinitions = FeatureFlag::cases();
 
-        return view('landlord.feature-flags.index', compact('tenants', 'flagDefinitions'));
+        return Inertia::render('Landlord/FeatureFlags/Index', new FeatureFlagsOverviewProps(
+            flags: array_map(static fn(FeatureFlag $flag): FeatureFlagData => FeatureFlagData::fromEnum($flag), FeatureFlag::cases()),
+            tenants: array_values($tenants->map(FeatureFlagTenantData::fromModel(...))->all()),
+        ));
     }
 
-    public function index(Tenant $tenant): View
+    public function index(Tenant $tenant): Response
     {
         $flags = $this->featureFlagService->getAll($tenant);
-        $flagDefinitions = FeatureFlag::cases();
 
-        return view('landlord.tenants.feature-flags.index', compact('tenant', 'flags', 'flagDefinitions'));
+        return Inertia::render('Landlord/Tenants/FeatureFlags', new TenantFeatureFlagsProps(
+            tenant: LandlordTenantData::fromModel($tenant),
+            flags: array_map(
+                static fn(FeatureFlag $flag): FeatureFlagData => FeatureFlagData::fromEnum($flag, (bool) ($flags[$flag->value] ?? false)),
+                FeatureFlag::cases(),
+            ),
+        ));
     }
 
     public function update(TenantFeatureFlagUpdateRequest $request, Tenant $tenant): RedirectResponse

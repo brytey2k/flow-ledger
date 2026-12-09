@@ -6,6 +6,21 @@ namespace App\Http\Controllers\Web\Tenant;
 
 use App\Exceptions\SendBackNotAllowedException;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\OptionData;
+use App\Http\Inertia\Data\PaginationData;
+use App\Http\Inertia\Data\Tenant\ApprovalAbilities;
+use App\Http\Inertia\Data\Tenant\ApprovalActionData;
+use App\Http\Inertia\Data\Tenant\ApprovalDocumentRequestData;
+use App\Http\Inertia\Data\Tenant\ApprovalInboxItemData;
+use App\Http\Inertia\Data\Tenant\ApprovalProgressStageData;
+use App\Http\Inertia\Data\Tenant\ApprovalRecoveryProps;
+use App\Http\Inertia\Data\Tenant\ApprovalReferralData;
+use App\Http\Inertia\Data\Tenant\ApprovalRequestData;
+use App\Http\Inertia\Data\Tenant\ApprovalShowProps;
+use App\Http\Inertia\Data\Tenant\ApprovalsIndexProps;
+use App\Http\Inertia\Data\Tenant\ApprovalStageData;
+use App\Http\Inertia\Data\Tenant\EligibleApproverData;
+use App\Http\Inertia\Data\Tenant\EligibleApproversProps;
 use App\Http\Requests\Tenant\ApprovalActionRequest;
 use App\Http\Requests\Tenant\EligibleApproversRequest;
 use App\Http\Requests\Tenant\WorkflowStageRecoveryRequest;
@@ -16,6 +31,7 @@ use App\Models\Tenant\RetirementRequest;
 use App\Models\Tenant\User;
 use App\Models\Tenant\WorkflowInstanceStage;
 use App\Models\Tenant\WorkflowStage;
+use App\Models\Tenant\WorkflowTemplate;
 use App\Repositories\RoleRepository;
 use App\Repositories\WorkflowInstanceRepository;
 use App\Services\BranchScopeService;
@@ -25,7 +41,8 @@ use App\Services\WorkflowEngineService;
 use App\Services\WorkflowStageRecoveryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class WorkflowApprovalsController extends Controller
 {
@@ -39,17 +56,21 @@ class WorkflowApprovalsController extends Controller
         private readonly WorkflowDocumentRequestService $documentRequests,
     ) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): Response
     {
         /** @var User $user */
         $user = $request->user();
         $instanceStages = $this->repository->activeStagesForUser($user);
         $actionableReferrals = $this->documentRequests->actionableReferrals($user);
 
-        return view('tenant.approvals.index', compact('instanceStages', 'actionableReferrals'));
+        return Inertia::render('Tenant/Approvals/Index', new ApprovalsIndexProps(
+            referrals: array_values($actionableReferrals->map(ApprovalReferralData::fromModel(...))->all()),
+            items: array_values(array_map(ApprovalInboxItemData::fromModel(...), $instanceStages->items())),
+            pagination: PaginationData::fromPaginator($instanceStages),
+        ));
     }
 
-    public function show(WorkflowInstanceStage $instanceStage): View
+    public function show(WorkflowInstanceStage $instanceStage): Response
     {
         /** @var User $user */
         $user = auth()->user();
@@ -61,7 +82,6 @@ class WorkflowApprovalsController extends Controller
             'actions.user',
             'instance.template',
             'instance.instanceStages.stage',
-            'instance.unresolvedDocumentRequests.attachments.user',
             'instance.unresolvedDocumentRequests.referrals.reviewer',
             'instance.workflowable.staff',
             'instance.workflowable.branch',
@@ -69,6 +89,7 @@ class WorkflowApprovalsController extends Controller
             'instance.workflowable.items.costCode',
         ]);
 
+        /** @var PaymentRequest|RetirementRequest $workflowable */
         $workflowable = $instanceStage->instance?->workflowable;
 
         if ($workflowable instanceof RetirementRequest) {
@@ -76,17 +97,32 @@ class WorkflowApprovalsController extends Controller
         }
 
         $documentRequest = $instanceStage->instance?->unresolvedDocumentRequests->first();
-        $eligibleReferralActions = $documentRequest === null
-            ? collect()
-            : $this->documentRequests->eligibleReferralActions($documentRequest);
 
-        return view('tenant.approvals.show', compact('instanceStage', 'documentRequest', 'eligibleReferralActions'));
+        $progress = $instanceStage->instance?->instanceStages
+            ->sortBy(fn(WorkflowInstanceStage $stage): int => (int) $stage->stage?->display_order)
+            ->map(fn(WorkflowInstanceStage $stage): ApprovalProgressStageData => ApprovalProgressStageData::fromModel($stage, $instanceStage))
+            ->all() ?? [];
+
+        return Inertia::render('Tenant/Approvals/Show', new ApprovalShowProps(
+            request: ApprovalRequestData::fromModel($workflowable),
+            stage: ApprovalStageData::fromModel($instanceStage),
+            actions: array_values($instanceStage->actions->map(ApprovalActionData::fromModel(...))->all()),
+            progress: array_values($progress),
+            documentRequest: $documentRequest === null
+                ? null
+                : ApprovalDocumentRequestData::fromModel(
+                    $documentRequest,
+                    $user,
+                    $this->documentRequests->eligibleReferralActions($documentRequest),
+                ),
+            can: ApprovalAbilities::for($user),
+        ));
     }
 
     public function eligibleApprovers(
         EligibleApproversRequest $request,
         WorkflowInstanceStage $instanceStage,
-    ): View {
+    ): Response {
         $instanceStage->load([
             'stage.roles',
             'stage.fallbackRoles',
@@ -109,12 +145,19 @@ class WorkflowApprovalsController extends Controller
             ? $stage->fallbackRoles->merge($instanceStage->recoveryRoles)->unique('id')->values()
             : $stage->roles;
 
-        return view('tenant.approvals.eligible-approvers', compact(
-            'instanceStage',
-            'eligibleApprovers',
-            'eligibleApproverCount',
-            'approverRoles',
-            'search',
+        /** @var WorkflowTemplate $template */
+        $template = $instanceStage->instance?->template;
+
+        return Inertia::render('Tenant/Approvals/EligibleApprovers', new EligibleApproversProps(
+            instanceStageId: $instanceStage->id,
+            requestUrl: $this->requestUrl($instanceStage),
+            workflowName: $template->name,
+            stageName: $stage->name,
+            eligibleApproverCount: $eligibleApproverCount,
+            approverRoleNames: array_values($approverRoles->map(fn(Role $role): string => $role->name)->all()),
+            approvers: array_values(array_map(EligibleApproverData::fromModel(...), $eligibleApprovers->items())),
+            pagination: PaginationData::fromPaginator($eligibleApprovers),
+            search: $search,
         ));
     }
 
@@ -160,7 +203,7 @@ class WorkflowApprovalsController extends Controller
         return back()->with('success', __('flash.approvals.retry_activated'));
     }
 
-    public function createRecovery(WorkflowInstanceStage $instanceStage): View
+    public function createRecovery(WorkflowInstanceStage $instanceStage): Response
     {
         abort_unless($instanceStage->isBlocked(), 422);
 
@@ -173,7 +216,18 @@ class WorkflowApprovalsController extends Controller
         $roles = $this->roles->allOrderedByName()
             ->reject(fn(Role $role): bool => $configuredRoleIds->contains($role->id));
 
-        return view('tenant.approvals.recovery', compact('instanceStage', 'roles'));
+        /** @var WorkflowTemplate $template */
+        $template = $instanceStage->instance?->template;
+
+        return Inertia::render('Tenant/Approvals/Recovery', new ApprovalRecoveryProps(
+            instanceStageId: $instanceStage->id,
+            requestUrl: $this->requestUrl($instanceStage),
+            workflowName: $template->name,
+            stageName: $stage->name,
+            roles: array_values($roles
+                ->map(fn(Role $role): OptionData => new OptionData(value: (string) $role->id, label: $role->name))
+                ->all()),
+        ));
     }
 
     public function recover(

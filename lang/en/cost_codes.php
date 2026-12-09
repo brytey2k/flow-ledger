@@ -63,4 +63,7 @@ return [
         'duplicate_in_file' => 'Row :row: ":code" appears more than once in the XLSX.',
         'duplicate_existing' => 'Row :row: ":code" already exists.',
     ],
+
+    'search_placeholder' => 'Search cost code or name…',
+    'count' => '{1} :count Cost Code|[0,*] :count Cost Codes',
 ];

@@ -53,4 +53,10 @@ return [
         'duplicate_in_file' => 'Row :row: ":name" appears more than once in the CSV.',
         'duplicate_existing' => 'Row :row: ":name" already exists.',
     ],
+
+    'placeholders' => [
+        'name' => 'e.g. Senior Accountant',
+    ],
+    'search_placeholder' => 'Search positions…',
+    'count' => '{1} :count Position|[0,*] :count Positions',
 ];

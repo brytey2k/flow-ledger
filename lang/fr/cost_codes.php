@@ -59,4 +59,7 @@ return [
         'duplicate_in_file' => 'Ligne :row : ":code" apparaît plus d une fois dans le fichier XLSX.',
         'duplicate_existing' => 'Ligne :row : ":code" existe déjà.',
     ],
+
+    'search_placeholder' => 'Rechercher un code ou un nom…',
+    'count' => '{1} :count code de coût|[0,*] :count codes de coût',
 ];

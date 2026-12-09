@@ -5,6 +5,16 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\PaginationData;
+use App\Http\Inertia\Data\Tenant\CashbookAbilities;
+use App\Http\Inertia\Data\Tenant\CashbookBranchData;
+use App\Http\Inertia\Data\Tenant\CashbookBranchesProps;
+use App\Http\Inertia\Data\Tenant\CashbookBranchRowData;
+use App\Http\Inertia\Data\Tenant\CashbookCreateProps;
+use App\Http\Inertia\Data\Tenant\CashbookCurrencyData;
+use App\Http\Inertia\Data\Tenant\CashbookEntryData;
+use App\Http\Inertia\Data\Tenant\CashbookFiltersData;
+use App\Http\Inertia\Data\Tenant\CashbookIndexProps;
 use App\Http\Requests\Tenant\ManualReceiptStoreRequest;
 use App\Models\Tenant\Branch;
 use App\Models\Tenant\CashbookEntry;
@@ -15,7 +25,8 @@ use App\Services\CashbookService;
 use App\Support\CsvSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CashbookController extends Controller
@@ -27,7 +38,7 @@ class CashbookController extends Controller
         private readonly BranchScopeService $branchScope,
     ) {}
 
-    public function branches(Request $request): View
+    public function branches(Request $request): Response
     {
         /** @var \App\Models\Tenant\User $user */
         $user = $request->user();
@@ -36,10 +47,12 @@ class CashbookController extends Controller
             fn(Branch $branch) => in_array($branch->id, $allowedBranchIds, true),
         );
 
-        return view('tenant.cashbook.branches', compact('branches'));
+        return Inertia::render('Tenant/Cashbook/Branches', new CashbookBranchesProps(
+            branches: array_values($branches->map(CashbookBranchRowData::fromModel(...))->all()),
+        ));
     }
 
-    public function index(Branch $branch, Request $request): View
+    public function index(Branch $branch, Request $request): Response
     {
         /** @var \App\Models\Tenant\User $user */
         $user = $request->user();
@@ -51,10 +64,20 @@ class CashbookController extends Controller
         $filters = $request->only(['type', 'date_from', 'date_to', 'description', 'amount_min', 'amount_max']);
         $entries = $this->repository->paginatedEntriesForCashbook($cashbook, $filters);
 
-        return view('tenant.cashbook.index', compact('branch', 'cashbook', 'entries', 'filters'));
+        return Inertia::render('Tenant/Cashbook/Index', new CashbookIndexProps(
+            branch: CashbookBranchData::fromModel($branch),
+            currency: CashbookCurrencyData::fromModel($cashbook->currency),
+            balance: number_format((float) $cashbook->balance, 2),
+            entries: array_values($entries->getCollection()->map(CashbookEntryData::fromModel(...))->all()),
+            pagination: PaginationData::fromPaginator($entries),
+            filters: CashbookFiltersData::fromArray($filters),
+            exportUrl: route('cashbook.export', array_merge(['branch' => $branch->id], array_filter($filters))),
+            today: today()->toDateString(),
+            can: CashbookAbilities::for($user),
+        ));
     }
 
-    public function create(Branch $branch, Request $request): View
+    public function create(Branch $branch, Request $request): Response
     {
         /** @var \App\Models\Tenant\User $user */
         $user = $request->user();
@@ -62,7 +85,11 @@ class CashbookController extends Controller
 
         $cashbook = $this->service->getOrCreateForBranch($branch);
 
-        return view('tenant.cashbook.create', compact('branch', 'cashbook'));
+        return Inertia::render('Tenant/Cashbook/Create', new CashbookCreateProps(
+            branch: CashbookBranchData::fromModel($branch),
+            currency: CashbookCurrencyData::fromModel($cashbook->currency),
+            today: today()->toDateString(),
+        ));
     }
 
     public function store(ManualReceiptStoreRequest $request, Branch $branch): RedirectResponse

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature\Reports;
 
 use App\Models\Role;
+use App\Models\Tenant\Branch;
 use App\Models\Tenant\PaymentRequest;
+use App\Models\Tenant\RetirementRequest;
 use App\Models\Tenant\User;
 use App\Models\Tenant\WorkflowAction;
 use App\Models\Tenant\WorkflowStage;
@@ -59,14 +61,13 @@ class AuditTrailCorrectnessTest extends TenantAppTestCase
                 'date_to' => '2026-10-08',
                 'action' => $decision,
             ]))
-            ->assertOk()
-            ->assertSee('value="' . $decision . '" selected', false)
-            ->assertSeeText($label);
+            ->assertOk();
 
-        $this->assertSame([$actions[$decision]->id], $response->viewData('actions')->getCollection()->modelKeys());
-        $response->assertDontSee('value="approved"', false)
-            ->assertDontSee('value="sent_back"', false)
-            ->assertDontSee('value="cancelled"', false);
+        $this->assertSame($decision, $response->inertiaProps('action'));
+        $this->assertSame(['approve', 'reject', 'send_back'], $response->inertiaProps('actionTypes'));
+        $this->assertSame([$actions[$decision]->id], array_column($response->inertiaProps('actions'), 'id'));
+        $this->assertSame($decision, $response->inertiaProps('actions.0.action'));
+        $this->assertSame($label, __('reports.audit_trail.actions.' . $decision));
     }
 
     #[DataProvider('decisions')]
@@ -130,8 +131,8 @@ class AuditTrailCorrectnessTest extends TenantAppTestCase
             ->get(route('reports.audit-trail', ['date_from' => $dateFrom, 'date_to' => $dateTo]))
             ->assertOk();
 
-        $this->assertEqualsCanonicalizing($expected, $response->viewData('actions')->getCollection()->modelKeys());
-        $this->assertSame(3, $response->viewData('actions')->total());
+        $this->assertEqualsCanonicalizing($expected, array_column($response->inertiaProps('actions'), 'id'));
+        $this->assertSame(3, $response->inertiaProps('pagination.total'));
     }
 
     #[DataProvider('dateRanges')]
@@ -157,7 +158,7 @@ class AuditTrailCorrectnessTest extends TenantAppTestCase
 
         $response = $this->actingAs($this->user)->get(route('reports.audit-trail'))->assertOk();
 
-        $this->assertSame([$expected->id], $response->viewData('actions')->getCollection()->modelKeys());
+        $this->assertSame([$expected->id], array_column($response->inertiaProps('actions'), 'id'));
     }
 
     public function test_populated_pdf_export_renders_successfully(): void
@@ -175,6 +176,50 @@ class AuditTrailCorrectnessTest extends TenantAppTestCase
             ->assertHeader('Content-Type', 'application/pdf');
 
         $this->assertStringStartsWith('%PDF-', $response->getContent());
+    }
+
+    public function test_workflow_reports_leave_out_decisions_in_branches_the_user_cannot_see(): void
+    {
+        $otherBranch = Branch::factory()->create(['currency_id' => $this->branch->currency_id]);
+        $visible = $this->createDecision('approve', '2026-10-07 12:00:00');
+        $hidden = $this->createDecision('send_back', '2026-10-07 12:00:00', $otherBranch);
+        foreach ([$visible, $hidden] as $decision) {
+            $decision->instanceStage->forceFill(['started_at' => '2026-10-07 10:00:00', 'completed_at' => '2026-10-07 12:00:00'])->save();
+        }
+        $range = ['date_from' => '2026-10-06', 'date_to' => '2026-10-08'];
+
+        $auditTrail = $this->actingAs($this->user)->get(route('reports.audit-trail', $range))->assertOk();
+        $this->assertSame([$visible->id], array_column($auditTrail->inertiaProps('actions'), 'id'));
+
+        $sendBackRate = $this->actingAs($this->user)->get(route('reports.send-back-rate', $range))->assertOk();
+        $this->assertSame(1, array_sum(array_column($sendBackRate->inertiaProps('rows'), 'totalActions')));
+        $this->assertSame(0, array_sum(array_column($sendBackRate->inertiaProps('rows'), 'sentBackCount')));
+
+        $turnaround = $this->actingAs($this->user)->get(route('reports.approval-turnaround', $range))->assertOk();
+        $this->assertSame(1, array_sum(array_column($turnaround->inertiaProps('stages'), 'count')));
+
+        $csv = $this->actingAs($this->user)->get(route('reports.export.audit-trail', $range))->assertOk();
+        $this->assertCount(2, $this->csvRows($csv->streamedContent()));
+    }
+
+    public function test_retirement_reports_follow_the_advance_branch(): void
+    {
+        $otherBranch = Branch::factory()->create(['currency_id' => $this->branch->currency_id]);
+        $this->createRetirementDecision($this->branch, '2026-10-07 12:00:00');
+        $this->createRetirementDecision($otherBranch, '2026-10-07 12:00:00');
+        [$pending] = $this->startRetirementWorkflow($this->branch);
+        $this->startRetirementWorkflow($otherBranch);
+
+        $turnaround = $this->actingAs($this->user)
+            ->get(route('reports.retirement-turnaround', ['date_from' => '2026-10-06', 'date_to' => '2026-10-08']))
+            ->assertOk();
+        $this->assertSame(1, array_sum(array_column($turnaround->inertiaProps('stages'), 'count')));
+
+        $aging = $this->actingAs($this->user)->get(route('reports.pending-requests-aging'))->assertOk();
+        $this->assertSame(
+            [$pending->instanceStages()->sole()->id],
+            array_column($aging->inertiaProps('stages'), 'id'),
+        );
     }
 
     /** @return array<string, WorkflowAction> */
@@ -203,8 +248,9 @@ class AuditTrailCorrectnessTest extends TenantAppTestCase
         return $expected;
     }
 
-    private function createDecision(string $decision, string $timestamp): WorkflowAction
+    private function createDecision(string $decision, string $timestamp, Branch|null $branch = null): WorkflowAction
     {
+        $branch ??= $this->branch;
         $template = WorkflowTemplate::factory()->advance()->create();
         $stage = WorkflowStage::factory()->create([
             'workflow_template_id' => $template->id,
@@ -216,8 +262,8 @@ class AuditTrailCorrectnessTest extends TenantAppTestCase
         $approver->assignRole($role);
         $stage->roles()->sync([$role->id]);
         $request = PaymentRequest::factory()->advance()->inWorkflow()->create([
-            'branch_id' => $this->branch->id,
-            'currency_id' => $this->branch->currency_id,
+            'branch_id' => $branch->id,
+            'currency_id' => $branch->currency_id,
             'total_amount' => '100.00',
         ]);
 
@@ -237,6 +283,41 @@ class AuditTrailCorrectnessTest extends TenantAppTestCase
         $action->forceFill(['created_at' => $timestamp])->save();
 
         return $action->refresh();
+    }
+
+    /**
+     * A retirement of an advance made in the branch, put into its approval workflow by the test user, with the
+     * approver who can decide it.
+     *
+     * @param Branch $branch
+     *
+     * @return array{\App\Models\Tenant\WorkflowInstance, User}
+     */
+    private function startRetirementWorkflow(Branch $branch): array
+    {
+        $template = WorkflowTemplate::factory()->retirement()->create();
+        $stage = WorkflowStage::factory()->create(['workflow_template_id' => $template->id, 'display_order' => 1]);
+        $role = Role::create(['name' => 'retirement_approver_' . Str::uuid(), 'guard_name' => 'web']);
+        $stage->roles()->sync([$role->id]);
+        $approver = User::factory()->create();
+        $approver->assignRole($role);
+        $advance = PaymentRequest::factory()->advance()->create([
+            'status' => 'disbursed',
+            'branch_id' => $branch->id,
+            'currency_id' => $branch->currency_id,
+        ]);
+        $retirement = RetirementRequest::factory()->inWorkflow()->create(['payment_request_id' => $advance->id]);
+
+        return [app(WorkflowEngineService::class)->startWorkflow($retirement, $template, $this->user), $approver];
+    }
+
+    private function createRetirementDecision(Branch $branch, string $timestamp): void
+    {
+        [$instance, $approver] = $this->startRetirementWorkflow($branch);
+        $instanceStage = $instance->instanceStages()->sole();
+
+        app(WorkflowEngineService::class)->approve($instanceStage, $approver, 'Retirement approved');
+        $instanceStage->refresh()->forceFill(['started_at' => '2026-10-07 10:00:00', 'completed_at' => $timestamp])->save();
     }
 
     /** @return array<int, array<int, string|null>> */

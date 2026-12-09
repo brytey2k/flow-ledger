@@ -10,6 +10,7 @@ use App\Models\Tenant\User;
 use App\Services\SsoUserProvisioningService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Inertia\Testing\AssertableInertia as Assert;
 
 const BROWSER_SECRET_FOR_SSO_FINALIZE = 'secret-held-only-by-the-starting-browser';
 beforeEach(function () {
@@ -158,8 +159,10 @@ test('finalize asks for confirmation when the browser did not start the sign-in'
 
     $this->get(route('sso.finalize', ['token' => $token]))
         ->assertOk()
-        ->assertViewIs('tenant.auth.sso-confirm')
-        ->assertSee($this->user->email);
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Auth/Tenant/SsoConfirm')
+            ->where('token', $token)
+            ->where('email', $this->user->email));
 
     $this->assertGuest();
 });
@@ -169,7 +172,7 @@ test('finalize asks for confirmation when the cookie holds a different secret', 
 
     $this->withCookie('sso_bind', 'a-different-browsers-secret')
         ->get(route('sso.finalize', ['token' => $token]))
-        ->assertViewIs('tenant.auth.sso-confirm');
+        ->assertInertia(fn(Assert $page) => $page->component('Auth/Tenant/SsoConfirm'));
 
     $this->assertGuest();
 });
@@ -179,7 +182,7 @@ test('finalize asks for confirmation when the sign-in carried no binding at all'
 
     $this->withCookie('sso_bind', BROWSER_SECRET_FOR_SSO_FINALIZE)
         ->get(route('sso.finalize', ['token' => $token]))
-        ->assertViewIs('tenant.auth.sso-confirm');
+        ->assertInertia(fn(Assert $page) => $page->component('Auth/Tenant/SsoConfirm'));
 
     $this->assertGuest();
 });

@@ -9,6 +9,7 @@ use App\Models\Tenant\Cashbook;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\WorkflowInstance;
 use App\Models\Tenant\WorkflowTemplate;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guest is redirected from index', function () {
     $response = $this->get(route('disbursements.index'));
@@ -53,13 +54,17 @@ test('authorised user sees disbursements index', function () {
     $response = $this->actingAs($this->user)->get(route('disbursements.index'));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.disbursements.index');
-    $response->assertViewHas('cashPositions', function ($positions): bool {
-        $position = $positions->first();
-
-        return $position['approved_awaiting_release'] === 250.0
-            && $position['available_uncommitted_cash'] === 750.0;
-    });
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Disbursements/Index')
+        ->where('cashPositions', [[
+            'branchName' => $this->branch->name,
+            'currencySymbol' => $approved->currency->symbol,
+            'availableCash' => '750.00',
+            'isOvercommitted' => false,
+            'currentBalance' => '1,000.00',
+            'approvedAwaitingRelease' => '250.00',
+        ]])
+        ->where('filters', ['query' => null, 'branchId' => null]));
 });
 test('index only shows approved requests', function () {
     $approved = PaymentRequest::factory()->advance()->create(['status' => 'approved', 'branch_id' => $this->branch->id]);
@@ -69,8 +74,9 @@ test('index only shows approved requests', function () {
     $response = $this->actingAs($this->user)->get(route('disbursements.index'));
 
     $response->assertOk();
-    $response->assertViewHas('requests', fn($requests) => $requests->contains($approved));
-    $response->assertViewHas('requests', fn($requests) => $requests->total() === 1);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->where('requests', fn($requests) => collect($requests)->pluck('id')->all() === [$approved->id])
+        ->where('pagination.total', 1));
 });
 test('index excludes a request submitted by the disbursement user', function () {
     $paymentRequest = PaymentRequest::factory()->advance()->create(['status' => 'approved', 'branch_id' => $this->branch->id]);
@@ -86,7 +92,7 @@ test('index excludes a request submitted by the disbursement user', function () 
     $response = $this->actingAs($this->user)->get(route('disbursements.index'));
 
     $response->assertOk();
-    $response->assertViewHas('requests', fn($requests) => $requests->total() === 0);
+    $response->assertInertia(fn(Assert $page) => $page->where('requests', [])->where('pagination.total', 0));
 });
 test('authorised user can disburse approved request', function () {
     $paymentRequest = PaymentRequest::factory()->advance()->create(['status' => 'approved', 'branch_id' => $this->branch->id]);
@@ -207,4 +213,31 @@ test('authorised user can disburse approved expense', function () {
         'status' => 'disbursed',
         'disbursement_method' => PaymentMethod::Cash->value,
     ]);
+});
+test('index sends each request with its total formatted as the list shows it', function () {
+    $approved = PaymentRequest::factory()->expense()->create([
+        'status' => 'approved',
+        'branch_id' => $this->branch->id,
+        'total_amount' => 1650.5,
+        'approved_at' => '2026-11-27 10:00:00',
+    ]);
+
+    $requests = $this->actingAs($this->user)->get(route('disbursements.index'))->inertiaProps('requests');
+
+    expect($requests)->toBe([[
+        'id' => $approved->id,
+        'staffName' => $approved->staff->full_name,
+        'branchName' => $this->branch->name,
+        'type' => 'expense',
+        'currencySymbol' => $approved->currency->symbol,
+        'totalAmount' => '1,650.50',
+        'approvedAt' => '2026-11-27T10:00:00+00:00',
+    ]]);
+});
+test('index keeps the branch filter that is set, so the select shows it', function () {
+    $response = $this->actingAs($this->user)->get(route('disbursements.index', ['branch_id' => (string) $this->branch->id, 'q' => 'Ama']));
+
+    $response->assertInertia(fn(Assert $page) => $page
+        ->where('filters', ['query' => 'Ama', 'branchId' => $this->branch->id])
+        ->where('branches', fn($branches) => collect($branches)->contains(['value' => (string) $this->branch->id, 'label' => $this->branch->name])));
 });

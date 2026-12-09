@@ -6,6 +6,9 @@ namespace App\Http\Controllers\Web\Landlord;
 
 use App\Enums\TenantFixUp;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Landlord\FixUpData;
+use App\Http\Inertia\Data\Landlord\LandlordTenantData;
+use App\Http\Inertia\Data\Landlord\TenantFixUpsProps;
 use App\Http\Requests\Landlord\TenantFixUpRequest;
 use App\Models\Landlord\User as LandlordUser;
 use App\Models\Tenant;
@@ -14,14 +17,18 @@ use App\Services\TenantFixUpService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use LogicException;
 
 class TenantFixUpsController extends Controller
 {
-    public function index(Tenant $tenant): View
+    public function index(Tenant $tenant): Response
     {
-        return view('landlord.tenants.fix-ups', ['tenant' => $tenant, 'fixUps' => TenantFixUp::cases()]);
+        return Inertia::render('Landlord/Tenants/FixUps', new TenantFixUpsProps(
+            tenant: LandlordTenantData::fromModel($tenant),
+            fixUps: array_map(FixUpData::fromEnum(...), TenantFixUp::cases()),
+        ));
     }
 
     public function run(TenantFixUpRequest $request, Tenant $tenant, TenantFixUp $fixUp, TenantFixUpService $service, AuditLogRecorder $audit): RedirectResponse

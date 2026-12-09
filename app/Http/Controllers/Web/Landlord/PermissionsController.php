@@ -7,7 +7,11 @@ namespace App\Http\Controllers\Web\Landlord;
 use App\Enums\Tenant\PermissionCategory;
 use App\Enums\Tenant\PermissionKey;
 use App\Http\Controllers\Controller;
-use Illuminate\View\View;
+use App\Http\Inertia\Data\Landlord\CataloguePermissionData;
+use App\Http\Inertia\Data\Landlord\CataloguePermissionGroupData;
+use App\Http\Inertia\Data\Landlord\PermissionsCatalogueProps;
+use Inertia\Inertia;
+use Inertia\Response;
 
 /**
  * Read-only catalogue of every permission the app defines, so system admins
@@ -17,9 +21,8 @@ use Illuminate\View\View;
  */
 class PermissionsController extends Controller
 {
-    public function index(): View
+    public function index(): Response
     {
-        /** @var array<int, array{category: PermissionCategory, permissions: array<int, PermissionKey>}> $groups */
         $groups = [];
 
         foreach (PermissionCategory::cases() as $category) {
@@ -29,13 +32,17 @@ class PermissionsController extends Controller
             ));
 
             if ($permissions !== []) {
-                $groups[] = ['category' => $category, 'permissions' => $permissions];
+                $groups[] = new CataloguePermissionGroupData(
+                    category: $category,
+                    label: $category->label(),
+                    permissions: array_map(CataloguePermissionData::fromEnum(...), $permissions),
+                );
             }
         }
 
-        return view('landlord.permissions.index', [
-            'groups' => $groups,
-            'totalPermissions' => count(PermissionKey::cases()),
-        ]);
+        return Inertia::render('Landlord/Permissions/Index', new PermissionsCatalogueProps(
+            groups: $groups,
+            totalPermissions: count(PermissionKey::cases()),
+        ));
     }
 }

@@ -13,6 +13,43 @@ use App\Repositories\PaymentRequestRepository;
 use App\Repositories\RetirementRequestRepository;
 use App\Repositories\WorkflowInstanceRepository;
 
+/**
+ * @phpstan-type DashboardPayload array{
+ *     generated_at: string,
+ *     permissions: array{
+ *         can_access_reports: bool,
+ *         can_access_settings: bool,
+ *     },
+ *     summary: array{
+ *         pending_approvals: int,
+ *         pending_disbursements: int,
+ *         overdue_advances: int,
+ *         low_cash_branches: int,
+ *         requests_created_30d: int,
+ *         disbursed_total_30d: float,
+ *         send_back_rate_30d: float,
+ *     },
+ *     personal: array{
+ *         my_draft_requests: int,
+ *         my_in_workflow_requests: int,
+ *         my_draft_retirements: int,
+ *     },
+ *     pipeline: array{
+ *         payment_request_statuses: array<int, array{status: string, count: int, total: float}>,
+ *         retirement_statuses: array<int, array{status: string, count: int, total: float}>,
+ *         approval_aging_buckets: array<int, array{bucket: string, count: int}>,
+ *     },
+ *     trends: array{
+ *         monthly_spend: array<int, array{month: string, month_label: string, total: float, count: int}>,
+ *     },
+ *     insights: array{
+ *         top_spending_branches_30d: array<int, array{branch_id: int, branch_name: string, total: float, count: int}>,
+ *         overdue_advances_by_branch: array<int, array{branch_id: int, branch_name: string, overdue_count: int, overdue_total: float}>,
+ *         low_cash_branches: array<int, array{id: int, name: string, balance: float, threshold: float, currency_symbol: string, currency_code: string}>,
+ *     },
+ *     links: array<string, string>,
+ * }
+ */
 class DashboardAnalyticsService
 {
     public function __construct(
@@ -25,43 +62,11 @@ class DashboardAnalyticsService
     ) {}
 
     /**
+     * The dashboard's figures for the user, cached per user and branch scope (see DashboardCacheService).
+     *
      * @param User $user
      *
-     * @return array{
-     *     generated_at: string,
-     *     permissions: array{
-     *         can_access_reports: bool,
-     *         can_access_settings: bool,
-     *     },
-     *     summary: array{
-     *         pending_approvals: int,
-     *         pending_disbursements: int,
-     *         overdue_advances: int,
-     *         low_cash_branches: int,
-     *         requests_created_30d: int,
-     *         disbursed_total_30d: float,
-     *         send_back_rate_30d: float,
-     *     },
-     *     personal: array{
-     *         my_draft_requests: int,
-     *         my_in_workflow_requests: int,
-     *         my_draft_retirements: int,
-     *     },
-     *     pipeline: array{
-     *         payment_request_statuses: array<int, array{status: string, count: int, total: float}>,
-     *         retirement_statuses: array<int, array{status: string, count: int, total: float}>,
-     *         approval_aging_buckets: array<int, array{bucket: string, count: int}>,
-     *     },
-     *     trends: array{
-     *         monthly_spend: array<int, array{month: string, month_label: string, total: float, count: int}>,
-     *     },
-     *     insights: array{
-     *         top_spending_branches_30d: array<int, array{branch_id: int, branch_name: string, total: float, count: int}>,
-     *         overdue_advances_by_branch: array<int, array{branch_id: int, branch_name: string, overdue_count: int, overdue_total: float}>,
-     *         low_cash_branches: array<int, array{id: int, name: string, balance: float, threshold: float, currency_symbol: string, currency_code: string}>,
-     *     },
-     *     links: array<string, string>,
-     * }
+     * @return DashboardPayload
      */
     public function payloadForUser(User $user): array
     {

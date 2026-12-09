@@ -24,6 +24,8 @@ return [
     'email' => 'Email',
     'email_placeholder' => 'email@exemple.com',
     'password' => 'Mot de passe',
+    'current_password' => 'Mot de passe actuel',
+    'enter_current_password' => 'Saisir votre mot de passe actuel',
     'new_password' => 'Nouveau mot de passe',
     'confirm_password' => 'Confirmer le mot de passe',
     'enter_password' => 'Saisir le mot de passe',

@@ -7,6 +7,10 @@ return [
     'subtitle' => 'Gerer les roles et leurs permissions',
     'add_new' => 'Ajouter un role',
     'all' => 'Tous les roles',
+    'count' => '{1} :count rôle|[0,*] :count rôles',
+    'users_count' => '{1} :count utilisateur|[0,*] :count utilisateurs',
+    'permissions_count' => '{1} :count permission|[0,*] :count permissions',
+    'search_placeholder' => 'Rechercher des rôles…',
     'create_title' => 'Creer un role',
     'create_subtitle' => 'Ajouter un nouveau role',
     'clone_title' => 'Cloner le rôle',
@@ -19,6 +23,7 @@ return [
     'fields' => [
         'name' => 'Nom du role',
         'name_hint' => 'Saisissez un nom descriptif pour ce role.',
+        'name_placeholder' => 'ex. Administrateur',
         'clone_name_hint' => 'Choisissez un nom unique. Le nouveau rôle reçoit exactement les mêmes permissions. Les utilisateurs ne sont pas copiés.',
         'guard' => 'Nom du guard',
         'guard_hint' => 'Guard d authentification pour ce role (defaut : web).',

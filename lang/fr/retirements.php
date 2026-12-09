@@ -6,12 +6,26 @@ return [
     'title' => 'Reddition des avances',
     'subtitle' => 'Reddition des avances et rapprochement des depenses',
     'all' => 'Toutes les redditions',
+    'search_placeholder' => 'Rechercher par n° de reddition, n° d’avance ou employé…',
+    'count' => '{1} :count reddition|[0,*] :count redditions',
+    'items_count' => '{1} :count article|[0,*] :count articles',
+    'files_count' => '{1} :count fichier|[0,*] :count fichiers',
+    'statuses' => [
+        'draft' => 'Brouillon',
+        'in_workflow' => 'En cours d’approbation',
+        'approved' => 'Approuvée',
+        'settled' => 'Réglée',
+        'sent_back' => 'Renvoyée',
+        'cancelled' => 'Annulée',
+    ],
     'create' => [
         'title' => 'Reddition de l avance #:id',
         'subtitle' => 'Enregistrer les depenses reelles pour :name',
         'back' => 'Retour a l avance',
     ],
     'show' => [
+        'settlement_notes_placeholder' => 'ex. Chèque n° 1234 émis...',
+        'upload_hint' => 'PDF, JPG, PNG, Word, Excel — 10 Mo max.',
         'title' => 'Reddition #:id',
         'for_advance' => 'Pour avance',
         'back' => 'Retour aux redditions',
@@ -28,6 +42,8 @@ return [
         'confirm_delete_attachment' => 'Supprimer cette piece jointe ?',
     ],
     'fields' => [
+        'select' => 'Sélectionner…',
+        'amount' => 'Montant',
         'advance_summary' => 'Resume de l avance',
         'advance_amount' => 'Montant de l avance',
         'expenditure_items' => 'Articles de depenses',
@@ -58,6 +74,7 @@ return [
         'cancelled' => 'Annule',
     ],
     'buttons' => [
+        'remove_item' => 'Retirer l’article',
         'save_draft' => 'Enregistrer en brouillon',
         'save_changes' => 'Enregistrer les modifications',
         'submit' => 'Soumettre pour approbation',
@@ -73,6 +90,8 @@ return [
         'back' => 'Retour a la reddition',
     ],
     'timeline' => [
+        'by' => 'par :name',
+        'unknown_user' => 'Inconnu',
         'created_draft' => 'Creee en brouillon',
         'submitted' => 'Soumise pour approbation',
         'fully_approved' => 'Entierement approuvee',

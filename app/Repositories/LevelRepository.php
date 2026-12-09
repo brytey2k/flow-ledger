@@ -19,6 +19,7 @@ class LevelRepository
         $search = $filters['q'] ?? null;
 
         return Level::query()
+            ->withCount('branches')
             ->when($search, fn($query) => $query->where('name', 'ilike', "%{$search}%"))
             ->orderBy('position')
             ->orderBy('id')

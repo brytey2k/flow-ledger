@@ -11,6 +11,7 @@ use App\Models\Tenant\Staff;
 use App\Services\SettingsService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guest is redirected from settings', function () {
     $this->get(route('settings.index'))->assertRedirect(route('login'));
@@ -31,13 +32,53 @@ test('user without access permission cannot update settings', function () {
 test('authorised user can view settings page', function () {
     $response = $this->actingAs($this->user)->get(route('settings.index'));
 
-    $response->assertOk();
-    $response->assertViewIs('tenant.settings.index');
-    $response->assertViewHas('lightLogoUrl');
-    $response->assertViewHas('darkLogoUrl');
-    $response->assertViewHas('smallLogoUrl');
-    $response->assertViewHas('costCodes');
-    $response->assertViewHas('defaultAdvanceCostCodeId');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Settings/Index')
+        ->has('logos', fn(Assert $logos) => $logos->has('lightUrl')->has('darkUrl')->has('smallUrl'))
+        ->has('costCodes')
+        ->has('defaultAdvanceCostCodeId')
+        ->has('retirementReminders')
+        ->has('roles')
+        ->has('branches'));
+});
+test('settings page labels each cost code with its department', function () {
+    $costCode = CostCode::factory()->create(['code' => 'ZZ-901', 'name' => 'Field Trips']);
+    $costCode->load('department');
+
+    $costCodes = collect($this->actingAs($this->user)->get(route('settings.index'))->inertiaProps('costCodes'));
+
+    expect($costCodes->firstWhere('value', (string) $costCode->id))->toBe([
+        'value' => (string) $costCode->id,
+        'label' => 'ZZ-901 — Field Trips' . ($costCode->department ? " ({$costCode->department->name})" : ''),
+    ]);
+});
+test('settings page sends the saved reminder, document and single sign-on settings', function () {
+    $service = app(SettingsService::class);
+    $service->setRequireExpenseSourceDocuments(true);
+    $service->setRequireRetirementSourceDocuments(false);
+    $service->setRetirementReminderSettings([
+        'grace_period_days' => 3,
+        'frequency_days' => 5,
+        'notify_submitter' => false,
+        'notify_approvers' => true,
+        'notify_role_ids' => [$this->role->id],
+    ]);
+    $service->setSsoStaffRoleName('ledger-staff');
+
+    $this->actingAs($this->user)
+        ->get(route('settings.index'))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('requireExpenseSourceDocuments', true)
+            ->where('requireRetirementSourceDocuments', false)
+            ->where('retirementReminders', [
+                'gracePeriodDays' => 3,
+                'frequencyDays' => 5,
+                'notifySubmitter' => false,
+                'notifyApprovers' => true,
+                'notifyRoleIds' => [$this->role->id],
+            ])
+            ->where('ssoStaffRoleName', 'ledger-staff')
+            ->where('roles', fn($roles) => collect($roles)->contains(['value' => (string) $this->role->id, 'label' => $this->role->name])));
 });
 test('settings page shows default advance cost code preselected', function () {
     $costCode = CostCode::factory()->create();
@@ -46,7 +87,7 @@ test('settings page shows default advance cost code preselected', function () {
     $response = $this->actingAs($this->user)->get(route('settings.index'));
 
     $response->assertOk();
-    $response->assertViewHas('defaultAdvanceCostCodeId', $costCode->id);
+    $response->assertInertia(fn(Assert $page) => $page->where('defaultAdvanceCostCodeId', $costCode->id));
 });
 test('authorised user can upload light logo', function () {
     Storage::fake('public');
@@ -220,9 +261,11 @@ test('settings page passes all three logo urls to view', function () {
     $response = $this->actingAs($this->user)->get(route('settings.index'));
 
     $response->assertOk();
-    $response->assertViewHas('lightLogoUrl', $service->getLightLogoUrl());
-    $response->assertViewHas('darkLogoUrl', $service->getDarkLogoUrl());
-    $response->assertViewHas('smallLogoUrl', $service->getSmallLogoUrl());
+    $response->assertInertia(fn(Assert $page) => $page->where('logos', [
+        'lightUrl' => $service->getLightLogoUrl(),
+        'darkUrl' => $service->getDarkLogoUrl(),
+        'smallUrl' => $service->getSmallLogoUrl(),
+    ]));
 });
 test('authorised user can set default advance cost code', function () {
     $costCode = CostCode::factory()->create();

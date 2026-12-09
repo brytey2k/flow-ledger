@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Tenant\StaffImportProps;
 use App\Http\Requests\Tenant\StaffImportRequest;
 use App\Repositories\BranchRepository;
 use App\Repositories\DepartmentRepository;
@@ -12,8 +13,10 @@ use App\Repositories\PositionRepository;
 use App\Services\StaffImportService;
 use App\Support\PhoneNumberFormatter;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Response;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
@@ -30,9 +33,13 @@ class StaffImportController extends Controller
         private readonly PositionRepository $positionRepository,
     ) {}
 
-    public function importForm(): View
+    public function importForm(Request $request): InertiaResponse
     {
-        return view('tenant.staff.import');
+        $importErrors = $request->session()->get('import_errors', []);
+
+        return Inertia::render('Tenant/Staff/Import', new StaffImportProps(
+            importErrors: is_array($importErrors) ? array_values(array_map(static fn(mixed $error): string => is_scalar($error) ? (string) $error : '', $importErrors)) : [],
+        ));
     }
 
     public function downloadImportTemplate(): StreamedResponse

@@ -15,7 +15,32 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Pennant\Feature;
+
+/**
+ * The ids of the roles a user form offers.
+ *
+ * @param Illuminate\Testing\TestResponse $response
+ *
+ * @return list<int>
+ */
+function offeredRoleIds(Illuminate\Testing\TestResponse $response): array
+{
+    return array_map(intval(...), array_column($response->inertiaProps('options.roles'), 'value'));
+}
+
+/**
+ * The ids of the permissions a permission picker offers, across its groups.
+ *
+ * @param list<array{permissions: list<array{id: int}>}> $groups
+ *
+ * @return list<int>
+ */
+function offeredUserPermissionIds(array $groups): array
+{
+    return collect($groups)->flatMap(fn(array $group) => array_column($group['permissions'], 'id'))->values()->all();
+}
 
 test('guest is redirected from index', function () {
     $this->get(route('users.index'))->assertRedirect(route('login'));
@@ -91,7 +116,58 @@ test('user without delete permission cannot destroy', function () {
     $this->actingAs($this->user)->delete(route('users.destroy', $user))->assertForbidden();
 });
 test('authorised user can view index', function () {
-    $this->actingAs($this->user)->get(route('users.index'))->assertOk();
+    $this->actingAs($this->user)->get(route('users.index'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Users/Index')
+            ->has('users')
+            ->where('query', null)
+            ->where('status', null)
+            ->where('roleId', null)
+            ->where('identityDelegated', false)
+            ->where('requiresTwoStep', false)
+            ->where('passwordSignInAllowed', true)
+            ->where('statuses', [
+                ['value' => 'invited', 'label' => __('users.status_invited')],
+                ['value' => 'active', 'label' => __('users.status_active')],
+                ['value' => 'suspended', 'label' => __('users.status_suspended')],
+            ])
+            ->where('can', ['create' => true, 'edit' => true, 'delete' => true, 'managePermissions' => true]));
+});
+test('index sends each user with their roles, status and two-step state', function () {
+    $user = User::factory()->create([
+        'first_name' => 'Kofi',
+        'last_name' => 'Listed',
+        'email' => 'kofi.listed@example.com',
+        'status' => UserStatus::Suspended,
+        'created_at' => '2026-03-01 14:30:00',
+    ]);
+
+    $users = collect($this->actingAs($this->user)->get(route('users.index', ['q' => 'kofi.listed']))->inertiaProps('users'));
+
+    expect($users)->toHaveCount(1)
+        ->and($users[0])->toBe([
+            'id' => $user->id,
+            'firstName' => 'Kofi',
+            'lastName' => 'Listed',
+            'email' => 'kofi.listed@example.com',
+            'status' => 'suspended',
+            'roles' => [],
+            'hasTwoStep' => false,
+            'createdAt' => '2026-03-01T14:30:00+00:00',
+        ]);
+});
+test('index keeps the role filter it was given, as a number', function () {
+    $role = Role::create(['name' => 'filter-role-' . Str::uuid(), 'guard_name' => 'web']);
+    $member = User::factory()->create();
+    $member->assignRole($role);
+
+    $this->actingAs($this->user)
+        ->get(route('users.index', ['role_id' => (string) $role->id, 'status' => 'active']))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('roleId', $role->id)
+            ->where('status', 'active')
+            ->where('users', fn($users) => collect($users)->pluck('id')->all() === [$member->id]));
 });
 test('index formats role names for display', function () {
     $user = User::factory()->create();
@@ -101,9 +177,7 @@ test('index formats role names for display', function () {
     $response = $this->actingAs($this->user)->get(route('users.index'));
 
     $response->assertOk();
-    $response->assertSee('Finance Operations Manager');
-    $response->assertSee('sgh-badge sgh-badge-sm sgh-badge-primary');
-    $response->assertDontSee('finance_operations_manager');
+    expect(collect($response->inertiaProps('users'))->firstWhere('id', $user->id)['roles'])->toBe(['Finance Operations Manager']);
 });
 test('user detail formats role names for display', function () {
     $user = User::factory()->create();
@@ -112,16 +186,39 @@ test('user detail formats role names for display', function () {
 
     $response = $this->actingAs($this->user)->get(route('users.show', $user));
 
-    $response->assertOk();
-    $response->assertSee('Finance Operations Manager');
-    $response->assertSee('sgh-badge sgh-badge-sm sgh-badge-primary');
-    $response->assertDontSee('finance_operations_manager');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Users/Show')
+        ->where('user.id', $user->id)
+        ->where('user.roles', ['Finance Operations Manager']));
+});
+test('user detail sends the branch and the linked staff profile', function () {
+    $user = User::factory()->create(['branch_id' => $this->branch->id]);
+    $staff = App\Models\Tenant\Staff::factory()->create(['user_id' => $user->id, 'first_name' => 'Abena', 'last_name' => 'Linked']);
+
+    $this->actingAs($this->user)->get(route('users.show', $user))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('branchName', $this->branch->name)
+            ->where('staffProfileId', $staff->id)
+            ->where('staffProfileName', 'Abena Linked')
+            ->where('can.edit', true)
+            ->where('can.delete', true));
+});
+test('user detail without a staff profile says so', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($this->user)->get(route('users.show', $user))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('staffProfileId', null)
+            ->where('staffProfileName', null));
 });
 test('authorised user can view create form with roles', function () {
     $response = $this->actingAs($this->user)->get(route('users.create'));
 
-    $response->assertOk();
-    $response->assertViewHas('roles');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Users/Create')
+        ->has('options.roles')
+        ->where('options.branches', fn($branches) => collect($branches)->contains(fn($branch) => $branch['value'] === (string) $this->branch->id && $branch['label'] === $this->branch->name)));
 });
 test('authorised user can store valid user', function () {
     Notification::fake();
@@ -176,11 +273,17 @@ test('store fails validation for duplicate email', function () {
 test('authorised user can view edit form', function () {
     $user = User::factory()->create();
 
+    $role = Role::create(['name' => 'edit-held-' . Str::uuid(), 'guard_name' => 'web']);
+    $user->assignRole($role);
+
     $response = $this->actingAs($this->user)->get(route('users.edit', $user));
 
-    $response->assertOk();
-    $response->assertViewHas('user');
-    $response->assertViewHas('roles');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Users/Edit')
+        ->where('user.id', $user->id)
+        ->where('user.email', $user->email)
+        ->where('roleIds', [$role->id])
+        ->has('options.roles'));
 });
 test('edit view hides manage permissions link without permission', function () {
     $this->role->revokePermissionTo(PermissionKey::ManageUserPermissions->value);
@@ -188,16 +291,14 @@ test('edit view hides manage permissions link without permission', function () {
 
     $response = $this->actingAs($this->user)->get(route('users.edit', $user));
 
-    $response->assertOk();
-    $response->assertDontSee(__('users.buttons.manage_perms'));
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page->where('can.managePermissions', false));
 });
 test('edit view shows manage permissions link with permission', function () {
     $user = User::factory()->create();
 
     $response = $this->actingAs($this->user)->get(route('users.edit', $user));
 
-    $response->assertOk();
-    $response->assertSee(__('users.buttons.manage_perms'));
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page->where('can.managePermissions', true));
 });
 test('authorised user can update user name', function () {
     $user = User::factory()->create();
@@ -227,11 +328,16 @@ test('authorised user can destroy user', function () {
 test('authorised user can view permissions edit form', function () {
     $user = User::factory()->create();
 
+    $permission = Permission::findOrCreate(PermissionKey::AccessCostCodes->value, 'web');
+    $user->givePermissionTo($permission);
+
     $response = $this->actingAs($this->user)->get(route('users.permissions.edit', $user));
 
-    $response->assertOk();
-    $response->assertViewHas('user');
-    $response->assertViewHas('permissions');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Users/Permissions')
+        ->where('user.id', $user->id)
+        ->where('selectedPermissionIds', [$permission->id])
+        ->has('permissionGroups'));
 });
 test('permissions update syncs permissions to user', function () {
     $user = User::factory()->create();
@@ -389,8 +495,7 @@ test('create shows invite view when identity is delegated', function () {
 
     $response = $this->actingAs($this->user)->get(route('users.create'));
 
-    $response->assertOk();
-    $response->assertViewIs('tenant.users.invite');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page->component('Tenant/Users/Invite'));
 });
 
 test('storeInvite is forbidden when identity is not delegated', function () {
@@ -520,11 +625,9 @@ test('create only offers roles the actor could grant', function () {
     $response = $this->actingAs($this->user)->get(route('users.create'));
 
     $response->assertOk();
-    expect($response->viewData('roles')->modelKeys())
+    expect(offeredRoleIds($response))
         ->toContain($grantableRole->id)
         ->not->toContain($escalatingRole->id);
-    $response->assertSee($grantableRole->name);
-    $response->assertDontSee($escalatingRole->name);
 });
 
 test('invite only offers roles the actor could grant', function () {
@@ -539,10 +642,10 @@ test('invite only offers roles the actor could grant', function () {
 
     $response = $this->actingAs($this->user)->get(route('users.create'));
 
-    $response->assertOk();
-    $response->assertViewIs('tenant.users.invite');
-    $response->assertSee($grantableRole->name);
-    $response->assertDontSee($escalatingRole->name);
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page->component('Tenant/Users/Invite'));
+    expect(offeredRoleIds($response))
+        ->toContain($grantableRole->id)
+        ->not->toContain($escalatingRole->id);
 });
 
 test('create offers every role to an actor holding every permission', function () {
@@ -552,8 +655,7 @@ test('create offers every role to an actor holding every permission', function (
     $response = $this->actingAs($this->user)->get(route('users.create'));
 
     $response->assertOk();
-    expect($response->viewData('roles')->modelKeys())->toContain($escalatingRole->id);
-    $response->assertSee($escalatingRole->name);
+    expect(offeredRoleIds($response))->toContain($escalatingRole->id);
 });
 
 test('edit hides roles the actor could not grant but keeps the ones the user already holds', function () {
@@ -571,11 +673,10 @@ test('edit hides roles the actor could not grant but keeps the ones the user alr
     $response = $this->actingAs($this->user)->get(route('users.edit', $targetUser));
 
     $response->assertOk();
-    expect($response->viewData('roles')->modelKeys())
+    expect(offeredRoleIds($response))
         ->toContain($heldRole->id)
-        ->not->toContain($escalatingRole->id);
-    $response->assertSee('id="role-' . $heldRole->id . '"', false);
-    $response->assertDontSee($escalatingRole->name);
+        ->not->toContain($escalatingRole->id)
+        ->and($response->inertiaProps('roleIds'))->toBe([$heldRole->id]);
 });
 
 test('edit offers every role to an actor holding every permission', function () {
@@ -586,7 +687,7 @@ test('edit offers every role to an actor holding every permission', function () 
     $response = $this->actingAs($this->user)->get(route('users.edit', $targetUser));
 
     $response->assertOk();
-    expect($response->viewData('roles')->modelKeys())->toContain($escalatingRole->id);
+    expect(offeredRoleIds($response))->toContain($escalatingRole->id);
 });
 
 test('permissions edit hides permissions the actor lacks but keeps the ones the user already holds', function () {
@@ -603,12 +704,11 @@ test('permissions edit hides permissions the actor lacks but keeps the ones the 
     $response = $this->actingAs($this->user)->get(route('users.permissions.edit', $targetUser));
 
     $response->assertOk();
-    expect($response->viewData('permissions')->modelKeys())
+    expect(offeredUserPermissionIds($response->inertiaProps('permissionGroups')))
         ->toContain($grantablePermission->id)
         ->toContain($heldPermission->id)
-        ->not->toContain($lackedPermission->id);
-    $response->assertSee('id="permission-' . $heldPermission->id . '"', false);
-    $response->assertDontSee('id="permission-' . $lackedPermission->id . '"', false);
+        ->not->toContain($lackedPermission->id)
+        ->and($response->inertiaProps('selectedPermissionIds'))->toBe([$heldPermission->id]);
 });
 
 test('permissions edit offers every permission to an actor holding every permission', function () {
@@ -617,5 +717,5 @@ test('permissions edit offers every permission to an actor holding every permiss
     $response = $this->actingAs($this->user)->get(route('users.permissions.edit', $targetUser));
 
     $response->assertOk();
-    expect($response->viewData('permissions'))->toHaveCount(Permission::count());
+    expect(offeredUserPermissionIds($response->inertiaProps('permissionGroups')))->toHaveCount(Permission::count());
 });

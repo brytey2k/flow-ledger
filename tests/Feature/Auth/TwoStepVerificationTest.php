@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Pennant\Feature;
 use PragmaRX\Google2FA\Google2FA;
 use Spatie\Activitylog\Models\Activity;
@@ -87,8 +88,7 @@ test('the code from the app finishes signing in, keeping "remember me"', functio
     $this->post(route('do-login'), ['email' => $user->email, 'password' => 'Correct-Password-1!', 'remember' => '1']);
 
     $this->get(route('mfa.challenge'))->assertOk()
-        ->assertSee(__('two_step.challenge_intro'))
-        ->assertSee(__('two_step.lost_everything'));
+        ->assertInertia(fn(Assert $page) => $page->component('Auth/Tenant/MfaChallenge')->where('recoveryCode', null));
     $response = $this->post(route('mfa.challenge.verify'), ['code' => twoStepTenantCode($user)]);
 
     $response->assertRedirect(route('dashboard'));
@@ -136,6 +136,18 @@ test('a recovery code signs in once', function () {
     twoStepTenantSignIn($this, $user);
     $this->post(route('mfa.challenge.verify'), ['recovery_code' => $code])->assertSessionHasErrors('recovery_code');
     $this->assertGuest();
+});
+test('a wrong recovery code opens the code page again in recovery code mode, with the code kept', function () {
+    $user = twoStepTenantUser($this);
+
+    twoStepTenantSignIn($this, $user);
+    $this->from(route('mfa.challenge'))->post(route('mfa.challenge.verify'), ['recovery_code' => 'ABCD-EFGH'])
+        ->assertRedirect(route('mfa.challenge'));
+
+    $this->get(route('mfa.challenge'))->assertInertia(fn(Assert $page) => $page
+        ->component('Auth/Tenant/MfaChallenge')
+        ->where('recoveryCode', 'ABCD-EFGH')
+        ->where('errors.recovery_code', __('two_step.wrong_recovery_code')));
 });
 test('a code works only once', function () {
     $user = twoStepTenantUser($this);
@@ -274,13 +286,23 @@ test('setting it up shows a QR code, and the right code turns it on and shows re
     $user = twoStepTenantUser($this, enabled: false);
     $this->actingAs($user);
 
-    $this->get(route('mfa.show'))->assertOk()->assertSee(__('two_step.setup_title'))->assertSee('<svg', false);
+    $this->get(route('mfa.show'))->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Account/TwoStep')
+        ->where('managedExternally', false)
+        ->where('enabled', false)
+        ->where('setup.qrSvg', fn(string $svg) => str_contains($svg, '<svg'))
+        ->where('setup.secret', fn(string $secret) => preg_match('/^([A-Z2-7]{4} )+[A-Z2-7]{1,4}$/', $secret) === 1)
+        ->where('remainingRecoveryCodes', null)
+        ->where('mayDisable', true));
 
     $this->post(route('mfa.confirm'), ['code' => '000000'])->assertSessionHasErrors('code');
     expect($user->fresh()?->hasMfaEnabled())->toBeFalse();
 
     $this->post(route('mfa.confirm'), ['code' => twoStepTenantCode($user)])->assertRedirect(route('mfa.recovery-codes'));
-    $this->get(route('mfa.recovery-codes'))->assertOk()->assertSee(__('two_step.save_codes_title'));
+    $this->get(route('mfa.recovery-codes'))->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Account/RecoveryCodes')
+        ->has('codes', 8)
+        ->where('homeUrl', route('dashboard')));
     expect($user->fresh()?->hasMfaEnabled())->toBeTrue()
         ->and(Activity::query()->where('event', 'auth.mfa_enabled')->where('subject_id', $user->id)->exists())->toBeTrue();
 
@@ -316,7 +338,11 @@ test('it cannot be turned off in a workspace that requires it', function () {
     app(SettingsService::class)->setRequiresTwoStep(true);
     $this->actingAs($user);
 
-    $this->get(route('mfa.show'))->assertOk()->assertSee(__('two_step.required_cannot_disable'));
+    $this->get(route('mfa.show'))->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->where('enabled', true)
+        ->where('setup', null)
+        ->where('remainingRecoveryCodes', app(MfaService::class)->remainingRecoveryCodes($user))
+        ->where('mayDisable', false));
     $this->delete(route('mfa.disable'), ['code' => twoStepTenantCode($user)])->assertForbidden();
     expect($user->fresh()?->hasMfaEnabled())->toBeTrue();
 });
@@ -324,7 +350,10 @@ test('someone signed in through single sign-on is told their provider handles it
     $user = twoStepTenantUser($this, enabled: false);
     $this->actingAs($user)->withSession(twoStepSsoSession(['pwd', 'mfa']));
 
-    $this->get(route('mfa.show'))->assertOk()->assertSee(__('two_step.managed_externally'))->assertDontSee(__('two_step.setup_title'));
+    $this->get(route('mfa.show'))->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->where('managedExternally', true)
+        ->where('idpUrl', config('sso.idp_url'))
+        ->where('setup', null));
     $this->post(route('mfa.confirm'), ['code' => '123456'])->assertForbidden();
     expect($user->fresh()?->mfa_secret)->toBeNull();
 });
@@ -408,13 +437,17 @@ test('when it is not required, nobody is redirected', function () {
 
 test('the users page offers the requirement to a workspace with password sign-in', function () {
     $this->actingAs($this->user)->get(route('users.index'))
-        ->assertOk()->assertSee(__('two_step.users.card_title'))->assertSee(__('two_step.users.card_body_password'))->assertSee(__('two_step.users.require'));
+        ->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Users/Index')
+        ->where('passwordSignInAllowed', true)
+        ->where('requiresTwoStep', false)
+        ->where('can.managePermissions', true));
 });
 test('the users page words the requirement for a workspace that signs in only through single sign-on', function () {
     Feature::for($this->tenant)->deactivate(LocalAuth::class);
 
     $this->actingAs($this->user)->withSession(twoStepSsoSession(['mfa']))
-        ->get(route('users.index'))->assertOk()->assertSee(__('two_step.users.card_body_sso'));
+        ->get(route('users.index'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('passwordSignInAllowed', false));
 });
 test('an administrator can require it, and the change is recorded', function () {
     $this->actingAs($this->user)->from(route('users.index'))
@@ -440,7 +473,8 @@ test('only someone who can manage user permissions can require it or reset someo
 test('an administrator can reset the two-step verification of someone who lost their phone', function () {
     $other = twoStepTenantUser($this);
 
-    $this->actingAs($this->user)->get(route('users.index'))->assertSee(__('two_step.users.badge'));
+    $this->actingAs($this->user)->get(route('users.index'))
+        ->assertInertia(fn(Assert $page) => $page->where('users', fn($users) => collect($users)->firstWhere('id', $other->id)['hasTwoStep'] === true));
 
     $this->actingAs($this->user)->from(route('users.index'))->delete(route('users.mfa.reset', $other))
         ->assertSessionHas('success', __('two_step.users.reset_done', ['name' => 'Ama Mensah']));
@@ -533,12 +567,12 @@ test('a plain sign-out of a single sign-on session ends only Flow Ledger and say
         ->post(route('logout'))->assertRedirect(route('login'));
 
     $this->assertGuest();
-    $this->get(route('login'))->assertOk()->assertSee(__('sso.sign_out_there_too'));
+    $this->get(route('login'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('ssoSignOutUrl', IdpEndSession::url(null)));
 });
 test('a plain sign-out of a password session does not mention single sign-on', function () {
     $this->actingAs($this->user)->post(route('logout'));
 
-    $this->get(route('login'))->assertOk()->assertDontSee(__('sso.sign_out_there_too'));
+    $this->get(route('login'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('ssoSignOutUrl', null));
 });
 test('signing out of all apps hands the ID token back to the IdP', function () {
     $location = (string) $this->actingAs($this->user)->withSession(twoStepSsoSession(['mfa']))
@@ -552,12 +586,15 @@ test('signing out of all apps hands the ID token back to the IdP', function () {
 });
 test('the menu offers "sign out of all apps" only to single sign-on sessions', function () {
     $this->actingAs($this->user)->withSession(twoStepSsoSession(['mfa']))
-        ->get(route('dashboard'))->assertOk()->assertSee(__('sso.sign_out_everywhere'));
+        ->get(route('dashboard'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('shell.signedInWithIdp', true));
 
     $this->flushSession();
-    $this->actingAs($this->user)->get(route('dashboard'))->assertOk()->assertDontSee(__('sso.sign_out_everywhere'));
+    $this->actingAs($this->user)->get(route('dashboard'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('shell.signedInWithIdp', false));
 });
 test('the sign-in page shows the fixed message for a known error code and ignores free text', function () {
-    $this->get(route('login', ['sso_error' => 'second_step_not_completed']))->assertOk()->assertSee(__('sso.errors.second_step_not_completed'));
-    $this->get(route('login', ['sso_error' => 'Your account is locked, call +233 000 000 000']))->assertOk()->assertDontSee('call +233');
+    $this->get(route('login', ['sso_error' => 'second_step_not_completed']))->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->where('ssoError', __('sso.errors.second_step_not_completed')));
+    $this->get(route('login', ['sso_error' => 'Your account is locked, call +233 000 000 000']))->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->where('ssoError', null))
+        ->assertDontSee('call +233');
 });

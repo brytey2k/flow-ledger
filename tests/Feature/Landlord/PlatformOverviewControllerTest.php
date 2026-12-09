@@ -10,6 +10,7 @@ use App\Services\PlatformOverviewService;
 use App\Services\TenantHealthService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function overviewSnapshot(array $overrides = []): array
 {
@@ -34,6 +35,17 @@ beforeEach(function () {
 test('guests are redirected from the platform overview', function () {
     $this->get(route('landlord.overview.index'))->assertRedirect();
     $this->post(route('landlord.overview.refresh'))->assertRedirect();
+});
+
+test('refreshing queues a reading of every customer and says how many', function () {
+    Queue::fake();
+    $count = App\Models\Tenant::query()->count();
+
+    $this->actingAs($this->landlordUser, 'landlord')->post(route('landlord.overview.refresh'))
+        ->assertRedirect()
+        ->assertSessionHas('success', trans_choice('flash.landlord.overview_refreshing', $count, ['count' => $count]));
+
+    Queue::assertPushed(RefreshTenantHealthJob::class, $count);
 });
 
 test('a reading of a healthy customer is stored as all clear', function () {
@@ -80,12 +92,26 @@ test('the overview shows stored readings without opening any customer database',
     ]);
 
     $this->actingAs($this->landlordUser, 'landlord')->get(route('landlord.overview.index'))
-        ->assertOk()->assertSee($this->tenant->id)->assertSee('3 failed job(s)')->assertSee('Read 4 minutes ago');
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Landlord/Overview')
+            ->where('tenants', fn($tenants) => collect($tenants)->contains(fn(array $row) => $row['id'] === $this->tenant->id
+                && $row['read'] === true
+                && $row['hasSnapshot'] === true
+                && $row['attention'] === ['3 failed job(s)']
+                && $row['readAgo'] === '4 minutes ago')));
 });
 
 test('a customer with no reading yet is listed as not read', function () {
     $this->actingAs($this->landlordUser, 'landlord')->get(route('landlord.overview.index'))
-        ->assertOk()->assertSee($this->tenant->id)->assertSee('Not read yet');
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Landlord/Overview')
+            ->where('tenants', fn($tenants) => collect($tenants)->contains(fn(array $row) => $row['id'] === $this->tenant->id
+                && $row['read'] === false
+                && $row['hasSnapshot'] === false
+                && $row['attention'] === []
+                && $row['readAgo'] === null)));
 });
 
 test('backup problems are shown and cached between page loads', function () {
@@ -94,8 +120,8 @@ test('backup problems are shown and cached between page loads', function () {
     $this->app->instance(BackupService::class, $backups);
 
     $page = $this->actingAs($this->landlordUser, 'landlord');
-    $page->get(route('landlord.overview.index'))->assertSee('some_db: no backup exists.');
-    $page->get(route('landlord.overview.index'))->assertSee('some_db: no backup exists.');
+    $page->get(route('landlord.overview.index'))->assertInertia(fn(Assert $page) => $page->where('backupProblems', ['some_db: no backup exists.']));
+    $page->get(route('landlord.overview.index'))->assertInertia(fn(Assert $page) => $page->where('backupProblems', ['some_db: no backup exists.']));
 });
 
 test('refresh all queues one job per customer and drops readings of deleted customers', function () {

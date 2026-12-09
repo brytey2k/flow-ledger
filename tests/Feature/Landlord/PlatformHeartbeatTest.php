@@ -8,6 +8,7 @@ use App\Services\Backup\BackupService;
 use App\Services\PlatformHeartbeatService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     Cache::store(config()->string('cache.default'))->forget(PlatformHeartbeatService::SCHEDULER_KEY);
@@ -85,7 +86,13 @@ test('the overview warns when background processing has stopped', function () {
     Cache::forget('platform-overview.backup-problems');
 
     $this->actingAs($this->landlordUser, 'landlord')->get(route('landlord.overview.index'))
-        ->assertOk()->assertSee('Background processing')->assertSee('not seen yet');
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Landlord/Overview')
+            ->where('stalledProcesses', [
+                ['process' => 'scheduler', 'lastSeenAgo' => null],
+                ['process' => 'queue', 'lastSeenAgo' => null],
+            ]));
 });
 
 test('both heartbeat commands are scheduled', function () {

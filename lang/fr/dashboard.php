@@ -28,4 +28,9 @@ return [
     'no_data' => 'Aucune donnee pour le moment',
     'ledger_ready' => 'Votre registre est pret',
     'ledger_hint' => 'Commencez par creer des comptes et enregistrer vos premieres transactions.',
+    'aging_buckets' => [
+        '0_3_days' => '0 à 3 jours',
+        '4_7_days' => '4 à 7 jours',
+        '8_plus_days' => '8 jours et plus',
+    ],
 ];

@@ -44,10 +44,9 @@ class MfaChallengeController extends BaseMfaChallengeController
         return 'login';
     }
 
-    /** @return view-string */
-    protected function view(): string
+    protected function page(): string
     {
-        return 'tenant.auth.mfa-challenge';
+        return 'Auth/Tenant/MfaChallenge';
     }
 
     /** Only an account that may still sign in: one invited or suspended mid sign-in does not get through. */

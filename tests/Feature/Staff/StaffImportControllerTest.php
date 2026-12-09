@@ -8,6 +8,7 @@ use App\Models\Tenant\Department;
 use App\Models\Tenant\Position;
 use App\Models\Tenant\Staff;
 use Illuminate\Http\UploadedFile;
+use Inertia\Testing\AssertableInertia;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PHPUnit\Framework\Assert;
@@ -24,7 +25,18 @@ test('user without create permission is forbidden', function () {
     $this->actingAs($this->user)->get(route('staff.import'))->assertForbidden();
 });
 test('authorised user can access import form', function () {
-    $this->actingAs($this->user)->get(route('staff.import'))->assertOk();
+    $this->actingAs($this->user)
+        ->get(route('staff.import'))
+        ->assertOk()
+        ->assertInertia(fn(AssertableInertia $page) => $page
+            ->component('Tenant/Staff/Import')
+            ->where('importErrors', []));
+});
+test('import form lists why rows of the last import were skipped', function () {
+    $this->actingAs($this->user)
+        ->withSession(['import_errors' => ['Row 2: first name is required.']])
+        ->get(route('staff.import'))
+        ->assertInertia(fn(AssertableInertia $page) => $page->where('importErrors', ['Row 2: first name is required.']));
 });
 test('authorised user can download template', function () {
     Department::factory()->create(['name' => 'Finance']);

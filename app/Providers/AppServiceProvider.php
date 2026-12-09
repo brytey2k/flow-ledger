@@ -29,6 +29,11 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(SessionInvalidatorInterface::class, SessionInvalidatorService::class);
+
+        // Writes the page prop types for React; the package is a dev dependency, so production does without it.
+        if (class_exists(\Spatie\LaravelTypeScriptTransformer\TypeScriptTransformerApplicationServiceProvider::class)) {
+            $this->app->register(TypeScriptTransformerServiceProvider::class);
+        }
     }
 
     public function boot(): void

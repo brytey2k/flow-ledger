@@ -41,7 +41,12 @@ return [
     'need_help' => 'Need a hand?',
     'need_help_body' => 'Docs, keyboard shortcuts and workflow guides.',
 
+    'overview' => 'Overview',
+    'tenants' => 'Tenants',
+    'feature_flags' => 'Feature Flags',
+
     'sections' => [
+        'system_management' => 'System Management',
         'requests' => 'Requests',
         'finance' => 'Finance',
         'organisation' => 'Organisation',

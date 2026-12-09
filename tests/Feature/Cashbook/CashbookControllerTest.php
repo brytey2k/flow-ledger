@@ -9,6 +9,7 @@ use App\Models\Tenant\Cashbook;
 use App\Models\Tenant\CashbookEntry;
 use App\Models\Tenant\Currency;
 use App\Models\Tenant\PaymentRequest;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function cashbookForBranch(Branch|null $branch = null, float $balance = 0): Cashbook
 {
@@ -108,9 +109,18 @@ test('authorised user sees cashbook index', function () {
     $this->actingAs($this->user)
         ->get(route('cashbook.index', $this->branch))
         ->assertOk()
-        ->assertViewIs('tenant.cashbook.index')
-        ->assertViewHas('cashbook')
-        ->assertViewHas('entries');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Cashbook/Index')
+            ->where('branch', ['id' => $this->branch->id, 'name' => $this->branch->name])
+            ->where('balance', number_format((float) $cashbook->balance, 2))
+            ->has('entries', 1)
+            ->where('can', [
+                'viewCashCounts' => true,
+                'countCash' => true,
+                'export' => true,
+                'addReceipt' => true,
+                'deleteReceipt' => true,
+            ]));
 });
 test('cashbook is auto created on first index visit', function () {
     $currency = Currency::factory()->create();
@@ -130,7 +140,10 @@ test('authorised user sees manual receipt form', function () {
     $this->actingAs($this->user)
         ->get(route('cashbook.create', $this->branch))
         ->assertOk()
-        ->assertViewIs('tenant.cashbook.create');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Cashbook/Create')
+            ->where('branch.id', $this->branch->id)
+            ->where('today', today()->toDateString()));
 });
 test('store creates debit entry and increments balance', function () {
     $cashbook = cashbookForBranch(balance: 500.00);
@@ -268,8 +281,7 @@ test('filter by type returns only matching entries', function () {
         ->get(route('cashbook.index', array_merge(['branch' => $this->branch->id], ['type' => 'debit'])));
 
     $response->assertOk();
-    $entries = $response->viewData('entries');
-    $ids = $entries->pluck('id')->all();
+    $ids = collect($response->inertiaProps('entries'))->pluck('id')->all();
 
     expect($ids)->toContain($debit->id);
     expect($ids)->not->toContain($credit->id);
@@ -287,7 +299,7 @@ test('filter by date range excludes out of range entries', function () {
         ]));
 
     $response->assertOk();
-    $ids = $response->viewData('entries')->pluck('id')->all();
+    $ids = collect($response->inertiaProps('entries'))->pluck('id')->all();
 
     expect($ids)->toContain($recent->id);
     expect($ids)->not->toContain($old->id);
@@ -302,7 +314,7 @@ test('filter by description matches description and notes', function () {
         ->get(route('cashbook.index', ['branch' => $this->branch->id, 'description' => 'Bank top-up']));
 
     $response->assertOk();
-    $ids = $response->viewData('entries')->pluck('id')->all();
+    $ids = collect($response->inertiaProps('entries'))->pluck('id')->all();
 
     expect($ids)->toContain($match->id);
     expect($ids)->toContain($noteMatch->id);
@@ -322,7 +334,7 @@ test('filter by amount range returns entries within bounds', function () {
         ]));
 
     $response->assertOk();
-    $ids = $response->viewData('entries')->pluck('id')->all();
+    $ids = collect($response->inertiaProps('entries'))->pluck('id')->all();
 
     expect($ids)->toContain($inRange->id);
     expect($ids)->not->toContain($tooSmall->id);
@@ -342,7 +354,7 @@ test('combined filters narrow results', function () {
         ]));
 
     $response->assertOk();
-    $ids = $response->viewData('entries')->pluck('id')->all();
+    $ids = collect($response->inertiaProps('entries'))->pluck('id')->all();
 
     expect($ids)->toContain($match->id);
     expect($ids)->not->toContain($wrongType->id);
@@ -429,4 +441,98 @@ test('destroy refuses an entry that belongs to another branch cashbook', functio
 
     expect($foreignEntry->fresh()->trashed())->toBeFalse();
     expect((float) $otherCashbook->fresh()->balance)->toEqualWithDelta(500.00, 0.01);
+});
+test('index sends each entry with its amount formatted as the list shows it', function () {
+    $cashbook = cashbookForBranch(balance: 12345.5);
+    $manual = manualEntry($cashbook, 1250.00, [
+        'reference' => 'TRF-1',
+        'notes' => str_repeat('a', 80),
+        'entry_date' => '2026-03-01',
+    ]);
+    $auto = autoEntry($cashbook);
+
+    $response = $this->actingAs($this->user)->get(route('cashbook.index', $this->branch));
+    $entries = collect($response->inertiaProps('entries'))->keyBy('id');
+
+    expect($response->inertiaProps('balance'))->toBe('12,345.50')
+        ->and($response->inertiaProps('currency'))->toBe(['name' => $cashbook->currency->name, 'symbol' => $cashbook->currency->symbol])
+        ->and($entries[$manual->id])->toBe([
+            'id' => $manual->id,
+            'entryDate' => '2026-03-01T00:00:00+00:00',
+            'description' => 'Manual receipt',
+            'notesExcerpt' => str_repeat('a', 60) . '...',
+            'reference' => 'TRF-1',
+            'type' => 'debit',
+            'amount' => '1,250.00',
+            'isManual' => true,
+        ])
+        ->and($entries[$auto->id]['isManual'])->toBeFalse()
+        ->and($entries[$auto->id]['type'])->toBe('credit');
+});
+test('index export link carries the filters that are set', function () {
+    cashbookForBranch();
+
+    $response = $this->actingAs($this->user)
+        ->get(route('cashbook.index', ['branch' => $this->branch->id, 'type' => 'credit', 'description' => '']));
+
+    expect($response->inertiaProps('exportUrl'))->toBe(route('cashbook.export', ['branch' => $this->branch->id, 'type' => 'credit']))
+        ->and($response->inertiaProps('filters'))->toBe([
+            'type' => 'credit',
+            'dateFrom' => null,
+            'dateTo' => null,
+            'description' => null,
+            'amountMin' => null,
+            'amountMax' => null,
+        ]);
+});
+test('index only offers what the user may do', function () {
+    cashbookForBranch();
+    $this->role->revokePermissionTo([
+        PermissionKey::AccessCashCount->value,
+        PermissionKey::CreateCashCount->value,
+        PermissionKey::CreateCashbookEntry->value,
+        PermissionKey::DeleteCashbookEntry->value,
+    ]);
+
+    $this->actingAs($this->user)
+        ->get(route('cashbook.index', $this->branch))
+        ->assertInertia(fn(Assert $page) => $page->where('can', [
+            'viewCashCounts' => false,
+            'countCash' => false,
+            'export' => true,
+            'addReceipt' => false,
+            'deleteReceipt' => false,
+        ]));
+});
+test('branches page lists the branches with their cashbook balances', function () {
+    $cashbook = cashbookForBranch(balance: -1500.25);
+
+    $response = $this->actingAs($this->user)->get(route('cashbook.branches'));
+
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page->component('Tenant/Cashbook/Branches'));
+    $branches = collect($response->inertiaProps('branches'))->keyBy('id');
+
+    expect($branches[$this->branch->id])->toBe([
+        'id' => $this->branch->id,
+        'name' => $this->branch->name,
+        'levelName' => $this->branch->level->name,
+        'balance' => '-1,500.25',
+        'currencySymbol' => $cashbook->currency->symbol,
+        'isOverdrawn' => true,
+    ]);
+});
+test('branches page shows no balance for a branch without a cashbook yet', function () {
+    $branch = collect($this->actingAs($this->user)->get(route('cashbook.branches'))->inertiaProps('branches'))
+        ->firstWhere('id', $this->branch->id);
+
+    expect($branch['balance'])->toBeNull()
+        ->and($branch['currencySymbol'])->toBeNull()
+        ->and($branch['isOverdrawn'])->toBeFalse();
+});
+test('user without access permission cannot view the branches page', function () {
+    $this->role->revokePermissionTo(PermissionKey::AccessCashbook->value);
+
+    $this->actingAs($this->user)
+        ->get(route('cashbook.branches'))
+        ->assertForbidden();
 });

@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Tenant\Auth;
 
+use App\Enums\SsoError;
 use App\Enums\Tenant\UserStatus;
 use App\Features\DelegateIdentityToIdp;
 use App\Features\LocalAuth;
 use App\Features\VerifyLoginWithIdp;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Auth\TenantLoginProps;
+use App\Http\Inertia\SessionErrors;
 use App\Models\Tenant\User;
 use App\Services\AccountLockoutReporter;
 use App\Services\IdpAccessVerificationService;
@@ -21,7 +24,9 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+use Inertia\Response;
 use Laravel\Pennant\Feature;
 use LogicException;
 
@@ -35,12 +40,17 @@ class LoginController extends Controller
         private readonly SignInCompleter $signInCompleter,
     ) {}
 
-    public function showLoginForm(): View
+    public function showLoginForm(Request $request): Response
     {
-        $localAuthEnabled = Feature::for(tenant())->active(LocalAuth::class);
-        $identityDelegated = Feature::for(tenant())->active(DelegateIdentityToIdp::class);
-
-        return view('tenant.auth.login', compact('localAuthEnabled', 'identityDelegated'));
+        return Inertia::render('Auth/Tenant/Login', new TenantLoginProps(
+            localAuthEnabled: Feature::for(tenant())->active(LocalAuth::class),
+            identityDelegated: Feature::for(tenant())->active(DelegateIdentityToIdp::class),
+            ssoEnabled: Route::has('sso.redirect'),
+            errorMessages: SessionErrors::for('*'),
+            // Only a known code is shown, as its fixed message: free text in the link is ignored.
+            ssoError: SsoError::messageFor($request->query('sso_error')),
+            ssoSignOutUrl: IdpEndSession::signOutReminderUrl($request),
+        ));
     }
 
     public function login(Request $request): RedirectResponse

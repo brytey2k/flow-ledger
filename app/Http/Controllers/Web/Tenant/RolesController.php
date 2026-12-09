@@ -5,6 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\PermissionGroupData;
+use App\Http\Inertia\Data\Tenant\RoleAbilities;
+use App\Http\Inertia\Data\Tenant\RoleCloneProps;
+use App\Http\Inertia\Data\Tenant\RoleData;
+use App\Http\Inertia\Data\Tenant\RoleEditProps;
+use App\Http\Inertia\Data\Tenant\RolePermissionsProps;
+use App\Http\Inertia\Data\Tenant\RolesIndexProps;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Tenant\PermissionsSyncRequest;
 use App\Http\Requests\Tenant\RoleCloneRequest;
@@ -15,10 +22,12 @@ use App\Models\Tenant\User;
 use App\Repositories\PermissionRepository;
 use App\Repositories\RoleRepository;
 use App\Services\PermissionEscalationGuard;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class RolesController extends Controller
 {
@@ -44,26 +53,27 @@ class RolesController extends Controller
         return __('flash.roles.permission_grant_denied', ['permissions' => $permissionsText]);
     }
 
-    public function index(IndexFilterRequest $request): View
+    public function index(IndexFilterRequest $request, #[CurrentUser] User $actor): Response
     {
         $filters = $request->filters();
         $roles = $this->repository->allWithCounts($filters);
 
-        /** @var User $actor */
-        $actor = $request->user();
+        /** @var list<int> $clonableRoleIds */
+        $clonableRoleIds = array_values(array_map(intval(...), $this->permissionEscalationGuard->assignableRoles($actor, $roles)->modelKeys()));
 
-        return view('tenant.roles.index', [
-            'roles' => $roles,
-            'filters' => $filters,
+        return Inertia::render('Tenant/Roles/Index', new RolesIndexProps(
+            roles: array_values($roles->map(RoleData::fromModel(...))->all()),
+            query: $filters['q'] ?? null,
             // Cloning copies every permission of the source role, so it is
             // only offered for roles the actor could have granted outright.
-            'clonableRoleIds' => $this->permissionEscalationGuard->assignableRoles($actor, $roles)->modelKeys(),
-        ]);
+            clonableRoleIds: $clonableRoleIds,
+            can: RoleAbilities::for($actor),
+        ));
     }
 
-    public function create(): View
+    public function create(): Response
     {
-        return view('tenant.roles.create');
+        return Inertia::render('Tenant/Roles/Create');
     }
 
     public function store(RoleStoreRequest $request): RedirectResponse
@@ -92,11 +102,11 @@ class RolesController extends Controller
      *
      * @param Role $role
      */
-    public function createClone(Role $role): View
+    public function createClone(Role $role): Response
     {
-        return view('tenant.roles.clone', [
-            'role' => $role->loadCount('permissions'),
-        ]);
+        return Inertia::render('Tenant/Roles/Clone', new RoleCloneProps(
+            role: RoleData::fromModel($role->loadCount('permissions')),
+        ));
     }
 
     /**
@@ -155,11 +165,12 @@ class RolesController extends Controller
             ->with('success', __('flash.roles.cloned', ['name' => $role->name]));
     }
 
-    public function edit(Role $role): View
+    public function edit(Role $role, #[CurrentUser] User $actor): Response
     {
-        return view('tenant.roles.edit', [
-            'role' => $role,
-        ]);
+        return Inertia::render('Tenant/Roles/Edit', new RoleEditProps(
+            role: RoleData::fromModel($role),
+            can: RoleAbilities::for($actor),
+        ));
     }
 
     public function update(RoleUpdateRequest $request, Role $role): RedirectResponse
@@ -203,7 +214,7 @@ class RolesController extends Controller
             ->with('success', __('flash.roles.deleted'));
     }
 
-    public function editPermissions(Request $request, Role $role): View
+    public function editPermissions(Request $request, Role $role): Response
     {
         /** @var User $actor */
         $actor = $request->user();
@@ -212,10 +223,11 @@ class RolesController extends Controller
         $currentPermissionIds = $role->permissions->modelKeys();
         $permissions = $this->permissionEscalationGuard->assignablePermissions($actor, $this->permissionRepository->allOrderedByName(), $currentPermissionIds);
 
-        return view('tenant.roles.permissions', [
-            'role' => $role,
-            'permissions' => $permissions,
-        ]);
+        return Inertia::render('Tenant/Roles/Permissions', new RolePermissionsProps(
+            role: RoleData::fromModel($role),
+            permissionGroups: PermissionGroupData::groupsOf($permissions),
+            selectedPermissionIds: array_values(array_map(intval(...), $currentPermissionIds)),
+        ));
     }
 
     public function updatePermissions(PermissionsSyncRequest $request, Role $role): RedirectResponse

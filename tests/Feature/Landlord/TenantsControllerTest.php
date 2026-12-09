@@ -12,6 +12,7 @@ use App\Services\TenantResetService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Stancl\Tenancy\Database\Models\ImpersonationToken;
 use Stancl\Tenancy\Jobs\DeleteDatabase;
 
@@ -25,7 +26,35 @@ test('authenticated user can view tenants index', function () {
     $this->actingAs($this->landlordUser, 'landlord')
         ->get(route('landlord.tenants.index'))
         ->assertOk()
-        ->assertViewHas('tenants');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Landlord/Tenants/Index')
+            ->where('query', null)
+            ->where('status', null)
+            ->where('tenants', fn($tenants) => collect($tenants)->contains(fn(array $tenant) => $tenant['id'] === $this->tenant->id)));
+});
+test('tenants index sends each tenant with its domains, status and IdP link', function () {
+    $this->tenant->update(['idp_tenant_id' => '42', 'is_suspended' => true]);
+    $this->mock(IdpTenantService::class)->shouldReceive('getTenantNamesById')->once()->andReturn(['42' => 'Acme IdP']);
+
+    $row = collect($this->actingAs($this->landlordUser, 'landlord')
+        ->get(route('landlord.tenants.index', ['status' => 'suspended']))
+        ->inertiaProps('tenants'))->firstWhere('id', $this->tenant->id);
+
+    expect($row)->not->toBeNull()
+        ->and($row['name'])->toBe((string) $this->tenant->name)
+        ->and($row['domains'])->toBe($this->tenant->domains()->pluck('domain')->all())
+        ->and($row['suspended'])->toBeTrue()
+        ->and($row['idpLinked'])->toBeTrue()
+        ->and($row['idpTenantName'])->toBe('Acme IdP');
+});
+test('tenants index filtered to active leaves suspended tenants out', function () {
+    $this->tenant->update(['is_suspended' => true]);
+
+    $ids = collect($this->actingAs($this->landlordUser, 'landlord')
+        ->get(route('landlord.tenants.index', ['status' => 'active']))
+        ->inertiaProps('tenants'))->pluck('id');
+
+    expect($ids)->not->toContain($this->tenant->id);
 });
 test('authenticated user can view create form', function () {
     $this->mock(IdpTenantService::class)
@@ -36,7 +65,9 @@ test('authenticated user can view create form', function () {
     $this->actingAs($this->landlordUser, 'landlord')
         ->get(route('landlord.tenants.create'))
         ->assertOk()
-        ->assertViewHas('idpTenants', [['id' => 1, 'name' => 'Idp Tenant', 'slug' => 'idp-tenant']]);
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Landlord/Tenants/Create')
+            ->where('idpTenants', [['id' => '1', 'name' => 'Idp Tenant', 'slug' => 'idp-tenant']]));
 });
 test('create form degrades to empty list when idp call fails', function () {
     $this->mock(IdpTenantService::class)
@@ -47,7 +78,7 @@ test('create form degrades to empty list when idp call fails', function () {
     $this->actingAs($this->landlordUser, 'landlord')
         ->get(route('landlord.tenants.create'))
         ->assertOk()
-        ->assertViewHas('idpTenants', []);
+        ->assertInertia(fn(Assert $page) => $page->component('Landlord/Tenants/Create')->where('idpTenants', []));
 });
 test('can suspend tenant', function () {
     $this->actingAs($this->landlordUser, 'landlord')
@@ -146,8 +177,11 @@ test('authenticated user can view edit form', function () {
     $this->actingAs($this->landlordUser, 'landlord')
         ->get(route('landlord.tenants.edit', $this->tenant))
         ->assertOk()
-        ->assertViewHas('tenant', fn($tenant) => $tenant->is($this->tenant))
-        ->assertViewHas('idpTenants', [['id' => 1, 'name' => 'Idp Tenant', 'slug' => 'idp-tenant']]);
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Landlord/Tenants/Edit')
+            ->where('id', $this->tenant->id)
+            ->where('name', (string) $this->tenant->name)
+            ->where('idpTenants', [['id' => '1', 'name' => 'Idp Tenant', 'slug' => 'idp-tenant']]));
 });
 test('edit form degrades to empty list when idp call fails', function () {
     $this->mock(IdpTenantService::class)
@@ -158,7 +192,7 @@ test('edit form degrades to empty list when idp call fails', function () {
     $this->actingAs($this->landlordUser, 'landlord')
         ->get(route('landlord.tenants.edit', $this->tenant))
         ->assertOk()
-        ->assertViewHas('idpTenants', []);
+        ->assertInertia(fn(Assert $page) => $page->component('Landlord/Tenants/Edit')->where('idpTenants', []));
 });
 test('update saves tenant details', function () {
     $this->actingAs($this->landlordUser, 'landlord')
@@ -272,8 +306,27 @@ test('authenticated landlord can view select user page', function () {
     $this->actingAs($this->landlordUser, 'landlord')
         ->get(route('landlord.tenants.select-user', $this->tenant))
         ->assertOk()
-        ->assertViewIs('landlord.tenants.select-user')
-        ->assertViewHas('users');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Landlord/Tenants/SelectUser')
+            ->where('tenant.id', $this->tenant->id)
+            ->where('users', [])
+            ->where('pagination.total', 0)
+            ->has('csrfToken'));
+});
+test('select user page lists each user with their branch', function () {
+    $user = (new User())->forceFill(['id' => 7, 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.com']);
+    $user->setRelation('branch', null);
+    $this->mock(TenantImpersonationService::class)
+        ->shouldReceive('getTenantUsersPaginated')
+        ->once()
+        ->andReturn(new LengthAwarePaginator([$user], 1, 15, 1));
+
+    $this->actingAs($this->landlordUser, 'landlord')
+        ->get(route('landlord.tenants.select-user', $this->tenant))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('users', [['id' => 7, 'name' => 'Ada Lovelace', 'email' => 'ada@example.com', 'branch' => null]])
+            ->where('csrfToken', session()->token()));
 });
 test('guest cannot post impersonate', function () {
     $this->post(route('landlord.impersonate', $this->tenant), [
@@ -296,7 +349,7 @@ test('impersonate returns error when user not found', function () {
             'user_identifier' => 'notfound@example.com',
         ])
         ->assertRedirect()
-        ->assertSessionHas('error');
+        ->assertSessionHas('error', __('flash.landlord.impersonate_user_not_found'));
 });
 test('impersonate returns error when tenant has no domain', function () {
     $this->mock(TenantImpersonationService::class)
@@ -309,7 +362,13 @@ test('impersonate returns error when tenant has no domain', function () {
             'user_identifier' => 'admin@example.com',
         ])
         ->assertRedirect()
-        ->assertSessionHas('error');
+        ->assertSessionHas('error', __('flash.landlord.impersonate_no_domain'));
+});
+test('impersonate errors are in the admin\'s language', function () {
+    app()->setLocale('fr');
+
+    expect(__('flash.landlord.impersonate_user_not_found'))->toBe('Utilisateur introuvable dans ce locataire.')
+        ->and(__('flash.landlord.impersonate_no_domain'))->not->toBe('flash.landlord.impersonate_no_domain');
 });
 test('impersonate redirects to tenant domain url with token', function () {
     $domain = $this->tenant->domains()->create(['domain' => 'test-' . Str::random(6) . '.localhost']);
@@ -370,9 +429,11 @@ test('impersonate goes to the primary address when the workspace has others', fu
 
     expect(parse_url((string) $response->headers->get('Location'), PHP_URL_HOST))->toBe($primary->domain);
 });
-test('create tenant page shows the admin password requirements checklist', function () {
+test('create tenant page is the React form that draws the admin password requirements checklist', function () {
     $this->actingAs($this->landlordUser, 'landlord')
         ->get(route('landlord.tenants.create'))
         ->assertOk()
-        ->assertSee('pw-req-admin_password', false);
+        ->assertInertia(fn(Assert $page) => $page->component('Landlord/Tenants/Create'));
+
+    expect(file_get_contents(resource_path('js/pages/Landlord/Tenants/Create.tsx')))->toContain('<PasswordRequirements inputId="admin_password"');
 });

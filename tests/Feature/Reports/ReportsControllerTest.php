@@ -195,7 +195,9 @@ test('spend trend with data populates years', function () {
     $this->actingAs($this->user)
         ->get(route('reports.spend-trend'))
         ->assertOk()
-        ->assertViewHas('years');
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->component('Tenant/Reports/SpendTrend')
+            ->where('years', fn($years): bool => collect($years)->contains(now()->year)));
 });
 test('top spenders grouped by department', function () {
     PaymentRequest::factory()->create([
@@ -234,8 +236,8 @@ test('outstanding advances bucket logic within 30 days', function () {
         ->get(route('reports.outstanding-advances'))
         ->assertOk();
 
-    $advances = $response->viewData('advances');
-    expect($advances->where('bucket', '0–30 days'))->not->toBeEmpty();
+    $advances = collect($response->inertiaProps('advances'));
+    expect($advances->where('bucket', '0_30'))->not->toBeEmpty();
 });
 test('outstanding advances bucket logic 31 to 60 days', function () {
     PaymentRequest::factory()->advance()->create([
@@ -248,8 +250,8 @@ test('outstanding advances bucket logic 31 to 60 days', function () {
         ->get(route('reports.outstanding-advances'))
         ->assertOk();
 
-    $advances = $response->viewData('advances');
-    expect($advances->where('bucket', '31–60 days'))->not->toBeEmpty();
+    $advances = collect($response->inertiaProps('advances'));
+    expect($advances->where('bucket', '31_60'))->not->toBeEmpty();
 });
 test('outstanding advances bucket logic 61 plus days', function () {
     PaymentRequest::factory()->advance()->create([
@@ -262,8 +264,8 @@ test('outstanding advances bucket logic 61 plus days', function () {
         ->get(route('reports.outstanding-advances'))
         ->assertOk();
 
-    $advances = $response->viewData('advances');
-    expect($advances->where('bucket', '61+ days'))->not->toBeEmpty();
+    $advances = collect($response->inertiaProps('advances'));
+    expect($advances->where('bucket', '61_plus'))->not->toBeEmpty();
 });
 test('approval turnaround with completed stages returns mapped data', function () {
     $template = App\Models\Tenant\WorkflowTemplate::factory()->create(['type' => 'advance']);
@@ -277,6 +279,7 @@ test('approval turnaround with completed stages returns mapped data', function (
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -294,10 +297,10 @@ test('approval turnaround with completed stages returns mapped data', function (
         ->get(route('reports.approval-turnaround', ['date_to' => $dateTo]))
         ->assertOk();
 
-    $stages = $response->viewData('stages');
+    $stages = $response->inertiaProps('stages');
     expect($stages)->not->toBeEmpty();
-    expect($stages->first())->toHaveKey('stage_name');
-    expect($stages->first())->toHaveKey('avg_hours');
+    expect($stages[0]['stageName'])->toEqual('Finance Review');
+    expect($stages[0])->toHaveKeys(['avgHours', 'avgDays', 'minDays', 'maxDays']);
 });
 test('approval turnaround includes sent back stages', function () {
     $template = App\Models\Tenant\WorkflowTemplate::factory()->create(['type' => 'expense']);
@@ -311,6 +314,7 @@ test('approval turnaround includes sent back stages', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -328,9 +332,9 @@ test('approval turnaround includes sent back stages', function () {
         ->get(route('reports.approval-turnaround', ['date_to' => $dateTo]))
         ->assertOk();
 
-    $stages = $response->viewData('stages');
+    $stages = $response->inertiaProps('stages');
     expect($stages)->not->toBeEmpty();
-    $sentBackCount = $stages->first()['sent_back'];
+    $sentBackCount = $stages[0]['sentBack'];
     expect($sentBackCount)->toEqual(1);
 });
 test('pending requests aging with active stages returns buckets', function () {
@@ -345,6 +349,7 @@ test('pending requests aging with active stages returns buckets', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -360,9 +365,11 @@ test('pending requests aging with active stages returns buckets', function () {
         ->get(route('reports.pending-requests-aging'))
         ->assertOk();
 
-    $activeStages = $response->viewData('activeStages');
+    $activeStages = collect($response->inertiaProps('stages'));
     expect($activeStages)->not->toBeEmpty();
-    expect($activeStages->first()['bucket'])->toEqual('0–3 days');
+    expect($activeStages->first()['bucket'])->toEqual('0_3');
+    expect($activeStages->first()['stageName'])->toEqual('Manager Approval');
+    expect(collect($response->inertiaProps('buckets'))->firstWhere('key', '0_3')['count'])->toEqual(1);
 });
 test('pending requests aging bucket 4 to 7 days', function () {
     $template = App\Models\Tenant\WorkflowTemplate::factory()->create(['type' => 'expense']);
@@ -375,6 +382,7 @@ test('pending requests aging bucket 4 to 7 days', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -390,8 +398,8 @@ test('pending requests aging bucket 4 to 7 days', function () {
         ->get(route('reports.pending-requests-aging'))
         ->assertOk();
 
-    $activeStages = $response->viewData('activeStages');
-    expect($activeStages->where('bucket', '4–7 days'))->not->toBeEmpty();
+    $activeStages = collect($response->inertiaProps('stages'));
+    expect($activeStages->where('bucket', '4_7'))->not->toBeEmpty();
 });
 test('pending requests aging bucket 8 to 14 days', function () {
     $template = App\Models\Tenant\WorkflowTemplate::factory()->create(['type' => 'advance']);
@@ -404,6 +412,7 @@ test('pending requests aging bucket 8 to 14 days', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -419,8 +428,8 @@ test('pending requests aging bucket 8 to 14 days', function () {
         ->get(route('reports.pending-requests-aging'))
         ->assertOk();
 
-    $activeStages = $response->viewData('activeStages');
-    expect($activeStages->where('bucket', '8–14 days'))->not->toBeEmpty();
+    $activeStages = collect($response->inertiaProps('stages'));
+    expect($activeStages->where('bucket', '8_14'))->not->toBeEmpty();
 });
 test('pending requests aging bucket 15 plus days', function () {
     $template = App\Models\Tenant\WorkflowTemplate::factory()->create(['type' => 'advance']);
@@ -433,6 +442,7 @@ test('pending requests aging bucket 15 plus days', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -448,8 +458,8 @@ test('pending requests aging bucket 15 plus days', function () {
         ->get(route('reports.pending-requests-aging'))
         ->assertOk();
 
-    $activeStages = $response->viewData('activeStages');
-    expect($activeStages->where('bucket', '15+ days'))->not->toBeEmpty();
+    $activeStages = collect($response->inertiaProps('stages'));
+    expect($activeStages->where('bucket', '15_plus'))->not->toBeEmpty();
 });
 test('send back rate with workflow actions calculates rate', function () {
     $template = App\Models\Tenant\WorkflowTemplate::factory()->create(['type' => 'advance']);
@@ -462,6 +472,7 @@ test('send back rate with workflow actions calculates rate', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -495,12 +506,12 @@ test('send back rate with workflow actions calculates rate', function () {
         ->get(route('reports.send-back-rate', ['date_to' => $dateTo]))
         ->assertOk();
 
-    $rows = $response->viewData('rows');
+    $rows = collect($response->inertiaProps('rows'));
     expect($rows)->not->toBeEmpty();
-    $userRow = $rows->firstWhere('user.id', $this->user->id);
+    $userRow = $rows->firstWhere('approverName', $this->user->name);
     expect($userRow)->not->toBeNull();
-    expect($userRow['total_actions'])->toEqual(2);
-    expect($userRow['sent_back_count'])->toEqual(1);
+    expect($userRow['totalActions'])->toEqual(2);
+    expect($userRow['sentBackCount'])->toEqual(1);
     expect($userRow['rate'])->toEqual(50.0);
 });
 test('audit trail with workflow actions and date filter', function () {
@@ -514,6 +525,7 @@ test('audit trail with workflow actions and date filter', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -538,15 +550,19 @@ test('audit trail with workflow actions and date filter', function () {
             'date_to' => now()->toDateString(),
         ]))
         ->assertOk()
-        ->assertViewHas('actions', fn(Illuminate\Contracts\Pagination\LengthAwarePaginator $actions): bool => $actions->getCollection()->modelKeys() === [$action->id]);
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->component('Tenant/Reports/AuditTrail')
+            ->where('actions.0.id', $action->id)
+            ->where('actions.0.comment', 'Looks good')
+            ->where('pagination.total', 1));
 });
 test('spend trend uses current year fallback when no disbursed requests', function () {
     $response = $this->actingAs($this->user)
         ->get(route('reports.spend-trend'))
         ->assertOk();
 
-    $years = $response->viewData('years');
-    expect($years->toArray())->toContain(now()->year);
+    expect($response->inertiaProps('years'))->toContain(now()->year);
+    expect($response->inertiaProps('months'))->toBeEmpty();
 });
 test('cash position renders with cashbook and entry data', function () {
     $currency = App\Models\Tenant\Currency::factory()->create();
@@ -584,15 +600,17 @@ test('cash position renders with cashbook and entry data', function () {
         ->get(route('reports.cash-position'))
         ->assertOk();
 
-    $cashbooks = $response->viewData('cashbooks');
+    $cashbooks = $response->inertiaProps('cashbooks');
     expect($cashbooks)->not->toBeEmpty();
-    $first = $cashbooks->first();
-    expect($first['current_balance'])->toEqual(1000.0);
-    expect($first['approved_awaiting_release'])->toEqual(300.0);
-    expect($first['available_uncommitted_cash'])->toEqual(700.0);
-    expect($first['period_receipts'])->toEqual(500.0);
-    expect($first['period_payments'])->toEqual(200.0);
-    expect($first['entry_count'])->toEqual(2);
+    $first = $cashbooks[0];
+    expect($first['currentBalance'])->toEqual('1,000.00');
+    expect($first['approvedAwaitingRelease'])->toEqual('300.00');
+    expect($first['availableUncommittedCash'])->toEqual('700.00');
+    expect($first['isOverCommitted'])->toBeFalse();
+    expect($first['periodReceipts'])->toEqual('500.00');
+    expect($first['periodPayments'])->toEqual('200.00');
+    expect($first['entryCount'])->toEqual(2);
+    expect(collect($cashbooks)->firstWhere('id', $cashbook->id)['currencyCode'])->toBe($currency->short_name);
 });
 test('workflow sla calculates compliance rate correctly', function () {
     // compliant: approved within 3 days
@@ -620,8 +638,9 @@ test('workflow sla calculates compliance rate correctly', function () {
         ]))
         ->assertOk();
 
-    $complianceRate = $response->viewData('complianceRate');
-    $total = $response->viewData('total');
+    $complianceRate = $response->inertiaProps('complianceRate');
+    $total = $response->inertiaProps('total');
+    expect($response->inertiaProps('compliantCount'))->toEqual(1);
     expect($total)->toEqual(2);
     expect($complianceRate)->toEqual(50.0);
 });
@@ -656,10 +675,12 @@ test('retirement reminders shows advance with reminder logs', function () {
         ]))
         ->assertOk();
 
-    $rows = $response->viewData('rows');
+    $rows = $response->inertiaProps('rows');
     expect($rows)->toHaveCount(1);
-    expect($rows->first()->reminder_count)->toEqual(2);
-    expect($rows->first()->last_reminder_date)->toEqual(now()->subDays(1)->toDateString());
+    expect($rows[0]['reminderCount'])->toEqual(2);
+    expect($rows[0]['lastReminderDate'])->toStartWith(now()->subDays(1)->toDateString());
+    expect($rows[0]['daysOverdue'])->toEqual(30);
+    expect($response->inertiaProps('totalReminders'))->toEqual(2);
 });
 test('requests by status with date filter returns 200', function () {
     PaymentRequest::factory()->create([
@@ -674,8 +695,8 @@ test('requests by status with date filter returns 200', function () {
         ]))
         ->assertOk();
 
-    expect($response->viewData('dateFrom'))->not->toBeNull();
-    expect($response->viewData('dateTo'))->not->toBeNull();
+    expect($response->inertiaProps('dateFrom'))->toEqual(now()->startOfYear()->toDateString());
+    expect($response->inertiaProps('dateTo'))->toEqual(now()->toDateString());
 });
 test('requests by status date filter excludes out of range requests', function () {
     PaymentRequest::factory()->create([
@@ -691,15 +712,15 @@ test('requests by status date filter excludes out of range requests', function (
         ]))
         ->assertOk();
 
-    $paymentStatuses = $response->viewData('paymentStatuses');
+    $paymentStatuses = collect($response->inertiaProps('paymentStatuses'));
     $found = $paymentStatuses->firstWhere('status', 'approved');
-    expect($found === null || (int) $found->count === 0)->toBeTrue();
+    expect($found === null || (int) $found['count'] === 0)->toBeTrue();
 });
 test('retirement variance empty state returns 200', function () {
     $this->actingAs($this->user)
         ->get(route('reports.retirement-variance'))
         ->assertOk()
-        ->assertViewHas('rows');
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page->component('Tenant/Reports/RetirementVariance')->has('rows'));
 });
 test('retirement variance shows approved retirement row', function () {
     $advance = PaymentRequest::factory()->advance()->create([
@@ -724,10 +745,11 @@ test('retirement variance shows approved retirement row', function () {
         ]))
         ->assertOk();
 
-    $rows = $response->viewData('rows');
+    $rows = $response->inertiaProps('rows');
     expect($rows)->toHaveCount(1);
-    expect($rows->first()->payment_request_id)->toEqual($advance->id);
-    expect($rows->first()->total_amount_expended)->toEqual('420.00');
+    expect($rows[0]['paymentRequestId'])->toEqual($advance->id);
+    expect($rows[0]['expended'])->toEqual('420.00');
+    expect($rows[0]['disbursed'])->toEqual('500.00');
 });
 test('retirement variance excludes unapproved retirements', function () {
     $advance = PaymentRequest::factory()->advance()->create([
@@ -747,8 +769,7 @@ test('retirement variance excludes unapproved retirements', function () {
         ]))
         ->assertOk();
 
-    $rows = $response->viewData('rows');
-    expect($rows)->toHaveCount(0);
+    expect($response->inertiaProps('rows'))->toHaveCount(0);
 });
 test('retirement variance with branch filter', function () {
     $advance = PaymentRequest::factory()->advance()->create([
@@ -774,9 +795,11 @@ test('denied cancelled empty state returns 200', function () {
     $this->actingAs($this->user)
         ->get(route('reports.denied-cancelled'))
         ->assertOk()
-        ->assertViewHas('rows')
-        ->assertViewHas('deniedCount')
-        ->assertViewHas('cancelledCount');
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->component('Tenant/Reports/DeniedCancelled')
+            ->has('groups')
+            ->where('deniedCount', 0)
+            ->where('cancelledCount', 0));
 });
 test('denied cancelled counts denied requests', function () {
     PaymentRequest::factory()->advance()->create([
@@ -798,8 +821,8 @@ test('denied cancelled counts denied requests', function () {
         ]))
         ->assertOk();
 
-    expect($response->viewData('deniedCount'))->toEqual(2);
-    expect($response->viewData('cancelledCount'))->toEqual(0);
+    expect($response->inertiaProps('deniedCount'))->toEqual(2);
+    expect($response->inertiaProps('cancelledCount'))->toEqual(0);
 });
 test('denied cancelled counts cancelled requests', function () {
     PaymentRequest::factory()->expense()->create([
@@ -815,8 +838,8 @@ test('denied cancelled counts cancelled requests', function () {
         ]))
         ->assertOk();
 
-    expect($response->viewData('deniedCount'))->toEqual(0);
-    expect($response->viewData('cancelledCount'))->toEqual(1);
+    expect($response->inertiaProps('deniedCount'))->toEqual(0);
+    expect($response->inertiaProps('cancelledCount'))->toEqual(1);
 });
 test('denied cancelled with type filter', function () {
     PaymentRequest::factory()->advance()->create([
@@ -839,13 +862,13 @@ test('denied cancelled with type filter', function () {
         ]))
         ->assertOk();
 
-    expect($response->viewData('deniedCount'))->toEqual(1);
+    expect($response->inertiaProps('deniedCount'))->toEqual(1);
 });
 test('retirement turnaround empty state returns 200', function () {
     $this->actingAs($this->user)
         ->get(route('reports.retirement-turnaround'))
         ->assertOk()
-        ->assertViewHas('stages');
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page->component('Tenant/Reports/RetirementTurnaround')->has('stages'));
 });
 test('retirement turnaround with completed stages returns mapped data', function () {
     $template = App\Models\Tenant\WorkflowTemplate::factory()->create(['type' => 'advance']);
@@ -868,6 +891,7 @@ test('retirement turnaround with completed stages returns mapped data', function
         'workflow_template_id' => $template->id,
         'workflowable_type' => RetirementRequest::class,
         'workflowable_id' => $retirement->id,
+        'branch_id' => $advance->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -885,10 +909,10 @@ test('retirement turnaround with completed stages returns mapped data', function
         ]))
         ->assertOk();
 
-    $stages = $response->viewData('stages');
+    $stages = $response->inertiaProps('stages');
     expect($stages)->not->toBeEmpty();
-    expect($stages->first()['stage_name'])->toEqual('Finance Retirement Review');
-    expect($stages->first())->toHaveKey('avg_hours');
+    expect($stages[0]['stageName'])->toEqual('Finance Retirement Review');
+    expect($stages[0])->toHaveKey('avgHours');
 });
 test('retirement turnaround excludes payment request workflow stages', function () {
     $template = App\Models\Tenant\WorkflowTemplate::factory()->create(['type' => 'advance']);
@@ -906,6 +930,7 @@ test('retirement turnaround excludes payment request workflow stages', function 
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -923,8 +948,7 @@ test('retirement turnaround excludes payment request workflow stages', function 
         ]))
         ->assertOk();
 
-    $stages = $response->viewData('stages');
-    expect($stages)->toBeEmpty();
+    expect($response->inertiaProps('stages'))->toBeEmpty();
 });
 test('retirement reminders branch filter excludes other branches', function () {
     $otherBranch = App\Models\Tenant\Branch::factory()->create();
@@ -949,17 +973,18 @@ test('retirement reminders branch filter excludes other branches', function () {
         ]))
         ->assertOk();
 
-    $rows = $response->viewData('rows');
-    expect($rows)->toHaveCount(0);
+    expect($response->inertiaProps('rows'))->toHaveCount(0);
 });
 test('cash count report empty state returns 200', function () {
     $this->actingAs($this->user)
         ->get(route('reports.cash-count'))
         ->assertOk()
-        ->assertViewHas('rows')
-        ->assertViewHas('totalCounts')
-        ->assertViewHas('withDiscrepancy')
-        ->assertViewHas('netDifference');
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->component('Tenant/Reports/CashCount')
+            ->has('rows', 0)
+            ->where('totalCounts', 0)
+            ->where('withDiscrepancy', 0)
+            ->where('netDifferenceFormatted', '0.00'));
 });
 test('cash count report shows counts in date range', function () {
     $currency = App\Models\Tenant\Currency::factory()->create();
@@ -984,9 +1009,11 @@ test('cash count report shows counts in date range', function () {
         ]))
         ->assertOk();
 
-    expect($response->viewData('totalCounts'))->toEqual(1);
-    expect($response->viewData('withDiscrepancy'))->toEqual(0);
-    expect($response->viewData('netDifference'))->toEqual(0.0);
+    expect($response->inertiaProps('totalCounts'))->toEqual(1);
+    expect($response->inertiaProps('withDiscrepancy'))->toEqual(0);
+    expect($response->inertiaProps('netDifference'))->toEqual(0.0);
+    expect($response->inertiaProps('rows.0.countedBy'))->toBe($this->user->name);
+    expect($response->inertiaProps('rows.0.currencyCode'))->toBe($cashbook->currency->short_name);
 });
 test('cash count report counts discrepancies correctly', function () {
     $currency = App\Models\Tenant\Currency::factory()->create();
@@ -1032,9 +1059,9 @@ test('cash count report counts discrepancies correctly', function () {
         ]))
         ->assertOk();
 
-    expect($response->viewData('totalCounts'))->toEqual(3);
-    expect($response->viewData('withDiscrepancy'))->toEqual(2);
-    expect($response->viewData('netDifference'))->toEqual(30.0);
+    expect($response->inertiaProps('totalCounts'))->toEqual(3);
+    expect($response->inertiaProps('withDiscrepancy'))->toEqual(2);
+    expect($response->inertiaProps('netDifference'))->toEqual(30.0);
 });
 test('cash count report excludes counts outside date range', function () {
     $currency = App\Models\Tenant\Currency::factory()->create();
@@ -1059,7 +1086,7 @@ test('cash count report excludes counts outside date range', function () {
         ]))
         ->assertOk();
 
-    expect($response->viewData('totalCounts'))->toEqual(0);
+    expect($response->inertiaProps('totalCounts'))->toEqual(0);
 });
 test('cash count report branch filter excludes other branches', function () {
     $otherBranch = App\Models\Tenant\Branch::factory()->create();
@@ -1083,7 +1110,7 @@ test('cash count report branch filter excludes other branches', function () {
         ->get(route('reports.cash-count'))
         ->assertOk();
 
-    expect($response->viewData('totalCounts'))->toEqual(0);
+    expect($response->inertiaProps('totalCounts'))->toEqual(0);
 });
 
 test('approval turnaround includes stages completed late on the end date', function () {
@@ -1094,6 +1121,7 @@ test('approval turnaround includes stages completed late on the end date', funct
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -1108,7 +1136,7 @@ test('approval turnaround includes stages completed late on the end date', funct
     $stages = $this->actingAs($this->user)
         ->get(route('reports.approval-turnaround', ['date_from' => '2026-10-07', 'date_to' => '2026-10-07']))
         ->assertOk()
-        ->viewData('stages');
+        ->inertiaProps('stages');
 
     expect($stages)->toHaveCount(1);
 });
@@ -1122,6 +1150,7 @@ test('retirement turnaround includes stages completed late on the end date', fun
         'workflow_template_id' => $template->id,
         'workflowable_type' => RetirementRequest::class,
         'workflowable_id' => $retirement->id,
+        'branch_id' => $advance->branch_id,
         'status' => 'in_progress',
     ]);
 
@@ -1136,7 +1165,7 @@ test('retirement turnaround includes stages completed late on the end date', fun
     $stages = $this->actingAs($this->user)
         ->get(route('reports.retirement-turnaround', ['date_from' => '2026-10-07', 'date_to' => '2026-10-07']))
         ->assertOk()
-        ->viewData('stages');
+        ->inertiaProps('stages');
 
     expect($stages)->toHaveCount(1);
 });
@@ -1149,6 +1178,7 @@ test('send back rate includes actions late on the end date', function () {
         'workflow_template_id' => $template->id,
         'workflowable_type' => PaymentRequest::class,
         'workflowable_id' => $paymentRequest->id,
+        'branch_id' => $paymentRequest->branch_id,
         'status' => 'in_progress',
     ]);
     $instanceStage = App\Models\Tenant\WorkflowInstanceStage::create([
@@ -1170,9 +1200,9 @@ test('send back rate includes actions late on the end date', function () {
     $rows = $this->actingAs($this->user)
         ->get(route('reports.send-back-rate', ['date_from' => '2026-10-07', 'date_to' => '2026-10-07']))
         ->assertOk()
-        ->viewData('rows');
+        ->inertiaProps('rows');
 
-    expect($rows->firstWhere('user.id', $this->user->id)['sent_back_count'])->toEqual(1);
+    expect(collect($rows)->firstWhere('approverName', $this->user->name)['sentBackCount'])->toEqual(1);
 });
 test('csv export neutralises a formula smuggled in through group_by', function () {
     $response = $this->actingAs($this->user)
@@ -1182,4 +1212,100 @@ test('csv export neutralises a formula smuggled in through group_by', function (
     $firstCell = str_getcsv((string) strtok($response->streamedContent(), "\n"))[0];
 
     expect($firstCell)->not->toStartWith('=');
+});
+
+test('reports index renders the reports page', function () {
+    $this->actingAs($this->user)
+        ->get(route('reports.index'))
+        ->assertOk()
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page->component('Tenant/Reports/Index'));
+});
+
+test('expenditure summary sends rows that link to their breakdown', function () {
+    PaymentRequest::factory()->create([
+        'status' => 'disbursed',
+        'disbursed_at' => now(),
+        'total_amount' => 1234.5,
+        'branch_id' => $this->branch->id,
+    ]);
+
+    $response = $this->actingAs($this->user)
+        ->get(route('reports.expenditure-summary', [
+            'group_by' => 'branch',
+            'date_from' => now()->startOfMonth()->toDateString(),
+            'date_to' => now()->toDateString(),
+        ]))
+        ->assertOk();
+
+    $row = $response->inertiaProps('rows.0');
+    expect($response->inertiaProps('groupBy'))->toBe('branch')
+        ->and($response->inertiaProps('grandTotal'))->toBe('1,234.50')
+        ->and($row['total'])->toBe('1,234.50')
+        ->and($row['percent'])->toEqual(100.0)
+        ->and(urldecode($row['breakdownUrl']))->toContain('branch_id=' . $this->branch->id)
+        ->and(urldecode($row['breakdownUrl']))->toContain('title=Branch: ' . $this->branch->name);
+});
+
+test('expenditure summary treats an unknown group_by as department', function () {
+    $this->actingAs($this->user)
+        ->get(route('reports.expenditure-summary', ['group_by' => 'nonsense']))
+        ->assertOk()
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->component('Tenant/Reports/ExpenditureSummary')
+            ->where('groupBy', 'department'));
+});
+
+test('top spenders treats an unknown group_by as staff', function () {
+    $this->actingAs($this->user)
+        ->get(route('reports.top-spenders', ['group_by' => 'nonsense']))
+        ->assertOk()
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->component('Tenant/Reports/TopSpenders')
+            ->where('groupBy', 'staff'));
+});
+
+test('retirement reminders counts days overdue forwards from disbursement', function () {
+    $advance = PaymentRequest::factory()->advance()->create([
+        'status' => 'disbursed',
+        'disbursed_at' => now()->subDays(45),
+        'branch_id' => $this->branch->id,
+    ]);
+
+    RetirementReminderLog::create([
+        'payment_request_id' => $advance->id,
+        'user_id' => $this->user->id,
+        'notified_date' => now()->toDateString(),
+    ]);
+
+    $rows = $this->actingAs($this->user)
+        ->get(route('reports.retirement-reminders', [
+            'date_from' => now()->subMonth()->toDateString(),
+            'date_to' => now()->toDateString(),
+        ]))
+        ->assertOk()
+        ->inertiaProps('rows');
+
+    expect($rows[0]['daysOverdue'])->toBe(45);
+});
+
+test('breakdown uses a translated default title and lists matching requests', function () {
+    $paymentRequest = PaymentRequest::factory()->create([
+        'status' => 'disbursed',
+        'disbursed_at' => now(),
+        'branch_id' => $this->branch->id,
+    ]);
+
+    $this->actingAs($this->user)
+        ->get(route('reports.breakdown', [
+            'statuses' => 'disbursed',
+            'date_field' => 'disbursed_at',
+            'date_from' => now()->startOfMonth()->toDateString(),
+            'date_to' => now()->toDateString(),
+        ]))
+        ->assertOk()
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->component('Tenant/Reports/Breakdown')
+            ->where('title', __('reports.breakdown.default_title'))
+            ->where('rows.0.id', $paymentRequest->id)
+            ->where('pagination.total', 1));
 });

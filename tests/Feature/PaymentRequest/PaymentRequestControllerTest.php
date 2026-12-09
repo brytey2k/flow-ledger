@@ -14,6 +14,7 @@ use App\Models\Tenant\WorkflowInstance;
 use App\Models\Tenant\WorkflowInstanceStage;
 use App\Models\Tenant\WorkflowStage;
 use App\Models\Tenant\WorkflowTemplate;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guest is redirected from index', function () {
     $response = $this->get(route('payment-requests.index'));
@@ -61,8 +62,40 @@ test('index renders with requests', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.index'));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.payment-requests.index');
-    $response->assertViewHas('requests');
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/PaymentRequests/Index')
+        ->has('requests', 3)
+        ->where('pagination.total', 3)
+        ->where('filters.scope', 'branch')
+        ->where('filters.status', null)
+        ->where('can.create', true));
+});
+test('index sends each request as the list shows it, with money formatted as the server words it', function () {
+    $currency = Currency::factory()->create(['symbol' => 'GH₵']);
+    $paymentRequest = PaymentRequest::factory()->expense()->create([
+        'branch_id' => $this->branch->id,
+        'currency_id' => $currency->id,
+        'status' => 'in_workflow',
+        'total_amount' => '1234.5',
+    ]);
+
+    $this->actingAs($this->user)->get(route('payment-requests.index'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('requests.0.id', $paymentRequest->id)
+            ->where('requests.0.type', 'expense')
+            ->where('requests.0.status', 'in_workflow')
+            ->where('requests.0.currencySymbol', 'GH₵')
+            ->where('requests.0.totalAmount', '1,234.50')
+            ->where('requests.0.branchName', $this->branch->name)
+            ->where('requests.0.canRetire', false));
+});
+test('index hides the new request button without create permission', function () {
+    $this->role->revokePermissionTo('create payment request');
+
+    $this->actingAs($this->user)->get(route('payment-requests.index'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->where('can.create', false));
 });
 test('index shows empty state when no requests', function () {
     PaymentRequest::query()->delete();
@@ -70,7 +103,7 @@ test('index shows empty state when no requests', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.index'));
 
     $response->assertOk();
-    $response->assertSee('No requests yet');
+    $response->assertInertia(fn(Assert $page) => $page->has('requests', 0)->where('pagination.total', 0));
 });
 // ── Index Filters ─────────────────────────────────────────────────────────
 function disbursedAdvanceForPaymentRequestController(int|null $staffId = null): PaymentRequest
@@ -89,7 +122,8 @@ test('index pending retirement filter lists disbursed advances without retiremen
     $response = $this->actingAs($this->user)->get(route('payment-requests.index', ['status' => 'pending_retirement']));
 
     $response->assertOk();
-    $response->assertViewHas('requests', fn($requests) => $requests->contains('id', $advance->id) && $requests->count() === 1);
+    expect(collect($response->inertiaProps('requests'))->pluck('id')->all())->toBe([$advance->id]);
+    $response->assertInertia(fn(Assert $page) => $page->where('filters.status', 'pending_retirement'));
 });
 test('index pending retirement filter excludes advances with active retirement', function () {
     $withActiveRetirement = disbursedAdvanceForPaymentRequestController();
@@ -101,8 +135,9 @@ test('index pending retirement filter excludes advances with active retirement',
     $response = $this->actingAs($this->user)->get(route('payment-requests.index', ['status' => 'pending_retirement']));
 
     $response->assertOk();
-    $response->assertViewHas('requests', fn($requests) => ! $requests->contains('id', $withActiveRetirement->id)
-            && $requests->contains('id', $withCancelledOnly->id));
+    $ids = collect($response->inertiaProps('requests'))->pluck('id');
+    expect($ids->contains($withActiveRetirement->id))->toBeFalse()
+        ->and($ids->contains($withCancelledOnly->id))->toBeTrue();
 });
 test('index scope mine only shows current users requests', function () {
     $myStaff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
@@ -112,7 +147,10 @@ test('index scope mine only shows current users requests', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.index', ['scope' => 'mine']));
 
     $response->assertOk();
-    $response->assertViewHas('requests', fn($requests) => $requests->contains('id', $mine->id) && ! $requests->contains('id', $others->id));
+    $ids = collect($response->inertiaProps('requests'))->pluck('id');
+    expect($ids->contains($mine->id))->toBeTrue()
+        ->and($ids->contains($others->id))->toBeFalse();
+    $response->assertInertia(fn(Assert $page) => $page->where('filters.scope', 'mine'));
 });
 test('index scope branch is default and unchanged', function () {
     $myStaff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
@@ -122,7 +160,9 @@ test('index scope branch is default and unchanged', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.index'));
 
     $response->assertOk();
-    $response->assertViewHas('requests', fn($requests) => $requests->contains('id', $mine->id) && $requests->contains('id', $others->id));
+    $ids = collect($response->inertiaProps('requests'))->pluck('id');
+    expect($ids->contains($mine->id))->toBeTrue()
+        ->and($ids->contains($others->id))->toBeTrue();
 });
 test('index status filter narrows to specific status', function () {
     $approved = PaymentRequest::factory()->create(['branch_id' => $this->branch->id, 'status' => 'approved']);
@@ -131,7 +171,7 @@ test('index status filter narrows to specific status', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.index', ['status' => 'approved']));
 
     $response->assertOk();
-    $response->assertViewHas('requests', fn($requests) => $requests->contains('id', $approved->id) && $requests->count() === 1);
+    expect(collect($response->inertiaProps('requests'))->pluck('id')->all())->toBe([$approved->id]);
 });
 test('retire button shown only for owner of eligible advance', function () {
     $myStaff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
@@ -141,8 +181,18 @@ test('retire button shown only for owner of eligible advance', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.index'));
 
     $response->assertOk();
-    $response->assertSee(route('retirement-requests.create', $mine), false);
-    $response->assertDontSee(route('retirement-requests.create', $others), false);
+    $canRetire = collect($response->inertiaProps('requests'))->pluck('canRetire', 'id');
+    expect($canRetire[$mine->id])->toBeTrue()
+        ->and($canRetire[$others->id])->toBeFalse();
+});
+test('retire button is hidden without create retirement permission', function () {
+    $myStaff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
+    $mine = disbursedAdvanceForPaymentRequestController($myStaff->id);
+    $this->role->revokePermissionTo('create retirement request');
+
+    $response = $this->actingAs($this->user)->get(route('payment-requests.index'));
+
+    expect(collect($response->inertiaProps('requests'))->firstWhere('id', $mine->id)['canRetire'])->toBeFalse();
 });
 test('create form renders', function () {
     Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
@@ -150,8 +200,22 @@ test('create form renders', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.create'));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.payment-requests.create');
-    $response->assertViewHas(['staffProfile', 'costCodes']);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/PaymentRequests/Create')
+        ->has('requester.name')
+        ->has('currency')
+        ->has('costCodes'));
+});
+test('create form still opens when the requester department has been deleted', function () {
+    $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
+    $staff->department->delete();
+
+    $response = $this->actingAs($this->user)->get(route('payment-requests.create'));
+
+    $response->assertOk();
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/PaymentRequests/Create')
+        ->where('requester.departmentName', null));
 });
 test('create form redirects if no staff profile', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.create'));
@@ -267,27 +331,25 @@ test('show renders payment request', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.payment-requests.show');
-    $response->assertViewHas('paymentRequest');
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/PaymentRequests/Show')
+        ->where('request.id', $paymentRequest->id)
+        ->has('items', 1)
+        ->where('stages', []));
 });
 test('show marks a denied request with a danger badge and a denied end state', function () {
     $paymentRequest = PaymentRequest::factory()->create(['branch_id' => $this->branch->id, 'status' => 'denied']);
 
-    $content = $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest))
+    $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest))
         ->assertOk()
-        ->getContent();
-
-    expect($content)->toMatch('/sgh-badge-danger">\s*Denied\s*</')
-        ->and($content)->toMatch('/text-destructive text-sm">\s*<svg[^>]*>.*?<\/svg>\s*' . __('payment_requests.timeline.denied') . '\s*</s');
+        ->assertInertia(fn(Assert $page) => $page->where('request.status', 'denied'));
 });
 test('index marks denied requests with a danger badge', function () {
     PaymentRequest::factory()->create(['branch_id' => $this->branch->id, 'status' => 'denied']);
 
-    $content = $this->actingAs($this->user)->get(route('payment-requests.index'))
+    $this->actingAs($this->user)->get(route('payment-requests.index'))
         ->assertOk()
-        ->getContent();
-
-    expect($content)->toMatch('/sgh-badge-danger">\s*Denied\s*</');
+        ->assertInertia(fn(Assert $page) => $page->where('requests.0.status', 'denied'));
 });
 test('show passes active stage data when workflow is in progress', function () {
     $template = WorkflowTemplate::factory()->advance()->create();
@@ -312,13 +374,22 @@ test('show passes active stage data when workflow is in progress', function () {
 
     $response = $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest));
 
+    $instanceStage = WorkflowInstanceStage::latest()->firstOrFail();
     $response->assertOk();
-    $response->assertViewHas('canActOnActiveStage');
-    $response->assertSee(__('payment_requests.show.workflow_version', ['version' => $template->version]));
-    $response->assertSee(__('workflows.separation.primary_approvers', ['roles' => $this->role->name]));
-    $response->assertSee(trans_choice('workflows.separation.eligible_approver_count', 1, ['count' => 1]));
-    $response->assertSee(__('workflows.separation.you_can_act'));
-    $response->assertDontSee(route('approvals.eligible-approvers', WorkflowInstanceStage::latest()->firstOrFail()), false);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->where('request.workflowVersion', $template->fresh()->version)
+        ->where('can.reviewStageId', $instanceStage->id)
+        ->where('can.workflowStages.editWorkflowTemplate', false)
+        ->has('stages', 1)
+        ->where('stages.0.id', $instanceStage->id)
+        ->where('stages.0.status', 'active')
+        ->where('stages.0.eligibility.isFallback', false)
+        ->where('stages.0.eligibility.roleNames', [$this->role->name])
+        ->where('stages.0.eligibility.eligibleCount', 1)
+        ->where('stages.0.eligibility.canCurrentUserAct', true)
+        ->where('stages.0.recoveryRoleNames', [])
+        ->where('stages.0.templateRepairRoles', [])
+        ->where('stages.0.draftTemplateId', null));
 });
 test('edit renders for sent back request owner', function () {
     $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
@@ -331,8 +402,12 @@ test('edit renders for sent back request owner', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.edit', $paymentRequest));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.payment-requests.edit');
-    $response->assertViewHas(['paymentRequest', 'costCodes']);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/PaymentRequests/Edit')
+        ->where('id', $paymentRequest->id)
+        ->where('type', 'advance')
+        ->has('items')
+        ->has('costCodes'));
 });
 test('edit renders for draft request owner', function () {
     $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
@@ -345,7 +420,7 @@ test('edit renders for draft request owner', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.edit', $paymentRequest));
 
     $response->assertOk();
-    $response->assertViewIs('tenant.payment-requests.edit');
+    $response->assertInertia(fn(Assert $page) => $page->component('Tenant/PaymentRequests/Edit'));
 });
 test('edit redirects if request is not editable', function () {
     $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
@@ -594,4 +669,161 @@ test('store allows receipt number from denied payment request', function () {
         'currency_id' => $currency->id,
         'items' => [['description' => 'Transport', 'amount' => '100.00', 'receipt_number' => 'RCP-DENIED']],
     ])->assertSessionHasNoErrors();
+});
+test('show tells the owner of a draft what they may do and lets them delete their own source documents', function () {
+    $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
+    $paymentRequest = PaymentRequest::factory()->expense()->create([
+        'status' => 'draft',
+        'staff_id' => $staff->id,
+        'branch_id' => $this->branch->id,
+    ]);
+    $ownUpload = App\Models\Tenant\Attachment::factory()->create([
+        'attachable_type' => PaymentRequest::class,
+        'attachable_id' => $paymentRequest->id,
+        'user_id' => $this->user->id,
+    ]);
+    app(App\Services\SettingsService::class)->setRequireExpenseSourceDocuments(true);
+
+    $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('can.isOwner', true)
+            ->where('can.deleteDraft', true)
+            ->where('can.reviewStageId', null)
+            ->where('can.hasOpenDocumentRequest', false)
+            ->where('can.sourceDocumentsRequired', false)
+            ->where('attachments.0.id', $ownUpload->id)
+            ->where('attachments.0.canDelete', true)
+            ->where('documentRequest', null));
+
+    $ownUpload->delete();
+
+    $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest))
+        ->assertInertia(fn(Assert $page) => $page
+            ->has('attachments', 0)
+            ->where('can.sourceDocumentsRequired', true));
+});
+test('show does not let someone else delete source documents or act as owner', function () {
+    $paymentRequest = PaymentRequest::factory()->expense()->create(['status' => 'draft', 'branch_id' => $this->branch->id]);
+    App\Models\Tenant\Attachment::factory()->create([
+        'attachable_type' => PaymentRequest::class,
+        'attachable_id' => $paymentRequest->id,
+        'user_id' => $this->user->id,
+    ]);
+    $this->role->revokePermissionTo('delete payment request');
+
+    $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('can.isOwner', false)
+            ->where('can.deleteDraft', false)
+            ->where('attachments.0.canDelete', false));
+});
+test('show sends the timeline newest first with activities and comments, deletable only by their author', function () {
+    $this->travelTo(now()->subHours(2));
+    $paymentRequest = PaymentRequest::factory()->create(['branch_id' => $this->branch->id]);
+    $this->travelTo(now()->addHour());
+    activity()->performedOn($paymentRequest)->causedBy($this->user)->event('request.submitted')
+        ->withProperties(['old_status' => 'draft', 'new_status' => 'in_workflow', 'comment' => 'Please review'])
+        ->log('Submitted');
+    $this->travelBack();
+    $ownComment = App\Models\Tenant\Comment::factory()->create([
+        'commentable_id' => $paymentRequest->id,
+        'user_id' => $this->user->id,
+        'body' => 'My note',
+        'created_at' => now()->subMinutes(10),
+    ]);
+    $otherComment = App\Models\Tenant\Comment::factory()->create([
+        'commentable_id' => $paymentRequest->id,
+        'body' => 'Their note',
+        'created_at' => now()->subMinute(),
+    ]);
+
+    $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->has('timeline')
+            ->where('timeline.0.kind', 'comment')
+            ->where('timeline.0.id', $otherComment->id)
+            ->where('timeline.0.canDelete', false)
+            ->where('timeline.1.id', $ownComment->id)
+            ->where('timeline.1.body', 'My note')
+            ->where('timeline.1.userName', $this->user->name)
+            ->where('timeline.1.canDelete', true)
+            ->where('timeline.2.kind', 'activity')
+            ->where('timeline.2.event', 'request.submitted')
+            ->where('timeline.2.userName', $this->user->name)
+            ->where('timeline.2.body', 'Please review')
+            ->where('timeline.2.oldStatus', 'draft')
+            ->where('timeline.2.newStatus', 'in_workflow'));
+});
+test('show sends an advance retirements newest first with money formatted and the retirement under way', function () {
+    $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
+    $advance = disbursedAdvanceForPaymentRequestController($staff->id);
+    $older = RetirementRequest::factory()->create([
+        'payment_request_id' => $advance->id,
+        'status' => 'cancelled',
+        'total_amount_expended' => '1500',
+        'difference_amount' => '0',
+        'difference_type' => 'nil',
+        'created_at' => now()->subDay(),
+    ]);
+    $newer = RetirementRequest::factory()->create([
+        'payment_request_id' => $advance->id,
+        'status' => 'in_workflow',
+        'total_amount_expended' => '2000.5',
+        'difference_amount' => '250',
+        'difference_type' => 'refund_to_company',
+    ]);
+
+    $this->actingAs($this->user)->get(route('payment-requests.show', $advance))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('retirements.0.id', $newer->id)
+            ->where('retirements.0.amountExpended', '2,000.50')
+            ->where('retirements.0.differenceAmount', '250.00')
+            ->where('retirements.0.differenceType', 'refund_to_company')
+            ->where('retirements.1.id', $older->id)
+            ->where('retirements.1.differenceAmount', '0.00')
+            ->where('retirements.1.differenceType', 'nil')
+            ->where('activeRetirementId', $newer->id)
+            ->where('can.createRetirement', true));
+});
+test('show sends when and where a cancelled request was cancelled', function () {
+    $paymentRequest = PaymentRequest::factory()->create(['branch_id' => $this->branch->id, 'status' => 'cancelled']);
+    activity()->performedOn($paymentRequest)->causedBy($this->user)->event('request.cancelled')->log('Cancelled');
+
+    $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->whereNot('request.cancellation.cancelledAt', null)
+            ->where('request.cancellation.stageName', null));
+});
+test('edit sends the request items as the form fills them in', function () {
+    $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
+    $paymentRequest = PaymentRequest::factory()->expense()->create([
+        'status' => 'draft',
+        'staff_id' => $staff->id,
+        'branch_id' => $this->branch->id,
+        'notes' => 'Trip',
+    ]);
+    $item = PaymentRequestItem::factory()->create([
+        'payment_request_id' => $paymentRequest->id,
+        'description' => 'Fuel',
+        'amount' => '1234.5',
+        'receipt_number' => 'R-1',
+    ]);
+
+    $this->actingAs($this->user)->get(route('payment-requests.edit', $paymentRequest))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('type', 'expense')
+            ->where('notes', 'Trip')
+            ->where('items', [[
+                'description' => 'Fuel',
+                'amount' => '1234.50',
+                'costCodeId' => $item->cost_code_id,
+                'receiptNumber' => 'R-1',
+            ]])
+            ->where('requester.name', $staff->full_name));
 });

@@ -28,4 +28,9 @@ return [
     'no_data' => 'No data yet',
     'ledger_ready' => 'Your ledger is ready',
     'ledger_hint' => 'Start by creating accounts and recording your first transactions.',
+    'aging_buckets' => [
+        '0_3_days' => '0-3 days',
+        '4_7_days' => '4-7 days',
+        '8_plus_days' => '8+ days',
+    ],
 ];

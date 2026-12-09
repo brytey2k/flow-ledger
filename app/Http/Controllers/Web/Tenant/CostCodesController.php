@@ -5,16 +5,26 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\OptionData;
+use App\Http\Inertia\Data\Tenant\CostCodeAbilities;
+use App\Http\Inertia\Data\Tenant\CostCodeCreateProps;
+use App\Http\Inertia\Data\Tenant\CostCodeData;
+use App\Http\Inertia\Data\Tenant\CostCodeEditProps;
+use App\Http\Inertia\Data\Tenant\CostCodesIndexProps;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Tenant\CostCodeImportRequest;
 use App\Http\Requests\Tenant\CostCodeStoreRequest;
 use App\Http\Requests\Tenant\CostCodeUpdateRequest;
 use App\Models\Tenant\CostCode;
+use App\Models\Tenant\Department;
+use App\Models\Tenant\User;
 use App\Repositories\CostCodeRepository;
 use App\Repositories\DepartmentRepository;
 use App\Services\CostCodeImportService;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CostCodesController extends Controller
@@ -25,25 +35,30 @@ class CostCodesController extends Controller
         private readonly CostCodeImportService $importService,
     ) {}
 
-    public function index(IndexFilterRequest $request): View
+    public function index(IndexFilterRequest $request, #[CurrentUser] User $user): Response
     {
         $filters = $request->filters();
         $costCodes = $this->repository->allWithDepartment($filters);
-        $departments = $this->departmentRepository->allOrderedByName();
 
-        return view('tenant.cost-codes.index', compact('costCodes', 'departments', 'filters'));
+        return Inertia::render('Tenant/CostCodes/Index', new CostCodesIndexProps(
+            costCodes: array_values($costCodes->map(CostCodeData::fromModel(...))->all()),
+            departments: $this->departmentOptions(),
+            query: $filters['q'] ?? null,
+            departmentId: isset($filters['department_id']) ? (int) $filters['department_id'] : null,
+            can: CostCodeAbilities::for($user),
+        ));
     }
 
-    public function create(): View
+    public function create(): Response
     {
-        $departments = $this->departmentRepository->allOrderedByName();
-
-        return view('tenant.cost-codes.create', compact('departments'));
+        return Inertia::render('Tenant/CostCodes/Create', new CostCodeCreateProps(
+            departments: $this->departmentOptions(),
+        ));
     }
 
-    public function importForm(): View
+    public function importForm(): Response
     {
-        return view('tenant.cost-codes.import');
+        return Inertia::render('Tenant/CostCodes/Import');
     }
 
     public function downloadImportTemplate(): StreamedResponse
@@ -71,11 +86,13 @@ class CostCodesController extends Controller
             ->with('success', trans_choice('flash.cost_codes.imported', $importedCount, ['count' => $importedCount]));
     }
 
-    public function edit(CostCode $costCode): View
+    public function edit(CostCode $costCode, #[CurrentUser] User $user): Response
     {
-        $departments = $this->departmentRepository->allOrderedByName();
-
-        return view('tenant.cost-codes.edit', compact('costCode', 'departments'));
+        return Inertia::render('Tenant/CostCodes/Edit', new CostCodeEditProps(
+            costCode: CostCodeData::fromModel($costCode),
+            departments: $this->departmentOptions(),
+            can: CostCodeAbilities::for($user),
+        ));
     }
 
     public function update(CostCodeUpdateRequest $request, CostCode $costCode): RedirectResponse
@@ -95,5 +112,17 @@ class CostCodesController extends Controller
         $costCode->delete();
 
         return redirect()->route('cost-codes.index')->with('success', __('flash.cost_codes.deleted'));
+    }
+
+    /**
+     * The departments a cost code can belong to, by name, as select choices.
+     *
+     * @return list<OptionData>
+     */
+    private function departmentOptions(): array
+    {
+        return array_values($this->departmentRepository->allOrderedByName()
+            ->map(static fn(Department $department): OptionData => new OptionData((string) $department->id, $department->name))
+            ->all());
     }
 }

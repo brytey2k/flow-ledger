@@ -5,18 +5,29 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Landlord;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Landlord\LandlordTenantData;
+use App\Http\Inertia\Data\Landlord\TenantAnnouncementsProps;
 use App\Http\Requests\Landlord\TenantAnnouncementRequest;
 use App\Models\Tenant;
 use App\Services\AuditLogRecorder;
 use App\Services\TenantAnnouncementService;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class TenantAnnouncementsController extends Controller
 {
-    public function edit(Tenant $tenant, TenantAnnouncementService $announcements): View
+    public function edit(Tenant $tenant, TenantAnnouncementService $announcements): Response
     {
-        return view('landlord.tenants.announcements', ['tenant' => $tenant, 'settings' => $announcements->get($tenant)]);
+        $settings = $announcements->get($tenant);
+
+        return Inertia::render('Landlord/Tenants/Announcements', new TenantAnnouncementsProps(
+            tenant: LandlordTenantData::fromModel($tenant),
+            announcementMessage: $settings['announcement_message'],
+            announcementLevel: $settings['announcement_level'],
+            maintenanceMode: $settings['maintenance_mode'],
+            maintenanceMessage: $settings['maintenance_message'],
+        ));
     }
 
     public function update(TenantAnnouncementRequest $request, Tenant $tenant, TenantAnnouncementService $announcements, AuditLogRecorder $audit): RedirectResponse

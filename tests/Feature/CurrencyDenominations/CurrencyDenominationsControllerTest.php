@@ -7,6 +7,7 @@ use App\Enums\Tenant\CurrencyDenominationType;
 use App\Enums\Tenant\PermissionKey;
 use App\Models\Tenant\Currency;
 use App\Models\Tenant\CurrencyDenomination;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function currency(): Currency
 {
@@ -63,7 +64,89 @@ test('authorised user sees denominations index', function () {
     $this->actingAs($this->user)
         ->get(route('currency.denominations.index', $currency))
         ->assertOk()
-        ->assertViewIs('tenant.currencies.denominations.index');
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Currencies/Denominations/Index')
+            ->where('currency.id', $currency->id)
+            ->where('query', null)
+            ->where('type', null)
+            ->where('types', [['value' => 'note', 'label' => 'Note'], ['value' => 'coin', 'label' => 'Coin']])
+            ->has('denominations', 1)
+            ->where('denominations.0', fn($denomination) => collect($denomination)->except('id')->all() === [
+                'label' => 'GHS 10',
+                'type' => 'note',
+                'value' => '10.0000',
+                'formattedValue' => '10.00',
+                'sortOrder' => 0,
+            ]));
+});
+test('index formats large values with thousands separators', function () {
+    $currency = currency();
+    denominationForCurrencyDenominationsController($currency, 1250.5);
+
+    $this->actingAs($this->user)
+        ->get(route('currency.denominations.index', $currency))
+        ->assertInertia(fn(Assert $page) => $page->where('denominations.0.formattedValue', '1,250.50'));
+});
+test('index filters denominations by search and type', function () {
+    $currency = currency();
+    denominationForCurrencyDenominationsController($currency, 10.0, CurrencyDenominationType::Note);
+    denominationForCurrencyDenominationsController($currency, 1.0, CurrencyDenominationType::Coin);
+
+    $this->actingAs($this->user)
+        ->get(route('currency.denominations.index', [$currency, 'type' => 'coin']))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('type', 'coin')
+            ->where('denominations', fn($denominations) => collect($denominations)->pluck('label')->all() === ['GHS 1']));
+
+    $this->actingAs($this->user)
+        ->get(route('currency.denominations.index', [$currency, 'q' => 'GHS 10']))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('query', 'GHS 10')
+            ->where('denominations', fn($denominations) => collect($denominations)->pluck('label')->all() === ['GHS 10']));
+});
+test('the denomination types are labelled in the user language', function () {
+    app()->setLocale('fr');
+    $currency = currency();
+
+    $this->actingAs($this->user)
+        ->get(route('currency.denominations.create', $currency))
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Currencies/Denominations/Create')
+            ->where('types', [['value' => 'note', 'label' => 'Billet'], ['value' => 'coin', 'label' => 'Pièce']]));
+});
+test('authorised user can view the edit form', function () {
+    $currency = currency();
+    $denomination = denominationForCurrencyDenominationsController($currency, 5.0);
+
+    $this->actingAs($this->user)
+        ->get(route('currency.denominations.edit', [$currency, $denomination]))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/Currencies/Denominations/Edit')
+            ->where('currency.id', $currency->id)
+            ->where('denomination.id', $denomination->id)
+            ->where('denomination.value', '5.0000'));
+});
+test('a denomination cannot be opened, changed or deleted under another currency', function () {
+    $currency = currency();
+    $otherCurrency = currency();
+    $denomination = denominationForCurrencyDenominationsController($currency, 5.0);
+
+    $this->actingAs($this->user)
+        ->get(route('currency.denominations.edit', [$otherCurrency, $denomination]))
+        ->assertNotFound();
+    $this->actingAs($this->user)
+        ->put(route('currency.denominations.update', [$otherCurrency, $denomination]), [
+            'value' => '5.0000',
+            'label' => 'Moved',
+            'type' => 'note',
+        ])
+        ->assertNotFound();
+    $this->actingAs($this->user)
+        ->delete(route('currency.denominations.destroy', [$otherCurrency, $denomination]))
+        ->assertNotFound();
+
+    $this->assertDatabaseHas('currency_denominations', ['id' => $denomination->id, 'currency_id' => $currency->id, 'label' => 'GHS 5']);
 });
 test('authorised user can create denomination', function () {
     $currency = currency();

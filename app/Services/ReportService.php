@@ -195,6 +195,7 @@ class ReportService
     }
 
     /**
+     * @param array<int, int> $allowedBranchIds
      * @param string $dateFrom
      * @param string $dateTo
      *
@@ -204,9 +205,9 @@ class ReportService
      *     dateTo: string,
      * }
      */
-    public function approvalTurnaround(string $dateFrom, string $dateTo): array
+    public function approvalTurnaround(array $allowedBranchIds, string $dateFrom, string $dateTo): array
     {
-        $groupedStages = $this->workflowInstances->approvalTurnaroundStages($dateFrom, $dateTo)
+        $groupedStages = $this->workflowInstances->approvalTurnaroundStages($allowedBranchIds, $dateFrom, $dateTo)
             ->groupBy('workflow_stage_id');
 
         /** @var Collection<int, Collection<int, WorkflowInstanceStage>> $groupedStages */
@@ -253,12 +254,7 @@ class ReportService
      */
     public function pendingRequestsAging(array $allowedBranchIds): array
     {
-        $activeStages = $this->workflowInstances->activeRequestStages()
-            ->filter(fn(WorkflowInstanceStage $stage) => in_array(
-                $stage->instance?->workflowable?->getAttribute('branch_id'),
-                $allowedBranchIds,
-                true,
-            ))
+        $activeStages = $this->workflowInstances->activeRequestStages($allowedBranchIds)
             ->map(function (WorkflowInstanceStage $stage): array {
                 $days = (int) $stage->started_at->diffInDays(now());
                 $bucket = match (true) {
@@ -287,6 +283,7 @@ class ReportService
     }
 
     /**
+     * @param array<int, int> $allowedBranchIds
      * @param string $dateFrom
      * @param string $dateTo
      *
@@ -296,12 +293,12 @@ class ReportService
      *     dateTo: string,
      * }
      */
-    public function sendBackRate(string $dateFrom, string $dateTo): array
+    public function sendBackRate(array $allowedBranchIds, string $dateFrom, string $dateTo): array
     {
         /** @var EloquentCollection<int, WorkflowAction> $totalByUser */
-        $totalByUser = $this->workflowActions->workflowActionTotals($dateFrom, $dateTo);
+        $totalByUser = $this->workflowActions->workflowActionTotals($allowedBranchIds, $dateFrom, $dateTo);
         /** @var EloquentCollection<int, WorkflowAction> $sentBackByUser */
-        $sentBackByUser = $this->workflowActions->workflowActionSentBackTotals($dateFrom, $dateTo);
+        $sentBackByUser = $this->workflowActions->workflowActionSentBackTotals($allowedBranchIds, $dateFrom, $dateTo);
 
         $rows = $totalByUser->map(function (WorkflowAction $row) use ($sentBackByUser): array {
             $totalActionsRaw = $row->getAttribute('total_actions');
@@ -326,6 +323,7 @@ class ReportService
     }
 
     /**
+     * @param array<int, int> $allowedBranchIds
      * @param string $dateFrom
      * @param string $dateTo
      * @param string|null $action
@@ -339,10 +337,10 @@ class ReportService
      *     actionTypes: array<string, string>,
      * }
      */
-    public function auditTrail(string $dateFrom, string $dateTo, string|null $action, int $perPage = 50): array
+    public function auditTrail(array $allowedBranchIds, string $dateFrom, string $dateTo, string|null $action, int $perPage = 50): array
     {
         return [
-            'actions' => $this->workflowActions->auditTrail($dateFrom, $dateTo, $action, $perPage),
+            'actions' => $this->workflowActions->auditTrail($allowedBranchIds, $dateFrom, $dateTo, $action, $perPage),
             'dateFrom' => $dateFrom,
             'dateTo' => $dateTo,
             'action' => $action,
@@ -481,6 +479,7 @@ class ReportService
     }
 
     /**
+     * @param array<int, int> $allowedBranchIds
      * @param string $dateFrom
      * @param string $dateTo
      *
@@ -490,9 +489,9 @@ class ReportService
      *     dateTo: string,
      * }
      */
-    public function retirementTurnaround(string $dateFrom, string $dateTo): array
+    public function retirementTurnaround(array $allowedBranchIds, string $dateFrom, string $dateTo): array
     {
-        $groupedStages = $this->workflowInstances->retirementTurnaroundStages($dateFrom, $dateTo)
+        $groupedStages = $this->workflowInstances->retirementTurnaroundStages($allowedBranchIds, $dateFrom, $dateTo)
             ->groupBy('workflow_stage_id');
 
         /** @var Collection<int, Collection<int, WorkflowInstanceStage>> $groupedStages */

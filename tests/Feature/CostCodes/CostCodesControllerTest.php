@@ -6,6 +6,7 @@ uses(Tests\TenantAppTestCase::class);
 use App\Enums\Tenant\PermissionKey;
 use App\Models\Tenant\CostCode;
 use App\Models\Tenant\Department;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guest is redirected from index', function () {
     $this->get(route('cost-codes.index'))->assertRedirect(route('login'));
@@ -49,15 +50,65 @@ test('user without delete permission cannot destroy', function () {
     $this->actingAs($this->user)->delete(route('cost-codes.destroy', $costCode))->assertForbidden();
 });
 test('authorised user can view index', function () {
-    $this->actingAs($this->user)->get(route('cost-codes.index'))->assertOk();
+    $this->actingAs($this->user)->get(route('cost-codes.index'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/CostCodes/Index')
+            ->has('costCodes')
+            ->has('departments')
+            ->where('query', null)
+            ->where('departmentId', null)
+            ->where('can', ['create' => true, 'manage' => true, 'delete' => true]));
+});
+test('index sends each cost code with its department name', function () {
+    $department = Department::factory()->create(['name' => 'Index Test Dept']);
+    $costCode = CostCode::factory()->create([
+        'code' => 'ZZ-IDX-1',
+        'name' => 'Index Test Code',
+        'department_id' => $department->id,
+        'created_at' => '2026-03-01 14:30:00',
+    ]);
+
+    $sent = collect($this->actingAs($this->user)->get(route('cost-codes.index'))->inertiaProps('costCodes'))
+        ->firstWhere('id', $costCode->id);
+
+    expect($sent)->toBe([
+        'id' => $costCode->id,
+        'code' => 'ZZ-IDX-1',
+        'name' => 'Index Test Code',
+        'departmentId' => $department->id,
+        'departmentName' => 'Index Test Dept',
+        'createdAt' => '2026-03-01T14:30:00+00:00',
+    ]);
+});
+test('index filters by department and keeps that department chosen in the filter', function () {
+    $chosen = Department::factory()->create();
+    $kept = CostCode::factory()->create(['department_id' => $chosen->id]);
+    CostCode::factory()->create();
+
+    $this->actingAs($this->user)
+        ->get(route('cost-codes.index', ['department_id' => (string) $chosen->id]))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('departmentId', $chosen->id)
+            ->where('costCodes', fn($costCodes) => collect($costCodes)->pluck('id')->all() === [$kept->id])
+            ->where('departments', fn($departments) => collect($departments)->contains('value', (string) $chosen->id)));
+});
+test('a user who may not add or delete cost codes is not offered it', function () {
+    $this->role->revokePermissionTo(PermissionKey::CreateCostCode->value);
+    $this->role->revokePermissionTo(PermissionKey::DeleteCostCode->value);
+
+    $this->actingAs($this->user)
+        ->get(route('cost-codes.index'))
+        ->assertInertia(fn(Assert $page) => $page->where('can', ['create' => false, 'manage' => true, 'delete' => false]));
 });
 test('authorised user can view create form with departments', function () {
-    Department::factory()->create();
+    $department = Department::factory()->create();
 
     $response = $this->actingAs($this->user)->get(route('cost-codes.create'));
 
-    $response->assertOk();
-    $response->assertViewHas('departments');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/CostCodes/Create')
+        ->where('departments', fn($departments) => collect($departments)->contains('value', (string) $department->id)));
 });
 test('authorised user can store valid cost code', function () {
     $department = Department::factory()->create();
@@ -117,9 +168,13 @@ test('authorised user can view edit form', function () {
 
     $response = $this->actingAs($this->user)->get(route('cost-codes.edit', $costCode));
 
-    $response->assertOk();
-    $response->assertViewHas('costCode');
-    $response->assertViewHas('departments');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/CostCodes/Edit')
+        ->where('costCode.id', $costCode->id)
+        ->where('costCode.code', $costCode->code)
+        ->where('costCode.departmentId', $costCode->department_id)
+        ->has('departments')
+        ->where('can.delete', true));
 });
 test('authorised user can update cost code', function () {
     $costCode = CostCode::factory()->create();

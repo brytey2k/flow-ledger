@@ -127,4 +127,54 @@ return [
             'mine' => 'Mes demandes',
         ],
     ],
+
+    'count' => '{1} :count demande|[0,*] :count demandes',
+    'item_count' => '{1} :count ligne|[0,*] :count lignes',
+    'retirement_count' => '{1} :count reddition|[0,*] :count redditions',
+    'file_count' => '{1} :count fichier|[0,*] :count fichiers',
+    'search_placeholder' => 'Rechercher par numéro, employé, notes ou référence…',
+
+    'form' => [
+        'notes_placeholder' => 'Facultatif : précisez le contexte ou la justification de cette demande…',
+        'description_placeholder' => 'ex. Transport vers Accra',
+        'description_placeholder_more' => 'ex. Hébergement',
+        'receipt_placeholder' => 'Facultatif',
+        'remove_item' => 'Retirer la ligne',
+    ],
+
+    'page' => [
+        'created_at' => 'Créée le :date à :time',
+        'by' => 'par :name',
+        'unknown_user' => 'Inconnu',
+        'delete_comment' => 'Supprimer',
+        'confirm_delete_comment' => 'Supprimer ce commentaire ?',
+        'upload_hint' => 'PDF, JPG, PNG, Word, Excel — 10 Mo max.',
+        'reference' => 'Référence',
+        'reference_optional' => '(facultatif)',
+    ],
+
+    'statuses' => [
+        'draft' => 'Brouillon',
+        'in_workflow' => 'En circuit',
+        'approved' => 'Approuvée',
+        'disbursed' => 'Décaissée',
+        'retired' => 'Justifiée',
+        'settled' => 'Réglée',
+        'sent_back' => 'Renvoyée',
+        'cancelled' => 'Annulée',
+        'denied' => 'Refusée',
+    ],
+
+    'difference_types' => [
+        'refund_to_company' => 'Remboursement à l’entreprise',
+        'pay_to_staff' => 'Paiement à l’employé',
+        'nil' => 'Aucune',
+    ],
+
+    'methods' => [
+        'cash' => 'Espèces',
+        'bank_transfer' => 'Virement bancaire',
+        'mobile_money' => 'Mobile Money',
+        'cheque' => 'Chèque',
+    ],
 ];

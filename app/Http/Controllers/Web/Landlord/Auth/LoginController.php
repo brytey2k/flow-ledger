@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Landlord\Auth;
 
+use App\Enums\SsoError;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Auth\LandlordLoginProps;
+use App\Http\Inertia\SessionErrors;
 use App\Models\Landlord\User;
 use App\Services\AccountLockoutReporter;
 use App\Services\LoginAttemptLimiter;
@@ -16,7 +19,8 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 use LogicException;
 
 class LoginController extends Controller
@@ -28,9 +32,15 @@ class LoginController extends Controller
         private readonly SignInCompleter $signInCompleter,
     ) {}
 
-    public function create(): View
+    public function create(Request $request): Response
     {
-        return view('landlord.auth.login');
+        return Inertia::render('Auth/Landlord/Login', new LandlordLoginProps(
+            ssoUrl: route('sso.redirect', ['return_to' => route('landlord.login')]),
+            errorMessages: SessionErrors::for('*'),
+            // Only a known code is shown, as its fixed message: free text in the link is ignored.
+            ssoError: SsoError::messageFor($request->query('sso_error')),
+            ssoSignOutUrl: IdpEndSession::signOutReminderUrl($request),
+        ));
     }
 
     public function store(Request $request): RedirectResponse

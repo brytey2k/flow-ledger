@@ -5,12 +5,18 @@ declare(strict_types=1);
 uses(Tests\LandlordTestCase::class);
 use App\Models\Landlord\User;
 use Illuminate\Support\Facades\Hash;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('login form is accessible to guests', function () {
     $this->get(route('landlord.login'))->assertOk();
 });
 test('login form renders correct view', function () {
-    $this->get(route('landlord.login'))->assertViewIs('landlord.auth.login');
+    $this->get(route('landlord.login'))->assertInertia(fn(Assert $page) => $page
+        ->component('Auth/Landlord/Login')
+        ->where('ssoUrl', route('sso.redirect', ['return_to' => route('landlord.login')]))
+        ->where('errorMessages', [])
+        ->where('ssoError', null)
+        ->where('ssoSignOutUrl', null));
 });
 test('guest is redirected to the landlord login from a protected landlord page', function () {
     $this->get(route('landlord.tenants.index'))

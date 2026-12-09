@@ -17,8 +17,12 @@ return [
     'details_card' => 'Staff Details',
     'import_card' => 'Import File',
     'sample_card' => 'XLSX Template',
+    'search_placeholder' => 'Search staff names, email, or phone…',
+    'count' => '{1} :count Member|[0,*] :count Members',
+    'linked' => 'Linked',
 
     'fields' => [
+        'name' => 'Name',
         'first_name' => 'First Name',
         'last_name' => 'Last Name',
         'email' => 'Email',
@@ -31,6 +35,8 @@ return [
         'select_branch' => 'Select a branch',
         'user_account' => 'User Account',
         'no_linked_account' => 'No linked account',
+        'linked_user' => 'Linked User Account',
+        'no_linked_user' => 'No linked user account.',
         'create_user_toggle' => 'Grant login access',
         'create_user_hint' => 'Create a login account so this staff member can access the system.',
         'user_email' => 'Login Email',
@@ -48,6 +54,12 @@ return [
         'select_user' => 'Select a user',
         'file' => 'XLSX File',
         'file_hint' => 'Upload an XLSX file with first_name, last_name, email, phone_country, phone_number, department, position, branch, and grant_login_access columns.',
+    ],
+
+    'placeholders' => [
+        'first_name' => 'e.g. John',
+        'last_name' => 'e.g. Doe',
+        'email' => 'e.g. john.doe@example.com',
     ],
 
     'buttons' => [

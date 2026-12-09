@@ -11,6 +11,7 @@ use App\Models\Tenant\Staff;
 use App\Models\Tenant\WorkflowStage;
 use App\Models\Tenant\WorkflowTemplate;
 use App\Services\PaymentRequestService;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function linkUserToStaffForExpenseRequest(): Staff
 {
@@ -41,7 +42,9 @@ test('create form provides cost codes', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.create'));
 
     $response->assertOk();
-    $response->assertViewHas('costCodes');
+    $costCodes = collect($response->inertiaProps('costCodes'));
+    expect($costCodes)->toHaveCount(CostCode::count())
+        ->and($costCodes->first())->toHaveKeys(['value', 'label']);
 });
 test('expense request is created as draft', function () {
     linkUserToStaffForExpenseRequest();
@@ -142,11 +145,17 @@ test('show renders expense request', function () {
     $response = $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest));
 
     $response->assertOk();
-    $response->assertSee('FL-001');
-    $response->assertSee($costCode->code);
-    $response->assertSee('colspan="3"', false);
-    $response->assertSee(route('attachments.preview', $attachment), false);
-    $response->assertDontSee('sandbox=', false);
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/PaymentRequests/Show')
+        ->where('request.type', 'expense')
+        ->where('items.0.receiptNumber', 'FL-001')
+        ->where('items.0.costCode', $costCode->code)
+        ->where('items.0.costCodeName', $costCode->name)
+        ->where('items.0.amount', '300.00')
+        ->where('attachments.0.id', $attachment->id)
+        ->where('attachments.0.name', $attachment->original_name)
+        ->where('attachments.0.previewable', $attachment->isPreviewable())
+        ->where('attachments.0.canDelete', false));
 });
 test('show does not offer retirement action for disbursed expense', function () {
     $staff = Staff::factory()->withUser($this->user)->withBranch($this->branch)->create();
@@ -159,6 +168,8 @@ test('show does not offer retirement action for disbursed expense', function () 
     $response = $this->actingAs($this->user)->get(route('payment-requests.show', $paymentRequest));
 
     $response->assertOk();
-    $response->assertDontSee(route('retirement-requests.create', $paymentRequest), false);
-    $response->assertDontSee(__('payment_requests.buttons.retire'));
+    $response->assertInertia(fn(Assert $page) => $page
+        ->where('request.type', 'expense')
+        ->where('request.status', 'disbursed')
+        ->where('activeRetirementId', null));
 });

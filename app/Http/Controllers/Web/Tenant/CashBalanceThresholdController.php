@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\OptionData;
+use App\Http\Inertia\Data\Tenant\CashBalanceBranchData;
+use App\Http\Inertia\Data\Tenant\CashBalanceSummaryData;
+use App\Http\Inertia\Data\Tenant\CashBalanceThresholdsIndexProps;
 use App\Http\Requests\Tenant\CashBalanceThresholdStoreRequest;
 use App\Http\Requests\Tenant\CashBalanceThresholdUpdateRequest;
 use App\Models\Tenant\Branch;
@@ -13,24 +17,39 @@ use App\Models\Tenant\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class CashBalanceThresholdController extends Controller
 {
-    public function index(): View
+    public function index(): Response
     {
-        $branches = Branch::with(['cashbook.currency', 'cashBalanceThreshold'])
+        $branches = Branch::with(['cashbook', 'currency'])
             ->orderBy('position')
             ->orderBy('id')
             ->get();
-        $thresholds = CashBalanceThreshold::with(['branch.currency', 'notificationLogs'])
+        $thresholdsByBranch = CashBalanceThreshold::query()
             ->orderBy('branch_id')
             ->orderBy('id')
-            ->get();
-
+            ->get()
+            ->keyBy('branch_id');
         $users = User::query()->orderBy('first_name')->orderBy('last_name')->orderBy('id')->get();
 
-        return view('tenant.settings.cash-balance-thresholds', compact('branches', 'thresholds', 'users'));
+        return Inertia::render('Tenant/CashBalanceThresholds/Index', new CashBalanceThresholdsIndexProps(
+            summary: new CashBalanceSummaryData(
+                configured: $thresholdsByBranch->count(),
+                totalBranches: $branches->count(),
+                active: $thresholdsByBranch->where('is_active', true)->count(),
+                withCashbook: $branches->filter(static fn(Branch $branch): bool => $branch->cashbook !== null)->count(),
+                pending: max($branches->count() - $thresholdsByBranch->count(), 0),
+            ),
+            branches: array_values($branches->map(
+                static fn(Branch $branch): CashBalanceBranchData => CashBalanceBranchData::fromModel($branch, $thresholdsByBranch->get($branch->id)),
+            )->all()),
+            users: array_values($users->map(
+                static fn(User $user): OptionData => new OptionData(value: (string) $user->id, label: "{$user->first_name} {$user->last_name}"),
+            )->all()),
+        ));
     }
 
     public function searchUsers(Request $request): JsonResponse

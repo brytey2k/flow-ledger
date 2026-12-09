@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
 
 uses(Tests\TenantAppTestCase::class);
 
@@ -138,8 +139,7 @@ test('the header renders the apps drawer without calling the idp', function () {
     $this->actingAs($this->user)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('aria-label="' . __('navigation.apps') . '"', false)
-        ->assertSee('data-apps-url="' . route('apps.index') . '"', false);
+        ->assertInertia(fn(Assert $page) => $page->where('shell.area', 'tenant'));
 
     Http::assertNothingSent();
 });

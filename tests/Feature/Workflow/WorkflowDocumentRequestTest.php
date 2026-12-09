@@ -190,3 +190,105 @@ test('submission requires an active new attachment', function () {
 
     $this->documents->submit($request, $workflow['requester']);
 })->throws(Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException::class);
+
+test('the review page and inbox show where a document request and its re-reviews stand', function () {
+    $workflow = expenseDocumentWorkflow();
+    $workflow['approver']->roles()->firstOrFail()->givePermissionTo('approve requests');
+    $priorApprover = User::factory()->create([
+        'branch_id' => test()->branch->id,
+        'operational_branch_id' => test()->branch->id,
+        'status' => UserStatus::Active,
+        'first_name' => 'Prior',
+        'last_name' => 'Approver',
+    ]);
+    $priorApprover->assignRole($this->role);
+    $priorDefinition = WorkflowStage::factory()->create([
+        'workflow_template_id' => $workflow['instance']->workflow_template_id,
+        'name' => 'Finance Review',
+        'display_order' => 1,
+    ]);
+    $priorStage = WorkflowInstanceStage::create([
+        'workflow_instance_id' => $workflow['instance']->id,
+        'workflow_stage_id' => $priorDefinition->id,
+        'status' => 'approved',
+        'started_at' => now()->subDay(),
+        'completed_at' => now()->subHour(),
+    ]);
+    $action = WorkflowAction::create([
+        'workflow_instance_stage_id' => $priorStage->id,
+        'user_id' => $priorApprover->id,
+        'action' => 'approve',
+    ]);
+    $request = $this->documents->open($workflow['stage'], $workflow['approver'], 'Provide the signed invoice.');
+    $this->documents->upload($request, UploadedFile::fake()->create('invoice.pdf', 100, 'application/pdf'), $workflow['requester']);
+    Notification::fake();
+    $this->documents->submit($request, $workflow['requester']);
+
+    $this->actingAs($workflow['approver'])
+        ->get(route('approvals.show', $workflow['stage']))
+        ->assertOk()
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->component('Tenant/Approvals/Show')
+            ->where('documentRequest.id', $request->id)
+            ->where('documentRequest.reason', 'Provide the signed invoice.')
+            ->where('documentRequest.status', 'submitted')
+            ->where('documentRequest.openedByViewer', true)
+            ->where('documentRequest.referralActions', [['value' => (string) $action->id, 'label' => 'Prior Approver — Finance Review']])
+            ->where('progress.0.name', 'Finance Review')
+            ->where('progress.1.isCurrent', true)
+            ->where('can.cancelDocumentRequest', false));
+
+    $this->documents->createReferrals($request, $workflow['approver'], [$action->id]);
+    $referral = $request->referrals()->firstOrFail();
+
+    $this->actingAs($priorApprover)
+        ->get(route('approvals.index'))
+        ->assertOk()
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->where('referrals', [[
+                'id' => $referral->id,
+                'requestId' => $workflow['subject']->id,
+                'requestUrl' => route('payment-requests.show', $workflow['subject']),
+                'priorStageName' => 'Finance Review',
+            ]]));
+
+    $this->documents->respond($referral, $priorApprover, 'concern', 'The signature is unclear.');
+
+    $this->actingAs($workflow['approver'])
+        ->get(route('approvals.show', $workflow['stage']))
+        ->assertOk()
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->where('documentRequest.status', 'awaiting_re_review')
+            ->where('documentRequest.referralActions', [])
+            ->where('documentRequest.referrals', [[
+                'id' => $referral->id,
+                'reviewerName' => 'Prior Approver',
+                'decision' => 'concern',
+                'comment' => 'The signature is unclear.',
+            ]])
+            ->where('documentRequest.hasPendingReferrals', false)
+            ->where('documentRequest.hasConcern', true));
+});
+
+test('payment request page shows the open document request to the requester with their uploads', function () {
+    $workflow = expenseDocumentWorkflow();
+    $request = $this->documents->open($workflow['stage'], $workflow['approver'], 'Provide the signed invoice.');
+    $upload = $this->documents->upload($request, UploadedFile::fake()->create('invoice.pdf', 100, 'application/pdf'), $workflow['requester']);
+
+    $this->actingAs($workflow['requester'])
+        ->get(route('payment-requests.show', $workflow['subject']))
+        ->assertOk()
+        ->assertInertia(fn(Inertia\Testing\AssertableInertia $page) => $page
+            ->component('Tenant/PaymentRequests/Show')
+            ->where('can.hasOpenDocumentRequest', true)
+            ->where('documentRequest', [
+                'id' => $request->id,
+                'reason' => 'Provide the signed invoice.',
+                'awaitingUploads' => true,
+                'uploads' => [['id' => $upload->id, 'name' => 'invoice.pdf']],
+            ])
+            ->where('attachments.0.id', $upload->id)
+            ->where('attachments.0.canDelete', false));
+
+    expect(App\Http\Inertia\Data\Tenant\DocumentRequestOwnerData::forViewer($request->fresh(), $workflow['approver']))->toBeNull();
+});

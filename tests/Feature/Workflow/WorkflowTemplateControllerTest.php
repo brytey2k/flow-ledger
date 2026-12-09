@@ -6,6 +6,7 @@ uses(Tests\TenantAppTestCase::class);
 use App\Models\Tenant\Branch;
 use App\Models\Tenant\WorkflowStage;
 use App\Models\Tenant\WorkflowTemplate;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guest is redirected from index', function () {
     $response = $this->get(route('workflow-templates.index'));
@@ -52,9 +53,39 @@ test('index returns ok and lists templates', function () {
 
     $response = $this->actingAs($this->user)->get(route('workflow-templates.index'));
 
-    $response->assertOk();
-    $response->assertViewHas('templates');
-    expect($response->viewData('templates'))->toHaveCount(3);
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/WorkflowTemplates/Index')
+        ->has('templates', 3)
+        ->where('filters', ['query' => null, 'type' => null, 'branchId' => null])
+        ->where('can', ['create' => true, 'edit' => true, 'delete' => true]));
+});
+test('index lists each template with its type branch and stage count', function () {
+    $branch = Branch::factory()->create(['name' => 'Kumasi']);
+    $template = WorkflowTemplate::factory()->advance()->create(['name' => 'Kumasi Advances', 'branch_id' => $branch->id]);
+    WorkflowStage::factory()->count(2)->create(['workflow_template_id' => $template->id]);
+
+    $templates = collect($this->actingAs($this->user)->get(route('workflow-templates.index'))->inertiaProps('templates'));
+
+    expect($templates->firstWhere('id', $template->id))
+        ->toMatchArray(['name' => 'Kumasi Advances', 'type' => 'advance', 'branchName' => 'Kumasi', 'stagesCount' => 2]);
+});
+test('index keeps the chosen branch filter selected', function () {
+    $branch = Branch::factory()->create();
+    WorkflowTemplate::factory()->create(['branch_id' => $branch->id]);
+
+    $this->actingAs($this->user)
+        ->get(route('workflow-templates.index', ['branch_id' => $branch->id, 'type' => 'advance', 'q' => 'Adv']))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('filters', ['query' => 'Adv', 'type' => 'advance', 'branchId' => $branch->id]));
+});
+test('index tells the page which template actions the user may take', function () {
+    $this->role->revokePermissionTo(['create workflow template', 'delete workflow template']);
+
+    $this->actingAs($this->user)
+        ->get(route('workflow-templates.index'))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->where('can', ['create' => false, 'edit' => true, 'delete' => false]));
 });
 test('create form returns ok', function () {
     $response = $this->actingAs($this->user)->get(route('workflow-templates.create'));
@@ -66,8 +97,9 @@ test('create form passes branches to view', function () {
 
     $response = $this->actingAs($this->user)->get(route('workflow-templates.create'));
 
-    $response->assertOk();
-    $response->assertViewHas('branches');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/WorkflowTemplates/Create')
+        ->has('branches', Branch::count()));
 });
 test('user can create workflow template', function () {
     $response = $this->actingAs($this->user)->post(route('workflow-templates.store'), [
@@ -161,30 +193,69 @@ test('show returns ok with template data', function () {
 
     $response = $this->actingAs($this->user)->get(route('workflow-templates.show', $template));
 
-    $response->assertOk();
-    $response->assertViewHas('workflowTemplate');
-    expect($response->viewData('workflowTemplate')->is($template))->toBeTrue();
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/WorkflowTemplates/Show')
+        ->where('template.id', $template->id)
+        ->where('template.name', $template->name)
+        ->where('template.isDraft', false)
+        ->where('template.isCurrent', true));
 });
-test('show renders help tooltips for stage columns', function () {
+test('show lists the stages in display order with their roles groups and scope', function () {
     $template = WorkflowTemplate::factory()->create();
-    WorkflowStage::factory()->create(['workflow_template_id' => $template->id]);
+    $group = App\Models\Tenant\WorkflowParallelGroup::create(['workflow_template_id' => $template->id, 'name' => 'Finance & HR', 'require_all' => true]);
+    $later = WorkflowStage::factory()->create([
+        'workflow_template_id' => $template->id,
+        'name' => 'CFO Approval',
+        'display_order' => 2,
+        'skip_below_amount' => 1500,
+        'parallel_group_id' => $group->id,
+        'scope_to_branch' => false,
+        'scope_to_department' => true,
+    ]);
+    $later->roles()->attach($this->role->id);
+    WorkflowStage::factory()->create(['workflow_template_id' => $template->id, 'name' => 'Line Manager', 'display_order' => 1]);
 
     $response = $this->actingAs($this->user)->get(route('workflow-templates.show', $template));
 
-    $response->assertOk();
-    $response->assertSee('sgh-tooltip-panel', false);
-    $response->assertSee(__('workflows.show.column_tips.order'));
-    $response->assertSee(__('workflows.show.column_tips.parallel_group'));
-    $response->assertSee(__('workflows.show.column_tips.skip_below'));
-    $response->assertSee(__('workflows.show.column_tips.approver_scope'));
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->where('parallelGroups', [['id' => $group->id, 'name' => 'Finance & HR', 'requireAll' => true]])
+        ->where('template.stagesCount', 2)
+        ->where('stages.0.name', 'Line Manager')
+        ->where('stages.1.name', 'CFO Approval')
+        ->where('stages.1.roleNames', [$this->role->name])
+        ->where('stages.1.parallelGroup.name', 'Finance & HR')
+        ->where('stages.1.skipBelowAmount', '1,500.00')
+        ->where('stages.1.scopeToBranch', false)
+        ->where('stages.1.scopeToDepartment', true));
+});
+test('show hides the stage and group controls from users who cannot edit the template', function () {
+    $template = WorkflowTemplate::factory()->create();
+    $this->role->revokePermissionTo('edit workflow template');
+
+    $this->actingAs($this->user)
+        ->get(route('workflow-templates.show', $template))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page->where('can.edit', false));
+});
+test('the stage column help tooltips have their text in every language', function () {
+    foreach (['en', 'fr'] as $locale) {
+        foreach (['order', 'stage_name', 'roles', 'parallel_group', 'skip_below', 'approver_scope'] as $column) {
+            $key = "workflows.show.column_tips.{$column}";
+
+            expect(__($key, [], $locale))->not->toBe($key);
+        }
+    }
 });
 test('edit form returns ok with template', function () {
     $template = WorkflowTemplate::factory()->create();
 
     $response = $this->actingAs($this->user)->get(route('workflow-templates.edit', $template));
 
-    $response->assertOk();
-    $response->assertViewHas('workflowTemplate');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/WorkflowTemplates/Edit')
+        ->where('template.id', $template->id)
+        ->where('template.name', $template->name)
+        ->where('can.delete', true));
 });
 test('edit form does not pass branches to view', function () {
     $template = WorkflowTemplate::factory()->create();
@@ -192,8 +263,7 @@ test('edit form does not pass branches to view', function () {
 
     $response = $this->actingAs($this->user)->get(route('workflow-templates.edit', $template));
 
-    $response->assertOk();
-    $response->assertViewMissing('branches');
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page->missing('branches'));
 });
 test('user can update template name only', function () {
     $template = WorkflowTemplate::factory()->advance()->create(['name' => 'Old Name']);
@@ -356,9 +426,12 @@ test('versions returns ok and lists all versions in family', function () {
 
     $response = $this->actingAs($this->user)->get(route('workflow-templates.versions', $current));
 
-    $response->assertOk();
-    $response->assertViewHas('versions');
-    expect($response->viewData('versions'))->toHaveCount(2);
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/WorkflowTemplates/Versions')
+        ->where('template.id', $current->id)
+        ->has('versions', 2)
+        ->where('versions.0.version', 2)
+        ->where('versions.1.version', 1));
 });
 test('versions shows correct current flag per row', function () {
     $superseded = WorkflowTemplate::factory()->create(['version' => 1, 'is_current' => false]);
@@ -370,9 +443,9 @@ test('versions shows correct current flag per row', function () {
 
     $response = $this->actingAs($this->user)->get(route('workflow-templates.versions', $current));
 
-    $versions = $response->viewData('versions')->keyBy('id');
-    expect($versions[$superseded->id]->is_current)->toBeFalse();
-    expect($versions[$current->id]->is_current)->toBeTrue();
+    $versions = collect($response->inertiaProps('versions'))->keyBy('id');
+    expect($versions[$superseded->id]['isCurrent'])->toBeFalse();
+    expect($versions[$current->id]['isCurrent'])->toBeTrue();
 });
 test('user can publish a draft', function () {
     $current = WorkflowTemplate::factory()->create(['version' => 1, 'is_current' => true]);
@@ -446,7 +519,7 @@ test('versions shows instance counts per version', function () {
 
     $response = $this->actingAs($this->user)->get(route('workflow-templates.versions', $template));
 
-    $versions = $response->viewData('versions')->keyBy('id');
-    expect($versions[$template->id]->instances_count)->toBe(1);
-    expect($versions[$template->id]->active_instances_count)->toBe(1);
+    $versions = collect($response->inertiaProps('versions'))->keyBy('id');
+    expect($versions[$template->id]['instancesCount'])->toBe(1);
+    expect($versions[$template->id]['activeInstancesCount'])->toBe(1);
 });

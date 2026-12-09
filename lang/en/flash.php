@@ -185,6 +185,9 @@ return [
         'role_permissions_updated' => 'Role permissions updated successfully.',
         'user_roles_updated' => 'User roles updated successfully.',
         'user_permissions_updated' => 'User permissions updated successfully.',
+        'overview_refreshing' => '{1} Refreshing :count customer. Reload in a moment.|[0,*] Refreshing :count customers. Reload in a moment.',
+        'impersonate_user_not_found' => 'User not found in this tenant.',
+        'impersonate_no_domain' => 'Tenant has no domain configured.',
     ],
     'settings' => [
         'updated' => 'Settings saved successfully.',

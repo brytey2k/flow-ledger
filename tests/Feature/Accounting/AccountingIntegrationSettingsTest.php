@@ -15,6 +15,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Pennant\Feature;
 
 const ACCOUNTING_SETTINGS_BUSINESS_URL = 'https://acme.business.example.com';
@@ -75,14 +76,47 @@ test('the page lists every account to pick, with the ones already picked', funct
     $costCode = CostCode::factory()->create(['code' => 'FUEL', 'name' => 'Fuel and transport']);
     AccountingAccountMapping::factory()->create(['role' => LedgerAccountRole::StaffAdvances, 'business_account_id' => 501, 'business_account_code' => '1450', 'business_account_name' => 'Staff advances']);
 
+    AccountingAccountMapping::factory()->create([
+        'role' => LedgerAccountRole::Expense,
+        'mappable_type' => $costCode->getMorphClass(),
+        'mappable_id' => $costCode->id,
+        'business_account_id' => 601,
+        'business_account_code' => '6100',
+        'business_account_name' => 'Fuel',
+    ]);
+
+    $response = $this->actingAs($this->user)->get(route('accounting-integration.edit'))->assertOk();
+
+    $response->assertInertia(fn(Assert $page) => $page
+        ->component('Tenant/Accounting/Settings')
+        ->where('resource', "biz-soft|{$this->tenant->idp_tenant_id}")
+        ->where('organisationAccounts', [
+            ['role' => 'staff_advances', 'account' => ['id' => 501, 'text' => '1450 — Staff advances']],
+            ['role' => 'cash_clearing', 'account' => null],
+            ['role' => 'uncoded_expense', 'account' => null],
+        ])
+        ->where('canViewPostings', true));
+    expect(collect($response->inertiaProps('branchAccounts'))->firstWhere('id', $this->branch->id))
+        ->toBe(['id' => $this->branch->id, 'label' => $this->branch->name, 'department' => null, 'account' => null])
+        ->and(collect($response->inertiaProps('costCodeAccounts'))->firstWhere('id', $costCode->id))
+        ->toBe([
+            'id' => $costCode->id,
+            'label' => 'FUEL · Fuel and transport',
+            'department' => $costCode->department?->name,
+            'account' => ['id' => 601, 'text' => '6100 — Fuel'],
+        ]);
+});
+test('the page sends the saved connection and how many journals wait for an account', function () {
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => ACCOUNTING_SETTINGS_BUSINESS_URL, 'live_from' => '2026-08-31']);
+    LedgerPosting::factory()->count(2)->create(['status' => LedgerPostingStatus::AwaitingMapping]);
+
     $this->actingAs($this->user)
         ->get(route('accounting-integration.edit'))
-        ->assertOk()
-        ->assertSee(__('accounting.settings.title'))
-        ->assertSee($this->branch->name)
-        ->assertSee('FUEL · Fuel and transport', false)
-        ->assertSee('1450 — Staff advances', false)
-        ->assertSee("biz-soft|{$this->tenant->idp_tenant_id}");
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('enabled', true)
+            ->where('baseUrl', ACCOUNTING_SETTINGS_BUSINESS_URL)
+            ->where('liveFrom', '2026-08-31')
+            ->where('waitingOnAccounts', 2));
 });
 test('the page is hidden once a landlord has withdrawn the integration', function () {
     Feature::for($this->tenant)->deactivate(AccountingIntegration::class);

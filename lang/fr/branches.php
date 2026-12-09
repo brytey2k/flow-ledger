@@ -50,4 +50,10 @@ return [
     'columns' => [
         'branch_name' => 'Nom de la succursale',
     ],
+
+    'search_placeholder' => 'Rechercher par nom ou code de succursale…',
+    'count' => '{1} :count succursale|[0,*] :count succursales',
+    'children_count' => '{1} :count sous-succursale|[0,*] :count sous-succursales',
+    'descendants_count' => '{1} Cette succursale a :count succursale enfant. Changer le parent peut affecter la hierarchie.|[0,*] Cette succursale a :count succursales enfants. Changer le parent peut affecter la hierarchie.',
+    'level_option' => ':name (Position : :position)',
 ];

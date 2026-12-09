@@ -6,8 +6,11 @@ uses(Tests\TenantAppTestCase::class);
 use App\Enums\Tenant\PermissionKey;
 use App\Models\Tenant\Branch;
 use App\Models\Tenant\CashBalanceThreshold;
+use App\Models\Tenant\Cashbook;
 use App\Models\Tenant\Currency;
 use App\Models\Tenant\User;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('guest is redirected from threshold settings', function () {
     $this->get(route('cash-balance-thresholds.index'))
@@ -33,7 +36,67 @@ test('user can view threshold settings', function () {
     $this->actingAs($this->user)
         ->get(route('cash-balance-thresholds.index'))
         ->assertOk()
-        ->assertSee(__('cash_balance.title'));
+        ->assertInertia(fn(Assert $page) => $page
+            ->component('Tenant/CashBalanceThresholds/Index')
+            ->has('summary')
+            ->has('branches')
+            ->has('users'));
+});
+test('threshold settings send each branch with its balance and rule, and the summary counts', function () {
+    $currency = Currency::factory()->create(['symbol' => '₵']);
+    $branch = Branch::factory()->create(['currency_id' => $currency->id, 'level_id' => $this->level->id]);
+    $bare = Branch::factory()->create(['currency_id' => $currency->id, 'level_id' => $this->level->id]);
+    Cashbook::create(['branch_id' => $branch->id, 'currency_id' => $currency->id, 'balance' => '1234.50']);
+    $threshold = CashBalanceThreshold::factory()->create([
+        'branch_id' => $branch->id,
+        'threshold_amount' => 500,
+        'cooldown_minutes' => 60,
+        'is_active' => false,
+        'notification_user_ids' => [$this->user->id],
+    ]);
+
+    $response = $this->actingAs($this->user)->get(route('cash-balance-thresholds.index'));
+    $branches = collect($response->inertiaProps('branches'))->keyBy('id');
+
+    expect($branches[$branch->id])->toBe([
+        'id' => $branch->id,
+        'name' => $branch->name,
+        'currencySymbol' => '₵',
+        'balance' => '1,234.50',
+        'threshold' => [
+            'id' => $threshold->id,
+            'thresholdAmount' => '500.00',
+            'cooldownMinutes' => 60,
+            'isActive' => false,
+            'notificationUserIds' => [$this->user->id],
+        ],
+    ])
+        ->and($branches[$bare->id]['balance'])->toBeNull()
+        ->and($branches[$bare->id]['threshold'])->toBeNull();
+
+    $branchCount = Branch::count();
+    $thresholds = CashBalanceThreshold::all();
+    expect($response->inertiaProps('summary'))->toBe([
+        'configured' => $thresholds->count(),
+        'totalBranches' => $branchCount,
+        'active' => $thresholds->where('is_active', true)->count(),
+        'withCashbook' => Branch::has('cashbook')->count(),
+        'pending' => max($branchCount - $thresholds->count(), 0),
+    ])
+        ->and(collect($response->inertiaProps('users'))->contains(['value' => (string) $this->user->id, 'label' => "{$this->user->first_name} {$this->user->last_name}"]))->toBeTrue();
+});
+test('unticking enable notifications switches a rule off', function () {
+    $branch = Branch::factory()->create(['level_id' => $this->level->id]);
+    $threshold = CashBalanceThreshold::factory()->create(['branch_id' => $branch->id, 'is_active' => true]);
+
+    // The form sends a hidden "0" ahead of the checkbox, so an unticked box arrives as "0" rather than missing.
+    $this->actingAs($this->user)->put(route('cash-balance-thresholds.update', $threshold), [
+        'threshold_amount' => '100.00',
+        'cooldown_minutes' => 60,
+        'is_active' => '0',
+    ])->assertRedirect(route('cash-balance-thresholds.index'));
+
+    expect($threshold->refresh()->is_active)->toBeFalse();
 });
 test('user can create update and delete thresholds', function () {
     $currency = Currency::factory()->create(['symbol' => '₵']);
@@ -119,4 +182,21 @@ test('user without access settings cannot search users', function () {
     $this->actingAs($this->user)
         ->getJson(route('cash-balance-thresholds.users'))
         ->assertForbidden();
+});
+test('threshold settings load branch currencies without a query per branch', function () {
+    $countQueries = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->actingAs($this->user)->get(route('cash-balance-thresholds.index'))->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+
+    $countQueries();
+    $before = $countQueries();
+    $currency = Currency::factory()->create();
+    Branch::factory()->count(3)->create(['currency_id' => $currency->id, 'level_id' => $this->level->id]);
+
+    expect($countQueries())->toBe($before);
 });

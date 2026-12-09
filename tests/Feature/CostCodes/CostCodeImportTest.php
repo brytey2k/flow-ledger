@@ -7,6 +7,7 @@ use App\Enums\Tenant\PermissionKey;
 use App\Models\Tenant\CostCode;
 use App\Models\Tenant\Department;
 use Illuminate\Http\UploadedFile;
+use Inertia\Testing\AssertableInertia;
 use PHPUnit\Framework\Assert;
 
 test('guest is redirected from import form', function () {
@@ -43,7 +44,8 @@ test('user without create permission cannot submit import', function () {
 test('authorised user can view import form', function () {
     $this->actingAs($this->user)
         ->get(route('cost-codes.import'))
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn(AssertableInertia $page) => $page->component('Tenant/CostCodes/Import'));
 });
 test('authorised user can download import template', function () {
     Department::factory()->create(['name' => 'Finance']);

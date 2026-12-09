@@ -43,15 +43,42 @@ return [
         'submit' => 'Enregistrer le Comptage',
     ],
 
+    'confirm_delete' => 'Voulez-vous vraiment supprimer ce comptage de caisse ? Cette action est irréversible.',
+
+    'count' => '{1} :count comptage|[0,*] :count comptages',
+    'search_placeholder' => 'Rechercher par compteur…',
+
+    'filters' => [
+        'date_from' => 'Du',
+        'date_to' => 'Au',
+    ],
+
+    'type_headings' => [
+        'note' => 'Billets',
+        'coin' => 'Pièces',
+    ],
+
     'denominations' => [
         'title' => 'Dénominations',
+        'confirm_delete' => 'Voulez-vous vraiment supprimer cette dénomination ?',
         'add' => 'Ajouter une Dénomination',
         'empty_title' => 'Aucune dénomination',
         'empty_description' => 'Ajoutez des dénominations pour cette devise pour activer le comptage de caisse.',
+        'count' => '{1} :count dénomination|[0,*] :count dénominations',
+        'search_placeholder' => 'Rechercher par libellé de dénomination…',
+        'placeholders' => [
+            'label' => 'ex. GHS 50, pièce de 1p',
+            'value' => 'ex. 50.0000',
+        ],
         'labels' => [
             'value' => 'Valeur',
             'label' => 'Libellé',
+            'type' => 'Type',
             'sort_order' => 'Ordre',
+        ],
+        'types' => [
+            'note' => 'Billet',
+            'coin' => 'Pièce',
         ],
     ],
 ];

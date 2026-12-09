@@ -34,4 +34,11 @@ return [
     ],
     'confirm_delete' => 'Supprimer ce niveau ? Cette action est irreversible.',
     'confirm_delete_short' => 'Supprimer ce niveau ?',
+
+    'placeholders' => [
+        'name' => 'ex. Bureau régional',
+        'position' => 'ex. 1',
+    ],
+    'search_placeholder' => 'Rechercher des niveaux…',
+    'count' => '{1} :count niveau|[0,*] :count niveaux',
 ];

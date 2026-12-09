@@ -7,6 +7,8 @@ return [
     'subtitle' => 'Manage currencies used across the system',
     'add_new' => 'Add New Currency',
     'all' => 'All Currencies',
+    'count' => '{1} :count Currency|[0,*] :count Currencies',
+    'search_placeholder' => 'Search currency name, code, or symbol…',
     'create_title' => 'Create Currency',
     'create_subtitle' => 'Add a new currency to your system',
     'edit_title' => 'Edit Currency',

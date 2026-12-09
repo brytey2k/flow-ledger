@@ -20,8 +20,12 @@ return [
         config('app.central_url'),
         // `localhost` is a central domain for local development and tests only: in production a request with
         // `Host: localhost` must never reach the landlord console or the SSO routes, and a second central domain
-        // would register every central route name twice, which stops `php artisan optimize` (route:cache).
-        in_array(env('APP_ENV', 'production'), ['local', 'testing'], true) ? 'localhost' : null,
+        // would register every central route name twice, which stops `php artisan optimize` (route:cache). Wayfinder's
+        // route generation (vite.config.js) turns it off with TENANCY_CENTRAL_LOCALHOST=false for the same reason: it
+        // would write each central route twice.
+        in_array(env('APP_ENV', 'production'), ['local', 'testing'], true) && env('TENANCY_CENTRAL_LOCALHOST', true)
+            ? 'localhost'
+            : null,
     ])),
 
     /*

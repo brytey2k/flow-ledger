@@ -31,3 +31,10 @@ Thumbs.db
 coverage-report
 # CocoIndex Code (ccc)
 /.cocoindex_code/
+backups-priv.key
+
+# Generated for the React frontend on every build (vite.config.js): translations, permission names, Wayfinder routes
+/resources/js/generated
+/resources/js/actions
+/resources/js/routes
+/resources/js/wayfinder

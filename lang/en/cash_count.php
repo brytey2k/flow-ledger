@@ -45,12 +45,31 @@ return [
 
     'confirm_delete' => 'Are you sure you want to delete this cash count? This action cannot be undone.',
 
+    'count' => '{1} :count Count|[0,*] :count Counts',
+    'search_placeholder' => 'Search who counted…',
+
+    'filters' => [
+        'date_from' => 'From',
+        'date_to' => 'To',
+    ],
+
+    'type_headings' => [
+        'note' => 'Notes',
+        'coin' => 'Coins',
+    ],
+
     'denominations' => [
         'title' => 'Denominations',
         'confirm_delete' => 'Are you sure you want to delete this denomination?',
         'add' => 'Add Denomination',
         'empty_title' => 'No denominations yet',
         'empty_description' => 'Add denominations for this currency to enable cash counting.',
+        'count' => '{1} :count Denomination|[0,*] :count Denominations',
+        'search_placeholder' => 'Search denomination labels…',
+        'placeholders' => [
+            'label' => 'e.g. GHS 50, 1p coin',
+            'value' => 'e.g. 50.0000',
+        ],
         'labels' => [
             'value' => 'Value',
             'label' => 'Label',

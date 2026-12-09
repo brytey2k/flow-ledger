@@ -14,6 +14,12 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Spatie\Activitylog\Models\Concerns\HasActivity;
 
+/**
+ * @property \Carbon\Carbon|null $submitted_at
+ * @property \Carbon\Carbon|null $approved_at
+ * @property \Carbon\Carbon|null $settled_at
+ * @property \Carbon\Carbon|null $cancelled_at
+ */
 class RetirementRequest extends Model
 {
     use HasActivity;

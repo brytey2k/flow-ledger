@@ -5,13 +5,20 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Tenant\CurrenciesIndexProps;
+use App\Http\Inertia\Data\Tenant\CurrencyAbilities;
+use App\Http\Inertia\Data\Tenant\CurrencyData;
+use App\Http\Inertia\Data\Tenant\CurrencyEditProps;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Tenant\CurrencyStoreRequest;
 use App\Http\Requests\Tenant\CurrencyUpdateRequest;
 use App\Models\Tenant\Currency;
+use App\Models\Tenant\User;
 use App\Repositories\CurrencyRepository;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class CurrenciesController extends Controller
 {
@@ -19,20 +26,21 @@ class CurrenciesController extends Controller
         private readonly CurrencyRepository $repository,
     ) {}
 
-    public function index(IndexFilterRequest $request): View
+    public function index(IndexFilterRequest $request, #[CurrentUser] User $user): Response
     {
         $filters = $request->filters();
         $currencies = $this->repository->allOrderedByShortName($filters);
 
-        return view('tenant.currencies.index', [
-            'currencies' => $currencies,
-            'filters' => $filters,
-        ]);
+        return Inertia::render('Tenant/Currencies/Index', new CurrenciesIndexProps(
+            currencies: array_values($currencies->map(CurrencyData::fromModel(...))->all()),
+            query: $filters['q'] ?? null,
+            can: CurrencyAbilities::for($user),
+        ));
     }
 
-    public function create(): View
+    public function create(): Response
     {
-        return view('tenant.currencies.create');
+        return Inertia::render('Tenant/Currencies/Create');
     }
 
     public function store(CurrencyStoreRequest $request): RedirectResponse
@@ -50,11 +58,12 @@ class CurrenciesController extends Controller
             ->with('success', __('flash.currencies.created'));
     }
 
-    public function edit(Currency $currency): View
+    public function edit(Currency $currency, #[CurrentUser] User $user): Response
     {
-        return view('tenant.currencies.edit', [
-            'currency' => $currency,
-        ]);
+        return Inertia::render('Tenant/Currencies/Edit', new CurrencyEditProps(
+            currency: CurrencyData::fromModel($currency),
+            can: CurrencyAbilities::for($user),
+        ));
     }
 
     public function update(CurrencyUpdateRequest $request, Currency $currency): RedirectResponse

@@ -160,10 +160,10 @@ test('staff create only offers login roles the actor could grant', function () {
     $response = $this->actingAs($this->user)->get(route('staff.create'));
 
     $response->assertOk();
-    expect($response->viewData('roles')->modelKeys())
+    expect(collect($response->inertiaProps('options.roles'))->pluck('value')->map(fn(string $id): int => (int) $id)->all())
         ->toContain($grantable->id)
         ->not->toContain($strong->id);
-    $response->assertDontSee($strong->name);
+    expect(collect($response->inertiaProps('options.roles'))->pluck('label')->all())->not->toContain($strong->name);
 });
 
 test('staff edit only offers login roles the actor could grant', function () {
@@ -175,7 +175,7 @@ test('staff edit only offers login roles the actor could grant', function () {
     $response = $this->actingAs($this->user)->get(route('staff.edit', $staff));
 
     $response->assertOk();
-    expect($response->viewData('roles')->modelKeys())->not->toContain($strong->id);
+    expect(collect($response->inertiaProps('options.roles'))->pluck('value')->map(fn(string $id): int => (int) $id)->all())->not->toContain($strong->id);
 });
 
 test('staff create offers every login role to an actor holding every permission', function () {
@@ -184,5 +184,5 @@ test('staff create offers every login role to an actor holding every permission'
     $response = $this->actingAs($this->user)->get(route('staff.create'));
 
     $response->assertOk();
-    expect($response->viewData('roles')->modelKeys())->toContain($strong->id);
+    expect(collect($response->inertiaProps('options.roles'))->pluck('value')->map(fn(string $id): int => (int) $id)->all())->toContain($strong->id);
 });

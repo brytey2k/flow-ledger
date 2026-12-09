@@ -7,6 +7,8 @@ return [
     'subtitle' => 'Gerer les devises utilisees dans le systeme',
     'add_new' => 'Ajouter une devise',
     'all' => 'Toutes les devises',
+    'count' => '{1} :count devise|[0,*] :count devises',
+    'search_placeholder' => 'Rechercher par nom, code ou symbole de devise…',
     'create_title' => 'Creer une devise',
     'create_subtitle' => 'Ajouter une nouvelle devise au systeme',
     'edit_title' => 'Modifier la devise',

@@ -8,6 +8,7 @@ use App\Notifications\AccountLockedNotification;
 use App\Services\LoginAttemptLimiter;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     $this->withoutMiddleware(Illuminate\Routing\Middleware\ThrottleRequests::class);
@@ -90,7 +91,9 @@ test('the keep-alive endpoint needs a signed in user and returns no content', fu
 });
 test('authenticated pages include the session timeout warning', function () {
     $this->actingAs($this->user)->get(route('dashboard'))
-        ->assertSee('session-timeout-warning', false);
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('shell.session.keepAliveUrl', route('session.keep-alive'))
+            ->where('shell.session.lifetimeSeconds', max(60, config()->integer('session.lifetime') * 60)));
 });
 test('a successful password reset lifts the lockout', function () {
     $user = User::factory()->create(['password' => Hash::make('Correct-Password-1!')]);
@@ -120,7 +123,7 @@ test('the correct password on the final allowed attempt still signs in', functio
 });
 test('the session timeout warning signs out with a csrf protected post', function () {
     $this->actingAs($this->user)->get(route('dashboard'))
-        ->assertSee(route('logout'), false)
-        ->assertSee('X-CSRF-TOKEN', false)
-        ->assertDontSee('href="' . route('login') . '" class="sgh-btn sgh-btn-outline"', false);
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('shell.session.logoutUrl', route('logout'))
+            ->where('shell.session.loginUrl', route('login')));
 });

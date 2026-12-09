@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Inertia\Data\Tenant;
+
+use App\Http\Inertia\Data\OptionData;
+use Spatie\LaravelData\Data;
+
+/**
+ * The props of Tenant/Settings/Index.
+ */
+final class SettingsIndexProps extends Data
+{
+    /**
+     * @param SettingsLogosData $logos
+     * @param list<OptionData> $costCodes every cost code, labelled "CODE — Name (Department)"
+     * @param int|null $defaultAdvanceCostCodeId
+     * @param bool $requireExpenseSourceDocuments
+     * @param bool $requireRetirementSourceDocuments
+     * @param RetirementReminderSettingsData $retirementReminders
+     * @param list<OptionData> $roles every role, by name
+     * @param list<OptionData> $branches every branch, by name
+     * @param int|null $ssoDefaultBranchId
+     * @param string|null $ssoStaffRoleName
+     */
+    public function __construct(
+        public SettingsLogosData $logos,
+        public array $costCodes,
+        /** The cost code new advances get when they are raised without one. */
+        public int|null $defaultAdvanceCostCodeId,
+        public bool $requireExpenseSourceDocuments,
+        public bool $requireRetirementSourceDocuments,
+        public RetirementReminderSettingsData $retirementReminders,
+        public array $roles,
+        public array $branches,
+        /** The branch users signing in through single sign-on for the first time are placed in. */
+        public int|null $ssoDefaultBranchId,
+        /** The IAM role that marks a single sign-on user as staff. */
+        public string|null $ssoStaffRoleName,
+    ) {}
+}

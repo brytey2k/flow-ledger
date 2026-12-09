@@ -31,12 +31,6 @@ enum FeatureFlag: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::MultiCurrency => 'Multi-Currency',
-            self::LocalAuth => 'Local Authentication',
-            self::VerifyLoginWithIdp => 'Verify Login with IdP',
-            self::DelegateIdentityToIdp => 'Delegate Identity to IdP',
-            self::AccountingIntegration => 'Accounting Integration',
-        };
+        return __("landlord.flags.{$this->value}");
     }
 }

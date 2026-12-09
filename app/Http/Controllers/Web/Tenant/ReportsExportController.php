@@ -137,7 +137,12 @@ class ReportsExportController extends Controller
 
     public function approvalTurnaround(Request $request): Response|StreamedResponse
     {
+        /** @var \App\Models\Tenant\User $user */
+        $user = $request->user();
+        $allowedBranchIds = $this->branchScope->allowedBranchIds($user);
+
         $data = $this->reports->approvalTurnaround(
+            $allowedBranchIds,
             $this->dateInput($request, 'date_from', now()->startOfMonth()->toDateString()),
             $this->dateInput($request, 'date_to', now()->toDateString()),
         );
@@ -180,7 +185,12 @@ class ReportsExportController extends Controller
 
     public function sendBackRate(Request $request): Response|StreamedResponse
     {
+        /** @var \App\Models\Tenant\User $user */
+        $user = $request->user();
+        $allowedBranchIds = $this->branchScope->allowedBranchIds($user);
+
         $data = $this->reports->sendBackRate(
+            $allowedBranchIds,
             $this->dateInput($request, 'date_from', now()->startOfMonth()->toDateString()),
             $this->dateInput($request, 'date_to', now()->toDateString()),
         );
@@ -198,7 +208,12 @@ class ReportsExportController extends Controller
 
     public function auditTrail(Request $request): Response|StreamedResponse
     {
+        /** @var \App\Models\Tenant\User $user */
+        $user = $request->user();
+        $allowedBranchIds = $this->branchScope->allowedBranchIds($user);
+
         $data = $this->reports->auditTrail(
+            $allowedBranchIds,
             $this->dateInput($request, 'date_from', now()->startOfMonth()->toDateString()),
             $this->dateInput($request, 'date_to', now()->toDateString()),
             $this->nullableStringInput($request, 'action'),
@@ -288,7 +303,12 @@ class ReportsExportController extends Controller
 
     public function retirementTurnaround(Request $request): Response|StreamedResponse
     {
+        /** @var \App\Models\Tenant\User $user */
+        $user = $request->user();
+        $allowedBranchIds = $this->branchScope->allowedBranchIds($user);
+
         $data = $this->reports->retirementTurnaround(
+            $allowedBranchIds,
             $this->dateInput($request, 'date_from', now()->startOfMonth()->toDateString()),
             $this->dateInput($request, 'date_to', now()->toDateString()),
         );

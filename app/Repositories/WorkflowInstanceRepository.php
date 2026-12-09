@@ -115,14 +115,16 @@ class WorkflowInstanceRepository
     }
 
     /**
+     * @param array<int, int> $branchIds
      * @param string $dateFrom
      * @param string $dateTo
      *
      * @return EloquentCollection<int, WorkflowInstanceStage>
      */
-    public function approvalTurnaroundStages(string $dateFrom, string $dateTo): EloquentCollection
+    public function approvalTurnaroundStages(array $branchIds, string $dateFrom, string $dateTo): EloquentCollection
     {
         return WorkflowInstanceStage::with('stage')
+            ->whereHas('instance', fn($query) => $query->whereIn('branch_id', $branchIds))
             ->whereIn('status', ['approved', 'sent_back', 'cancelled'])
             ->whereNotNull('completed_at')
             ->whereNotNull('started_at')
@@ -132,15 +134,18 @@ class WorkflowInstanceRepository
     }
 
     /**
+     * @param array<int, int> $branchIds
      * @param string $dateFrom
      * @param string $dateTo
      *
      * @return EloquentCollection<int, WorkflowInstanceStage>
      */
-    public function retirementTurnaroundStages(string $dateFrom, string $dateTo): EloquentCollection
+    public function retirementTurnaroundStages(array $branchIds, string $dateFrom, string $dateTo): EloquentCollection
     {
         return WorkflowInstanceStage::with('stage')
-            ->whereHas('instance', fn($q) => $q->where('workflowable_type', RetirementRequest::class))
+            ->whereHas('instance', fn($q) => $q
+                ->where('workflowable_type', RetirementRequest::class)
+                ->whereIn('branch_id', $branchIds))
             ->whereIn('status', ['approved', 'sent_back', 'cancelled'])
             ->whereNotNull('completed_at')
             ->whereNotNull('started_at')
@@ -149,8 +154,15 @@ class WorkflowInstanceRepository
             ->get();
     }
 
-    /** @return EloquentCollection<int, WorkflowInstanceStage> */
-    public function activeRequestStages(): EloquentCollection
+    /**
+     * The stages waiting on an approver in the given branches, by their workflow's branch: a retirement has no branch
+     * of its own, its workflow carries its advance's.
+     *
+     * @param array<int, int> $branchIds
+     *
+     * @return EloquentCollection<int, WorkflowInstanceStage>
+     */
+    public function activeRequestStages(array $branchIds): EloquentCollection
     {
         return WorkflowInstanceStage::with([
             'stage',
@@ -159,6 +171,7 @@ class WorkflowInstanceRepository
             'instance.workflowable.branch',
             'instance.workflowable.currency',
         ])
+            ->whereHas('instance', fn($query) => $query->whereIn('branch_id', $branchIds))
             ->where('status', 'active')
             ->whereNotNull('started_at')
             ->orderBy('started_at')

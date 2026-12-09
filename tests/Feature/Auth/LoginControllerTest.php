@@ -9,13 +9,37 @@ use App\Features\VerifyLoginWithIdp;
 use App\Models\Tenant\User;
 use App\Services\IdpAccessVerificationService;
 use Illuminate\Support\Facades\Hash;
+use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Pennant\Feature;
 
 test('login form is accessible to guests', function () {
     $this->get(route('login'))->assertOk();
 });
 test('login form renders correct view', function () {
-    $this->get(route('login'))->assertViewIs('tenant.auth.login');
+    Feature::for($this->tenant)->activate(LocalAuth::class);
+
+    $this->get(route('login'))->assertInertia(fn(Assert $page) => $page
+        ->component('Auth/Tenant/Login')
+        ->where('localAuthEnabled', true)
+        ->where('ssoEnabled', true)
+        ->where('errorMessages', [])
+        ->where('ssoError', null)
+        ->where('ssoSignOutUrl', null));
+});
+test('login form hides the forgot password link when identity is delegated to the idp', function () {
+    Feature::for($this->tenant)->activate(App\Features\DelegateIdentityToIdp::class);
+
+    $this->get(route('login'))->assertInertia(fn(Assert $page) => $page->where('identityDelegated', true));
+
+    Feature::for($this->tenant)->deactivate(App\Features\DelegateIdentityToIdp::class);
+
+    $this->get(route('login'))->assertInertia(fn(Assert $page) => $page->where('identityDelegated', false));
+});
+test('login form lists every validation message of the failed attempt', function () {
+    $this->from(route('login'))->post(route('login'), ['email' => 'not-an-email', 'password' => ''])->assertRedirect(route('login'));
+
+    $this->get(route('login'))->assertInertia(fn(Assert $page) => $page
+        ->where('errorMessages', [__('validation.email', ['attribute' => 'email']), __('validation.required', ['attribute' => 'password'])]));
 });
 test('user can login with valid credentials', function () {
     $user = User::factory()->create([
@@ -115,12 +139,12 @@ test('an invited account gets the same error as an unknown one', function () {
 test('login form shows form when local auth is enabled', function () {
     Feature::for($this->tenant)->activate(LocalAuth::class);
 
-    $this->get(route('login'))->assertOk()->assertSee('sign_in_form', false);
+    $this->get(route('login'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('localAuthEnabled', true));
 });
 test('login form hides form when local auth is disabled', function () {
     Feature::for($this->tenant)->deactivate(LocalAuth::class);
 
-    $this->get(route('login'))->assertOk()->assertDontSee('sign_in_form', false);
+    $this->get(route('login'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('localAuthEnabled', false));
 });
 test('login returns 403 when local auth is disabled', function () {
     Feature::for($this->tenant)->deactivate(LocalAuth::class);

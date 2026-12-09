@@ -98,12 +98,33 @@ class ActivityLogRepository
         return class_basename($rawType);
     }
 
+    /**
+     * The kinds of record the log can be filtered by, labelled in the current language.
+     *
+     * @return array<string, string> alias => label
+     */
+    public function subjectTypeOptions(): array
+    {
+        $options = [];
+
+        foreach (array_keys($this->subjectTypes) as $alias) {
+            $options[$alias] = $this->labelForAlias($alias);
+        }
+
+        return $options;
+    }
+
+    /**
+     * The filterable kinds have labels in the current language; any other alias is spelled out from its key.
+     *
+     * @param string $alias
+     */
     private function labelForAlias(string $alias): string
     {
-        return match ($alias) {
-            'payment_request' => 'Payment Request',
-            'retirement_request' => 'Retirement Request',
-            default => ucwords(str_replace('_', ' ', $alias)),
-        };
+        if (isset($this->subjectTypes[$alias])) {
+            return __("activity_log.filters.{$alias}");
+        }
+
+        return ucwords(str_replace('_', ' ', $alias));
     }
 }

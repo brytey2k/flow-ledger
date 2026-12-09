@@ -6,6 +6,12 @@ namespace App\Http\Controllers\Web\Tenant;
 
 use App\Exceptions\InsufficientCashbookBalanceException;
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\OptionData;
+use App\Http\Inertia\Data\PaginationData;
+use App\Http\Inertia\Data\Tenant\DisbursementCashPositionData;
+use App\Http\Inertia\Data\Tenant\DisbursementFiltersData;
+use App\Http\Inertia\Data\Tenant\DisbursementRequestData;
+use App\Http\Inertia\Data\Tenant\DisbursementsIndexProps;
 use App\Http\Requests\IndexFilterRequest;
 use App\Http\Requests\Tenant\DisbursementStoreRequest;
 use App\Models\Tenant\PaymentRequest;
@@ -16,7 +22,8 @@ use App\Services\PaymentRequestService;
 use App\Services\ReportService;
 use App\Services\WorkflowApproverResolver;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class DisbursementsController extends Controller
 {
@@ -29,7 +36,7 @@ class DisbursementsController extends Controller
         private readonly BranchRepository $branchRepository,
     ) {}
 
-    public function index(IndexFilterRequest $request): View
+    public function index(IndexFilterRequest $request): Response
     {
         /** @var \App\Models\Tenant\User $user */
         $user = $request->user();
@@ -47,7 +54,16 @@ class DisbursementsController extends Controller
             now()->toDateString(),
         )['cashbooks'];
 
-        return view('tenant.disbursements.index', compact('requests', 'cashPositions', 'branches', 'filters'));
+        return Inertia::render('Tenant/Disbursements/Index', new DisbursementsIndexProps(
+            requests: array_values(array_map(DisbursementRequestData::fromModel(...), $requests->items())),
+            pagination: PaginationData::fromPaginator($requests),
+            cashPositions: array_values($cashPositions->map(DisbursementCashPositionData::fromPosition(...))->all()),
+            branches: array_values($branches->map(fn(string $name, int $id): OptionData => new OptionData(value: (string) $id, label: $name))->all()),
+            filters: new DisbursementFiltersData(
+                query: $filters['q'] ?? null,
+                branchId: isset($filters['branch_id']) ? (int) $filters['branch_id'] : null,
+            ),
+        ));
     }
 
     public function store(DisbursementStoreRequest $request, PaymentRequest $paymentRequest): RedirectResponse

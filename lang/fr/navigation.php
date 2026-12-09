@@ -35,7 +35,12 @@ return [
     'apps_unavailable' => 'Impossible de charger les applications pour le moment.',
     'apps_homepage' => 'Accueil',
     'apps_sign_in' => 'Se connecter',
+    'overview' => 'Vue d’ensemble',
+    'tenants' => 'Locataires',
+    'feature_flags' => 'Fonctionnalités',
+
     'sections' => [
+        'system_management' => 'Gestion du système',
         'requests' => 'Demandes',
         'finance' => 'Finance',
         'organisation' => 'Organisation',

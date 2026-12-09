@@ -43,10 +43,9 @@ class MfaChallengeController extends BaseMfaChallengeController
         return 'landlord.login';
     }
 
-    /** @return view-string */
-    protected function view(): string
+    protected function page(): string
     {
-        return 'landlord.auth.mfa-challenge';
+        return 'Auth/Landlord/MfaChallenge';
     }
 
     protected function findUser(int $id): User|null

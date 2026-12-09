@@ -13,6 +13,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Hash;
+use Inertia\Testing\AssertableInertia as Assert;
 use Mockery\MockInterface;
 use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
@@ -83,9 +84,11 @@ test('landlord can view roles index', function () {
 
     $response = $this->get(route('landlord.tenants.roles.index', [$this->tenant, 'q' => 'admin']));
 
-    $response->assertOk();
-    $response->assertViewIs('landlord.tenants.roles.index');
-    $response->assertViewHas('roles', $roles);
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Landlord/Tenants/Roles/Index')
+        ->where('tenant', ['id' => $this->tenant->id, 'name' => $this->tenant->name ?: $this->tenant->id])
+        ->where('query', 'admin')
+        ->where('roles', [['id' => 1, 'name' => 'admin', 'usersCount' => 2, 'permissionsCount' => 5]]));
 });
 test('landlord can view role permissions edit', function () {
     actingAsLandlord();
@@ -101,10 +104,12 @@ test('landlord can view role permissions edit', function () {
 
     $response = $this->get(route('landlord.tenants.roles.permissions.edit', [$this->tenant, 1]));
 
-    $response->assertOk();
-    $response->assertViewIs('landlord.tenants.roles.permissions');
-    $response->assertViewHas('role', $role);
-    $response->assertViewHas('permissions', $permissions);
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Landlord/Tenants/Roles/Permissions')
+        ->where('role.id', 1)
+        ->where('role.name', 'admin')
+        ->where('permissionGroups', fn($groups) => collect($groups)->flatMap(fn(array $group) => $group['permissions'])->all() === [['id' => 10, 'label' => 'Access Settings']])
+        ->where('selectedPermissionIds', [10]));
 });
 test('landlord can update role permissions', function () {
     $landlordUser = actingAsLandlord();
@@ -170,9 +175,13 @@ test('landlord can view users permissions index', function () {
         'role_id' => 1,
     ]));
 
-    $response->assertOk();
-    $response->assertViewIs('landlord.tenants.users.index');
-    $response->assertViewHas('users', $users);
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Landlord/Tenants/Users/Index')
+        ->where('query', 'jane')
+        ->where('roleId', 1)
+        ->where('roles', [['value' => '1', 'label' => 'Admin']])
+        ->where('users', [['id' => 1, 'name' => 'Jane Doe', 'email' => 'jane-1@example.com', 'roles' => [], 'permissionsCount' => 0]])
+        ->where('pagination.total', 1));
 });
 test('landlord can view user roles edit', function () {
     actingAsLandlord();
@@ -188,10 +197,11 @@ test('landlord can view user roles edit', function () {
 
     $response = $this->get(route('landlord.tenants.users.roles.edit', [$this->tenant, 5]));
 
-    $response->assertOk();
-    $response->assertViewIs('landlord.tenants.users.roles');
-    $response->assertViewHas('user', $user);
-    $response->assertViewHas('roles', $roles);
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Landlord/Tenants/Users/Roles')
+        ->where('user', ['id' => 5, 'name' => 'Jane Doe', 'email' => 'jane-5@example.com', 'roles' => ['admin'], 'permissionsCount' => 0])
+        ->where('roles', [['id' => 1, 'name' => 'admin', 'usersCount' => 0, 'permissionsCount' => 0]])
+        ->where('selectedRoleIds', [1]));
 });
 test('landlord can update user roles', function () {
     $landlordUser = actingAsLandlord();
@@ -243,10 +253,12 @@ test('landlord can view user permissions edit', function () {
 
     $response = $this->get(route('landlord.tenants.users.permissions.edit', [$this->tenant, 5]));
 
-    $response->assertOk();
-    $response->assertViewIs('landlord.tenants.users.permissions');
-    $response->assertViewHas('user', $user);
-    $response->assertViewHas('permissions', $permissions);
+    $response->assertOk()->assertInertia(fn(Assert $page) => $page
+        ->component('Landlord/Tenants/Users/Permissions')
+        ->where('user.id', 5)
+        ->where('user.permissionsCount', 1)
+        ->where('permissionGroups', fn($groups) => collect($groups)->flatMap(fn(array $group) => $group['permissions'])->all() === [['id' => 10, 'label' => 'Access Settings']])
+        ->where('selectedPermissionIds', [10]));
 });
 test('landlord can update user permissions', function () {
     $landlordUser = actingAsLandlord();
@@ -310,3 +322,19 @@ function createTenantWithoutLifecycleEvents(): Tenant
         'is_suspended' => false,
     ]));
 }
+test('the users list keeps the chosen role selected', function () {
+    actingAsLandlord();
+
+    $this->mock(LandlordTenantAccessControlService::class, function (MockInterface $mock): void {
+        $mock->shouldReceive('listUsersPaginated')->once()->andReturn(new LengthAwarePaginator([], 0, 15));
+        $mock->shouldReceive('listRoles')->once()->andReturn(new Collection([makeRole(3, 'finance officer')]));
+    });
+
+    $this->get(route('landlord.tenants.users-permissions.index', [$this->tenant, 'role_id' => '3']))
+        ->assertOk()
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('roleId', 3)
+            ->where('roles', [['value' => '3', 'label' => 'Finance Officer']])
+            ->where('users', [])
+            ->where('pagination.total', 0));
+});

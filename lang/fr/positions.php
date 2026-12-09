@@ -49,4 +49,10 @@ return [
         'duplicate_in_file' => 'Ligne :row : ":name" apparait plus d une fois dans le CSV.',
         'duplicate_existing' => 'Ligne :row : ":name" existe deja.',
     ],
+
+    'placeholders' => [
+        'name' => 'ex. Comptable principal',
+    ],
+    'search_placeholder' => 'Rechercher des postes…',
+    'count' => '{1} :count poste|[0,*] :count postes',
 ];

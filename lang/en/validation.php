@@ -164,6 +164,13 @@ return [
             'date' => 'Please enter a valid date.',
             'before_or_equal' => 'Entry date cannot be in the future.',
         ],
+    ],
+
+    /*
+    | The currency form's own messages (CurrencyStoreRequest, CurrencyUpdateRequest). They are not under 'custom',
+    | which would apply them to every form with a name field.
+    */
+    'currency' => [
         'name' => [
             'required' => 'Please provide a currency name.',
             'unique' => 'A currency with this name already exists.',

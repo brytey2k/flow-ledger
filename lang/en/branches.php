@@ -55,4 +55,10 @@ return [
     'columns' => [
         'branch_name' => 'Branch Name',
     ],
+
+    'search_placeholder' => 'Search branch names or codes…',
+    'count' => '{1} :count Branch|[0,*] :count Branches',
+    'children_count' => '{1} Has :count child|[0,*] Has :count children',
+    'descendants_count' => '{1} This branch has :count child branch. Changing the parent may affect the hierarchy structure.|[0,*] This branch has :count child branches. Changing the parent may affect the hierarchy structure.',
+    'level_option' => ':name (Position: :position)',
 ];

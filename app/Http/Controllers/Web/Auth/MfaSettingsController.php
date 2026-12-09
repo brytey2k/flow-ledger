@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Inertia\Data\Auth\MfaRecoveryCodesProps;
+use App\Http\Inertia\Data\Auth\MfaSettingsProps;
+use App\Http\Inertia\Data\Auth\MfaSetupData;
 use App\Http\Requests\Auth\MfaCodeRequest;
 use App\Models\Landlord\User as LandlordUser;
 use App\Models\Tenant\User as TenantUser;
@@ -13,7 +16,8 @@ use App\Support\Auth\IdpSignIn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
-use Illuminate\View\View;
+use Inertia\Inertia;
+use Inertia\Response;
 
 /**
  * The signed-in person's own two-step verification: set it up with an authenticator app, see how many recovery codes
@@ -35,11 +39,11 @@ abstract class MfaSettingsController extends Controller
     /** The route-name prefix: `landlord.mfa` or `mfa`. */
     abstract protected function routes(): string;
 
-    /** @return view-string The page that sets two-step verification up or manages it */
-    abstract protected function settingsView(): string;
+    /** The Inertia page that sets two-step verification up or manages it. */
+    abstract protected function settingsPage(): string;
 
-    /** @return view-string The page showing new recovery codes */
-    abstract protected function codesView(): string;
+    /** The Inertia page showing new recovery codes. */
+    abstract protected function codesPage(): string;
 
     /** Whether this person may turn two-step verification off (it is not required of them). */
     abstract protected function mayDisable(LandlordUser|TenantUser $user): bool;
@@ -47,31 +51,43 @@ abstract class MfaSettingsController extends Controller
     /** Where to go once it is on, for someone who was sent here because it is required. */
     abstract protected function home(): string;
 
-    public function show(Request $request): View
+    public function show(Request $request): Response
     {
         $this->refuseWhileImpersonating($request);
-        if (IdpSignIn::isIdpSignIn($request)) {
-            return view($this->settingsView(), ['managedExternally' => true, 'idpUrl' => config('sso.idp_url')]);
-        }
-
         $user = $this->user($request);
 
-        if ($user->hasMfaEnabled()) {
-            return view($this->settingsView(), [
-                'managedExternally' => false,
-                'enabled' => true,
-                'remaining' => $this->mfa->remainingRecoveryCodes($user),
-                'mayDisable' => $this->mayDisable($user),
-                'routes' => $this->routes(),
-            ]);
+        if (IdpSignIn::isIdpSignIn($request)) {
+            $idpUrl = config('sso.idp_url');
+
+            return Inertia::render($this->settingsPage(), new MfaSettingsProps(
+                managedExternally: true,
+                idpUrl: is_string($idpUrl) && $idpUrl !== '' ? $idpUrl : null,
+                enabled: $user->hasMfaEnabled(),
+                setup: null,
+                remainingRecoveryCodes: null,
+                mayDisable: false,
+            ));
         }
 
-        return view($this->settingsView(), [
-            'managedExternally' => false,
-            'enabled' => false,
-            'setup' => $this->mfa->beginEnrolment($user),
-            'routes' => $this->routes(),
-        ]);
+        if ($user->hasMfaEnabled()) {
+            return Inertia::render($this->settingsPage(), new MfaSettingsProps(
+                managedExternally: false,
+                idpUrl: null,
+                enabled: true,
+                setup: null,
+                remainingRecoveryCodes: $this->mfa->remainingRecoveryCodes($user),
+                mayDisable: $this->mayDisable($user),
+            ));
+        }
+
+        return Inertia::render($this->settingsPage(), new MfaSettingsProps(
+            managedExternally: false,
+            idpUrl: null,
+            enabled: false,
+            setup: MfaSetupData::fromEnrolment($this->mfa->beginEnrolment($user)),
+            remainingRecoveryCodes: null,
+            mayDisable: $this->mayDisable($user),
+        ));
     }
 
     public function confirm(MfaCodeRequest $request): RedirectResponse
@@ -98,7 +114,7 @@ abstract class MfaSettingsController extends Controller
     }
 
     /** The new recovery codes, shown once, straight after they are made. */
-    public function recoveryCodes(Request $request): RedirectResponse|View
+    public function recoveryCodes(Request $request): RedirectResponse|Response
     {
         $this->refuseWhileImpersonating($request);
         $codes = $request->session()->get(self::CODES_KEY);
@@ -107,7 +123,10 @@ abstract class MfaSettingsController extends Controller
             return redirect()->route($this->routes() . '.show');
         }
 
-        return view($this->codesView(), ['codes' => $codes, 'routes' => $this->routes(), 'home' => $this->home()]);
+        return Inertia::render($this->codesPage(), new MfaRecoveryCodesProps(
+            codes: array_values(array_filter($codes, is_string(...))),
+            homeUrl: $this->home(),
+        ));
     }
 
     public function disable(MfaCodeRequest $request): RedirectResponse

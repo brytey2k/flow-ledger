@@ -59,4 +59,7 @@ return [
         'add_manual' => 'Ajouter un recu manuel',
     ],
     'confirm_delete' => 'Supprimer ce recu ?',
+
+    'entries_count' => '{1} :count écriture|[0,*] :count écritures',
+    'branches_count' => '{1} :count succursale|[0,*] :count succursales',
 ];
