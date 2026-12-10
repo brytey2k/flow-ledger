@@ -18,7 +18,8 @@ class PaymentRequestStoreRequest extends FormRequest
         $user = $this->user();
         $profile = $user->staffProfile;
 
-        return $profile instanceof Staff && $profile->branch_id !== null;
+        // Only active staff raise new requests: suspended or terminated staff (as eazi-hr reports them) may not.
+        return $profile instanceof Staff && $profile->branch_id !== null && $profile->isActive();
     }
 
     /** @return array<string, array<int, mixed>> */

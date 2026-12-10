@@ -57,6 +57,7 @@ return [
         'created' => 'Staff member created successfully.',
         'updated' => 'Staff member updated successfully.',
         'deleted' => 'Staff member deleted.',
+        'delete_blocked_eazi_hr' => 'This staff member is managed in eazi-hr and cannot be deleted here. Terminate them in eazi-hr instead.',
     ],
     'cash_balance' => [
         'threshold_saved' => 'Cash balance threshold saved successfully.',
@@ -97,6 +98,7 @@ return [
         'draft_in_progress' => 'A draft is already being edited for this template. Continue your changes here, then publish when ready.',
     ],
     'requests' => [
+        'staff_not_active' => 'Your staff profile is suspended or terminated, so you cannot raise new payment requests. Please contact an administrator.',
         'missing_staff_profile' => 'Your account is not linked to a staff profile with a branch. Please contact an administrator.',
         'branch_currency_not_configured' => 'Your branch does not have a currency configured. Please contact an administrator.',
         'draft_saved' => 'Request saved as draft.',

@@ -128,6 +128,11 @@ class PaymentRequestsController extends Controller
                 ->with('error', __('flash.requests.missing_staff_profile'));
         }
 
+        if (! $staffProfile->isActive()) {
+            return redirect()->route('payment-requests.index')
+                ->with('error', __('flash.requests.staff_not_active'));
+        }
+
         if ($staffProfile->branch?->currency_id === null) {
             return redirect()->route('payment-requests.index')
                 ->with('error', __('flash.requests.branch_currency_not_configured'));

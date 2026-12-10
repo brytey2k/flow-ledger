@@ -20,7 +20,18 @@ return [
     'search_placeholder' => 'Rechercher par nom, email ou téléphone…',
     'count' => '{1} :count membre|[0,*] :count membres',
     'linked' => 'Lié',
+    'statuses' => [
+        'active' => 'Actif',
+        'suspended' => 'Suspendu',
+        'terminated' => 'Parti',
+    ],
+    'managed_in_eazi_hr' => 'Géré dans eazi-hr',
+    'managed_in_eazi_hr_hint' => 'eazi-hr est la référence pour ce membre du personnel. Ses informations sont modifiées dans eazi-hr puis copiées ici ; seul le compte de connexion peut être modifié dans flow-ledger.',
     'fields' => [
+        'staff_number' => 'Matricule',
+        'status' => 'Statut d’emploi',
+        'hired_on' => 'Date d’embauche',
+        'terminated_on' => 'Date de départ',
         'name' => 'Nom complet',
         'first_name' => 'Prenom',
         'last_name' => 'Nom',

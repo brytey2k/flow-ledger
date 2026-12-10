@@ -37,7 +37,7 @@ export default function Show({ staff, can }: StaffShowProps) {
                                 {t('staff.edit_title')}
                             </Link>
                         )}
-                        {can.delete && (
+                        {can.delete && !staff.managedInEaziHr && (
                             <ConfirmButton action={destroy(staff)} message={t('staff.confirm_delete')} confirmLabel={t('staff.buttons.delete')} buttonClassName="sgh-btn sgh-btn-danger">
                                 <IconTrashFilled aria-hidden />
                                 {t('staff.buttons.delete')}
@@ -51,16 +51,21 @@ export default function Show({ staff, can }: StaffShowProps) {
                 <div className="sgh-card">
                     <div className="sgh-card-header">
                         <h3 className="sgh-card-title">{t('staff.details_card')}</h3>
+                        {staff.managedInEaziHr && <span className="sgh-badge sgh-badge-info sgh-badge-outline text-xs">{t('staff.managed_in_eazi_hr')}</span>}
                     </div>
                     <div className="sgh-card-content grid gap-4 p-5 lg:p-7.5">
                         <div>
                             <p className="text-sm text-muted-foreground">{t('staff.fields.name')}</p>
                             <p className="text-lg font-medium text-mono">{staff.fullName}</p>
                         </div>
+                        <Detail label={t('staff.fields.status')} value={t(`staff.statuses.${staff.status}`)} />
+                        {staff.staffNumber !== null && <Detail label={t('staff.fields.staff_number')} value={staff.staffNumber} />}
                         <Detail label={t('staff.fields.email')} value={staff.email} />
                         <Detail label={t('staff.fields.phone')} value={staff.phone} />
                         <Detail label={t('staff.fields.department')} value={staff.departmentName} />
                         <Detail label={t('staff.fields.branch')} value={staff.branchName} />
+                        {staff.hiredOn !== null && <Detail label={t('staff.fields.hired_on')} value={date(staff.hiredOn)} />}
+                        {staff.terminatedOn !== null && <Detail label={t('staff.fields.terminated_on')} value={date(staff.terminatedOn)} />}
                         <div>
                             <p className="text-sm text-muted-foreground">{t('staff.fields.linked_user')}</p>
                             {staff.user !== null ? (

@@ -87,6 +87,9 @@ enum PermissionKey: string
     case ManageAccountingIntegration = 'manage accounting integration';
     case ViewLedgerPostings = 'view ledger postings';
 
+    // eazi-hr integration
+    case ManageEaziHrIntegration = 'manage eazi-hr integration';
+
     // Currency Denominations
     case ManageCurrencyDenominations = 'manage currency denominations';
 
@@ -146,7 +149,7 @@ enum PermissionKey: string
             self::AccessReports => PermissionCategory::Reports,
 
             self::AccessSettings, self::AccessActivityLog,
-            self::ManageAccountingIntegration => PermissionCategory::SettingsAndActivity,
+            self::ManageAccountingIntegration, self::ManageEaziHrIntegration => PermissionCategory::SettingsAndActivity,
         };
     }
 }

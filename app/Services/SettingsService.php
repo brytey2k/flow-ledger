@@ -300,6 +300,33 @@ class SettingsService
     }
 
     /**
+     * Whether eazi-hr may write to this tenant, the IAM client it signs in as, and the eazi-hr address payroll
+     * deduction requests are sent to.
+     *
+     * @return array{enabled: bool, client_id: string|null, base_url: string|null}
+     */
+    public function getEaziHrIntegrationSettings(): array
+    {
+        $setting = $this->repository->get(SettingKey::EaziHrIntegration) ?? [];
+
+        return [
+            'enabled' => (bool) ($setting['enabled'] ?? false),
+            'client_id' => isset($setting['client_id']) && is_string($setting['client_id']) && $setting['client_id'] !== '' ? $setting['client_id'] : null,
+            'base_url' => isset($setting['base_url']) && is_string($setting['base_url']) && $setting['base_url'] !== '' ? $setting['base_url'] : null,
+        ];
+    }
+
+    /** @param array{enabled: bool, client_id: string|null, base_url: string|null} $data */
+    public function setEaziHrIntegrationSettings(array $data): void
+    {
+        $oldSettings = $this->getEaziHrIntegrationSettings();
+
+        $this->repository->set(SettingKey::EaziHrIntegration, $data);
+
+        $this->logSettingChange(SettingKey::EaziHrIntegration, $oldSettings, $this->getEaziHrIntegrationSettings());
+    }
+
+    /**
      * How far this tenant has read Business's change feed, and for which Business destination: a cursor means
      * nothing to a different Business organisation.
      *

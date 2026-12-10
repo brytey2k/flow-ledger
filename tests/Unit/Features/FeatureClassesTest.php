@@ -4,6 +4,7 @@ declare(strict_types=1);
 use App\Enums\FeatureFlag;
 use App\Features\AccountingIntegration;
 use App\Features\DelegateIdentityToIdp;
+use App\Features\EaziHrIntegration;
 use App\Features\LocalAuth;
 use App\Features\MultiCurrency;
 use App\Features\VerifyLoginWithIdp;
@@ -49,4 +50,10 @@ test('accounting integration name matches enum', function () {
     $feature = new AccountingIntegration();
 
     expect($feature->name)->toBe(FeatureFlag::AccountingIntegration->value);
+});
+test('eazi-hr integration resolve returns false, so a landlord turns it on', function () {
+    expect((new EaziHrIntegration())->resolve(null))->toBeFalse();
+});
+test('eazi-hr integration name matches enum', function () {
+    expect((new EaziHrIntegration())->name)->toBe(FeatureFlag::EaziHrIntegration->value);
 });

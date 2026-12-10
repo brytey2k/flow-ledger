@@ -7,16 +7,18 @@ namespace App\Navigation;
 use App\Enums\Tenant\PermissionKey as P;
 use App\Models\Tenant\User;
 use App\Services\AccountingIntegrationService;
+use App\Services\EaziHrIntegrationService;
 
 /**
  * The staff sidebar of a tenant: what a user sees is decided by their permissions, and the accounting links by
- * whether the accounting integration is offered. Drawn by React (the `shell.menu` shared prop).
+ * whether the accounting and eazi-hr integrations are offered. Drawn by React (the `shell.menu` shared prop).
  */
 final readonly class TenantSidebarMenu
 {
     public function __construct(
         private MenuBuilder $menu,
         private AccountingIntegrationService $accountingIntegration,
+        private EaziHrIntegrationService $eaziHrIntegration,
     ) {}
 
     /**
@@ -28,6 +30,7 @@ final readonly class TenantSidebarMenu
     {
         $can = static fn(P $permission): bool => $user->can($permission->value);
         $accountingOffered = $this->accountingIntegration->isOffered();
+        $eaziHrOffered = $this->eaziHrIntegration->isOffered();
         $m = $this->menu;
 
         return $m->menu([
@@ -71,6 +74,13 @@ final readonly class TenantSidebarMenu
                     NavIcon::PlugConnected,
                     $accountingOffered && $can(P::ManageAccountingIntegration),
                     activeOn: ['accounting-integration.*'],
+                ),
+                $m->link(
+                    __('navigation.eazi_hr_integration'),
+                    'eazi-hr-integration.edit',
+                    NavIcon::PlugConnected,
+                    $eaziHrOffered && $can(P::ManageEaziHrIntegration),
+                    activeOn: ['eazi-hr-integration.*'],
                 ),
                 $m->link(__('navigation.settings'), 'settings.index', NavIcon::Settings, $can(P::AccessSettings)),
                 $m->link(__('navigation.workflows'), 'workflow-templates.index', NavIcon::ArrowsExchange, $can(P::AccessWorkflowTemplates)),
