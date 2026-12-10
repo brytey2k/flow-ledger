@@ -99,6 +99,7 @@ return [
     ],
     'requests' => [
         'staff_not_active' => 'Your staff profile is suspended or terminated, so you cannot raise new payment requests. Please contact an administrator.',
+        'staff_not_active_change' => 'Your staff profile is suspended or terminated, so you cannot edit or submit payment requests. Please contact an administrator.',
         'missing_staff_profile' => 'Your account is not linked to a staff profile with a branch. Please contact an administrator.',
         'branch_currency_not_configured' => 'Your branch does not have a currency configured. Please contact an administrator.',
         'draft_saved' => 'Request saved as draft.',

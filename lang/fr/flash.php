@@ -99,6 +99,7 @@ return [
     ],
     'requests' => [
         'staff_not_active' => 'Votre profil est suspendu ou votre contrat a pris fin : vous ne pouvez pas créer de nouvelle demande de paiement. Contactez un administrateur.',
+        'staff_not_active_change' => 'Votre profil est suspendu ou votre contrat a pris fin : vous ne pouvez pas modifier ni soumettre de demande de paiement. Contactez un administrateur.',
         'missing_staff_profile' => 'Votre compte n est pas lie a un profil de personnel avec une succursale. Veuillez contacter un administrateur.',
         'branch_currency_not_configured' => 'Votre succursale n a pas de devise configuree. Veuillez contacter un administrateur.',
         'draft_saved' => 'Demande enregistree en brouillon.',

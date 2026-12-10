@@ -34,6 +34,11 @@ class PaymentRequestSubmitController extends Controller
                 ->with('error', __('flash.requests.edit_not_owner'));
         }
 
+        if (! $user->staffProfile->isActive()) {
+            return redirect()->route('payment-requests.show', $paymentRequest)
+                ->with('error', __('flash.requests.staff_not_active_change'));
+        }
+
         if (! $paymentRequest->isDraft()) {
             return redirect()->route('payment-requests.show', $paymentRequest)
                 ->with('error', __('flash.requests.submit_only_draft'));

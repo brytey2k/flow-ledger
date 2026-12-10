@@ -27,6 +27,7 @@ class PaymentRequestActionController extends BaseApiController
         $user = $this->apiUser();
         abort_unless(in_array($paymentRequest->branch_id, $this->branchScope->allowedBranchIds($user), true), 403);
         abort_unless($user->staffProfile?->id === $paymentRequest->staff_id, 403, 'You do not own this request.');
+        abort_unless($user->staffProfile->isActive(), 403, 'Suspended or terminated staff cannot edit or submit payment requests.');
         abort_unless($paymentRequest->isDraft(), 422, 'Only draft requests can be submitted.');
 
         if ($paymentRequest->isExpense()
@@ -68,6 +69,7 @@ class PaymentRequestActionController extends BaseApiController
         $user = $this->apiUser();
         abort_unless($paymentRequest->status === 'sent_back', 422, 'Only sent-back requests can be resubmitted.');
         abort_unless($user->staffProfile?->id === $paymentRequest->staff_id, 403, 'You do not own this request.');
+        abort_unless($user->staffProfile->isActive(), 403, 'Suspended or terminated staff cannot edit or submit payment requests.');
 
         if ($paymentRequest->isExpense()
             && $this->settingsService->isExpenseSourceDocumentRequired()

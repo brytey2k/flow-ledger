@@ -274,6 +274,11 @@ class PaymentRequestsController extends Controller
                 ->with('error', __('flash.requests.edit_not_owner'));
         }
 
+        if (! $user->staffProfile->isActive()) {
+            return redirect()->route('payment-requests.show', $paymentRequest)
+                ->with('error', __('flash.requests.staff_not_active_change'));
+        }
+
         $paymentRequest->load('items.costCode', 'currency', 'staff.department', 'staff.branch');
 
         /** @var Staff $staff */
@@ -306,6 +311,11 @@ class PaymentRequestsController extends Controller
         if ($user->staffProfile?->id !== $paymentRequest->staff_id) {
             return redirect()->route('payment-requests.show', $paymentRequest)
                 ->with('error', __('flash.requests.edit_not_owner'));
+        }
+
+        if (! $user->staffProfile->isActive()) {
+            return redirect()->route('payment-requests.show', $paymentRequest)
+                ->with('error', __('flash.requests.staff_not_active_change'));
         }
 
         /** @var Staff $staffProfile */

@@ -34,6 +34,11 @@ class PaymentRequestResubmitController extends Controller
                 ->with('error', __('flash.requests.resubmit_not_owner'));
         }
 
+        if (! $user->staffProfile->isActive()) {
+            return redirect()->route('payment-requests.show', $paymentRequest)
+                ->with('error', __('flash.requests.staff_not_active_change'));
+        }
+
         if ($paymentRequest->type === PaymentRequestType::Expense->value
             && $this->settingsService->isExpenseSourceDocumentRequired()
             && $paymentRequest->attachments()->doesntExist()
