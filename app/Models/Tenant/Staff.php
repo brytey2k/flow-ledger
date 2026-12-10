@@ -8,6 +8,7 @@ use App\Enums\Tenant\StaffStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -33,6 +34,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property-read Position|null $position
  * @property-read User|null $user
  * @property-read Branch|null $branch
+ * @property-read \Illuminate\Database\Eloquent\Collection<int, PayrollDeductionRequest> $payrollDeductionRequests
  */
 class Staff extends Model
 {
@@ -73,6 +75,12 @@ class Staff extends Model
     public function isActive(): bool
     {
         return $this->status === StaffStatus::Active;
+    }
+
+    /** @return HasMany<PayrollDeductionRequest, $this> */
+    public function payrollDeductionRequests(): HasMany
+    {
+        return $this->hasMany(PayrollDeductionRequest::class);
     }
 
     /** @return BelongsTo<Department, $this> */

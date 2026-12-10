@@ -39,6 +39,7 @@ use App\Http\Controllers\Web\Tenant\PaymentRequestDeclineController;
 use App\Http\Controllers\Web\Tenant\PaymentRequestResubmitController;
 use App\Http\Controllers\Web\Tenant\PaymentRequestsController;
 use App\Http\Controllers\Web\Tenant\PaymentRequestSubmitController;
+use App\Http\Controllers\Web\Tenant\PayrollDeductionsController;
 use App\Http\Controllers\Web\Tenant\PositionsController;
 use App\Http\Controllers\Web\Tenant\ReportsController;
 use App\Http\Controllers\Web\Tenant\ReportsExportController;
@@ -605,6 +606,9 @@ Route::middleware([
         Route::post('/requests/{paymentRequest}/decline', [PaymentRequestDeclineController::class, 'store'])
             ->can(PermissionKey::AccessPaymentRequests->value)
             ->name('payment-requests.decline');
+        Route::post('/requests/{paymentRequest}/payroll-deduction', [PayrollDeductionsController::class, 'store'])
+            ->can(PermissionKey::RequestPayrollDeduction->value)
+            ->name('payment-requests.payroll-deduction.store');
         Route::post('/requests/{paymentRequest}/attachments', [PaymentRequestAttachmentsController::class, 'store'])
             ->can(PermissionKey::CreatePaymentRequest->value)
             ->name('payment-requests.attachments.store');

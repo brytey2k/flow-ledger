@@ -32,6 +32,7 @@ import {
     TYPE_TONES,
     typeLabel,
 } from '@/components/payment-requests/labels';
+import { PayrollDeductionPanel } from '@/components/payment-requests/PayrollDeductionPanel';
 import { type AttachmentPreview, AttachmentPreviewModal } from '@/components/requests/AttachmentPreviewModal';
 import { DocumentRequestOwnerPanel } from '@/components/requests/DocumentRequestOwnerPanel';
 import { RequestAttachmentItem } from '@/components/requests/RequestAttachmentItem';
@@ -85,6 +86,8 @@ const EVENT_LABEL_KEYS: Record<string, string> = {
     'stage.rejected': 'payment_requests.timeline.stage_rejected',
     'stage.sent_back': 'payment_requests.timeline.sent_back',
     'request.disbursed': 'payment_requests.timeline.disbursed',
+    'payroll_deduction.requested': 'eazi_hr.deductions.timeline.requested',
+    'payroll_deduction.status_changed': 'eazi_hr.deductions.timeline.status_changed',
 };
 
 /** The colour of a retirement's difference: owed back to the company, owed to the staff member, or settled. */
@@ -105,6 +108,8 @@ export default function Show({
     timeline,
     stages,
     activeRetirementId,
+    payrollDeduction,
+    payrollDeductionOffer,
     can,
 }: PaymentRequestShowProps) {
     const { t, tChoice } = useTranslation();
@@ -715,6 +720,8 @@ export default function Show({
                                     )}
                                 </div>
                             </div>
+
+                            <PayrollDeductionPanel requestId={request.id} deduction={payrollDeduction} offer={payrollDeductionOffer} />
 
                             {stages.length > 0 && (
                                 <div className="sgh-card">

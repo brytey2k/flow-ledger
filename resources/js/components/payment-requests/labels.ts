@@ -59,3 +59,19 @@ export function differenceTypeLabel(t: Translate, type: string): string {
 export function methodLabel(t: Translate, method: string): string {
     return lineOr(t, `payment_requests.methods.${method}`, headline(method));
 }
+
+/** The colour of each payroll deduction request status's pill. */
+export const DEDUCTION_STATUS_TONES: Record<string, BadgeTone> = {
+    queued: 'neutral',
+    pending: 'primary',
+    accepted: 'info',
+    recovering: 'warning',
+    recovered: 'success',
+    rejected: 'danger',
+    failed: 'danger',
+};
+
+/** A payroll deduction request status's name in the page's language. */
+export function deductionStatusLabel(t: Translate, status: string): string {
+    return lineOr(t, `eazi_hr.deductions.statuses.${status}`, headline(status));
+}

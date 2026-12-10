@@ -116,6 +116,12 @@ class PaymentRequest extends Model
             ->exists();
     }
 
+    /** @return HasMany<PayrollDeductionRequest, $this> */
+    public function payrollDeductionRequests(): HasMany
+    {
+        return $this->hasMany(PayrollDeductionRequest::class);
+    }
+
     /** @return MorphMany<Attachment, $this> */
     public function attachments(): MorphMany
     {
