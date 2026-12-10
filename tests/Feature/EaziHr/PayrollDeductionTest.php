@@ -156,7 +156,36 @@ test('an advance cannot be sent to payroll when it is not allowed', function (Cl
     'staff not linked to eazi-hr' => [fn() => test()->staff->update(['eazi_hr_id' => null]), 'eazi_hr.deductions.refusals.not_linked'],
     'integration switched off' => [fn() => app(SettingsService::class)->setEaziHrIntegrationSettings(['enabled' => false, 'client_id' => 'eazi-hr-client', 'base_url' => DEDUCTION_EAZI_HR_URL]), 'eazi_hr.deductions.refusals.integration_off'],
     'a request already open' => [fn(PaymentRequest $advance) => PayrollDeductionRequest::factory()->create(['staff_id' => test()->staff->id, 'payment_request_id' => $advance->id, 'status' => PayrollDeductionStatus::Pending]), 'eazi_hr.deductions.refusals.already_open'],
+    'already recovered' => [fn(PaymentRequest $advance) => PayrollDeductionRequest::factory()->create(['staff_id' => test()->staff->id, 'payment_request_id' => $advance->id, 'status' => PayrollDeductionStatus::Recovered, 'recovered_amount' => '850.00']), 'eazi_hr.deductions.refusals.already_recovered'],
+    'all of it recovered before a rejection' => [fn(PaymentRequest $advance) => PayrollDeductionRequest::factory()->create(['staff_id' => test()->staff->id, 'payment_request_id' => $advance->id, 'status' => PayrollDeductionStatus::Rejected, 'recovered_amount' => '850.00']), 'eazi_hr.deductions.refusals.nothing_left'],
 ]);
+test('an advance recovered through payroll cannot be recovered again', function () {
+    Queue::fake();
+    $recovered = deductionForDeductionTest(['status' => PayrollDeductionStatus::Recovered, 'recovered_amount' => '850.00']);
+    $advance = PaymentRequest::query()->findOrFail($recovered->payment_request_id);
+
+    postDeductionForDeductionTest($advance)->assertSessionHasErrors(['payroll_deduction' => __('eazi_hr.deductions.refusals.already_recovered')]);
+    $this->actingAs($this->user)->get(route('payment-requests.show', $advance))
+        ->assertInertia(fn($page) => $page->where('payrollDeductionOffer', null));
+
+    expect(PayrollDeductionRequest::query()->where('payment_request_id', $advance->id)->count())->toBe(1);
+    Queue::assertNothingPushed();
+});
+test('after a partial recovery is rejected, only what is left can be asked for', function () {
+    Queue::fake();
+    $rejected = deductionForDeductionTest(['status' => PayrollDeductionStatus::Rejected, 'recovered_amount' => '300.00']);
+    $advance = PaymentRequest::query()->findOrFail($rejected->payment_request_id);
+
+    $this->actingAs($this->user)->get(route('payment-requests.show', $advance))
+        ->assertInertia(fn($page) => $page->where('payrollDeductionOffer.amount', '550.00'));
+
+    postDeductionForDeductionTest($advance, ['amount' => '551.00'])
+        ->assertSessionHasErrors(['amount' => __('eazi_hr.deductions.amount_too_large', ['amount' => '550.00'])]);
+    expect(PayrollDeductionRequest::query()->where('payment_request_id', $advance->id)->count())->toBe(1);
+
+    postDeductionForDeductionTest($advance, ['amount' => '550.00'])->assertSessionHasNoErrors();
+    expect(PayrollDeductionRequest::query()->where('payment_request_id', $advance->id)->where('status', PayrollDeductionStatus::Queued)->value('amount'))->toBe('550.00');
+});
 test('a new request may follow one that was rejected', function () {
     Queue::fake();
     $rejected = deductionForDeductionTest(['status' => PayrollDeductionStatus::Rejected]);

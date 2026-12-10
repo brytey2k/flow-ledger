@@ -33,7 +33,7 @@ return [
         'default_reason' => 'Avance non justifiée',
         'confirm' => 'Envoyer cette avance à eazi-hr pour qu’elle soit récupérée par la paie ? Une seule demande peut être ouverte par avance.',
         'requested' => 'L’avance a été envoyée à eazi-hr pour être récupérée par la paie.',
-        'amount_too_large' => 'Le montant à récupérer ne peut pas dépasser l’avance.',
+        'amount_too_large' => 'Le montant à récupérer ne peut pas dépasser :amount, ce qui reste de l’avance.',
         'not_in_cashbook' => 'Les montants récupérés par la paie ne sont pas enregistrés dans le livre de caisse.',
         'reference' => 'Référence',
         'recovered' => 'Récupéré',
@@ -46,6 +46,8 @@ return [
             'not_overdue' => 'Seule une avance non justifiée après sa date limite de justification peut être récupérée par la paie.',
             'not_linked' => 'Le membre du personnel n’est pas lié à eazi-hr.',
             'already_open' => 'Cette avance a déjà une demande de récupération par la paie en cours.',
+            'already_recovered' => 'Cette avance a déjà été récupérée par la paie.',
+            'nothing_left' => 'Il ne reste rien à récupérer sur cette avance.',
         ],
         'statuses' => [
             'queued' => 'En attente d’envoi',

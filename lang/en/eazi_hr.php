@@ -33,7 +33,7 @@ return [
         'default_reason' => 'Unretired advance',
         'confirm' => 'Send this advance to eazi-hr to be recovered through payroll? Only one request can be open for an advance.',
         'requested' => 'The advance has been sent to eazi-hr to be recovered through payroll.',
-        'amount_too_large' => 'The amount to recover cannot be more than the advance.',
+        'amount_too_large' => 'The amount to recover cannot be more than :amount, what is left of the advance.',
         'not_in_cashbook' => 'Money recovered through payroll is not recorded in the cashbook.',
         'reference' => 'Reference',
         'recovered' => 'Recovered',
@@ -46,6 +46,8 @@ return [
             'not_overdue' => 'Only an advance still unretired after its retirement due date can be recovered through payroll.',
             'not_linked' => 'The staff member is not linked to eazi-hr.',
             'already_open' => 'This advance already has an open payroll recovery request.',
+            'already_recovered' => 'This advance has already been recovered through payroll.',
+            'nothing_left' => 'Nothing is left to recover on this advance.',
         ],
         'statuses' => [
             'queued' => 'Waiting to send',

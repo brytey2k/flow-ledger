@@ -67,6 +67,38 @@ class PayrollDeductionService
     }
 
     /**
+     * What earlier payroll requests have already recovered from an advance, "300.00", whatever their status.
+     *
+     * @param PaymentRequest $paymentRequest
+     *
+     * @return numeric-string
+     */
+    public function alreadyRecovered(PaymentRequest $paymentRequest): string
+    {
+        $recovered = '0.00';
+        foreach ($paymentRequest->payrollDeductionRequests()->pluck('recovered_amount') as $amount) {
+            $recovered = bcadd($recovered, Money::of($amount ?? '0'), 2);
+        }
+
+        return $recovered;
+    }
+
+    /**
+     * The most a new payroll request may recover from an advance: its amount less what earlier requests recovered.
+     * A settled retirement takes the advance out of payroll recovery altogether, so it is not subtracted here.
+     *
+     * @param PaymentRequest $paymentRequest
+     *
+     * @return numeric-string
+     */
+    public function remainingAmount(PaymentRequest $paymentRequest): string
+    {
+        $remaining = bcsub(Money::of($paymentRequest->getAttribute('total_amount')), $this->alreadyRecovered($paymentRequest), 2);
+
+        return bccomp($remaining, '0', 2) > 0 ? $remaining : '0.00';
+    }
+
+    /**
      * Why an advance cannot be sent to payroll, as a translation key; null when it can. The user's permission is
      * checked by the route.
      *
@@ -82,6 +114,8 @@ class PayrollDeductionService
             ! $this->isOverdue($paymentRequest) => 'eazi_hr.deductions.refusals.not_overdue',
             $staff === null || ! $staff->isLinkedToEaziHr() => 'eazi_hr.deductions.refusals.not_linked',
             $this->openRequestFor($paymentRequest) !== null => 'eazi_hr.deductions.refusals.already_open',
+            $paymentRequest->payrollDeductionRequests()->where('status', PayrollDeductionStatus::Recovered)->exists() => 'eazi_hr.deductions.refusals.already_recovered',
+            bccomp($this->remainingAmount($paymentRequest), '0', 2) <= 0 => 'eazi_hr.deductions.refusals.nothing_left',
             default => null,
         };
     }
@@ -107,8 +141,9 @@ class PayrollDeductionService
             if ($refusal !== null) {
                 throw ValidationException::withMessages(['payroll_deduction' => __($refusal)]);
             }
-            if (bccomp(Money::of($amount), Money::of($locked->getAttribute('total_amount')), 2) > 0) {
-                throw ValidationException::withMessages(['amount' => __('eazi_hr.deductions.amount_too_large')]);
+            $remaining = $this->remainingAmount($locked);
+            if (bccomp(Money::of($amount), $remaining, 2) > 0) {
+                throw ValidationException::withMessages(['amount' => __('eazi_hr.deductions.amount_too_large', ['amount' => $remaining])]);
             }
 
             /** @var Currency|null $currency */

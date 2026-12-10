@@ -12,7 +12,7 @@ use Spatie\LaravelData\Data;
 final class PayrollDeductionOfferData extends Data
 {
     public function __construct(
-        /** The advance's amount, "850.00": the most that may be recovered. */
+        /** The most that may be recovered, "850.00": the advance less what earlier requests recovered. */
         public string $amount,
         public string $reason,
         /** The day the advance should have been retired by, "2026-11-30". */

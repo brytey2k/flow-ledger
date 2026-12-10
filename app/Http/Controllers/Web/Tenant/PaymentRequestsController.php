@@ -54,7 +54,6 @@ use App\Services\PayrollDeductionService;
 use App\Services\SettingsService;
 use App\Services\WorkflowApproverResolver;
 use App\Services\WorkflowEngineService;
-use App\Support\Money;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -213,7 +212,7 @@ class PaymentRequestsController extends Controller
         $retirementDueOn = $deductions->retirementDueOn($paymentRequest);
         $deductionOffer = $retirementDueOn !== null && $user->can(PermissionKey::RequestPayrollDeduction->value) && $deductions->refusal($paymentRequest) === null
             ? new PayrollDeductionOfferData(
-                amount: Money::of($paymentRequest->getAttribute('total_amount')),
+                amount: $deductions->remainingAmount($paymentRequest),
                 reason: __('eazi_hr.deductions.default_reason'),
                 retirementDueOn: $retirementDueOn->toDateString(),
             )
