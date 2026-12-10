@@ -64,6 +64,8 @@ current state and `"applied": false`. This makes retries and out-of-order delive
 ```
 
 - `status` is `active`, `suspended` or `terminated`. Only `active` employees may clock in or raise requests.
+  A suspension is temporary: attendance keeps a suspended employee's face templates (kiosks drop them
+  until the employee is active again) and records no last working day. Termination deletes the templates.
 - `department`, `position` and `branch` are names. The receiver matches an existing record by name,
   case-insensitively, and creates one if none exists. Any of them may be `null`.
 - **Linking on first sight.** If no local record has this `eazi_hr_id`, the receiver links the first
