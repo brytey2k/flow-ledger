@@ -14,6 +14,7 @@ use App\Services\EaziHrClientTokenVerifier;
 use App\Services\SettingsService;
 use Illuminate\Support\Str;
 use Laravel\Pennant\Feature;
+use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->tenant->forceFill(['idp_tenant_id' => (string) Str::uuid()])->save();
@@ -135,6 +136,56 @@ test('an unlinked staff member with the same email is linked on first sight, kee
         ->and($existing->first_name)->toBe('Ama')
         ->and($existing->user_id)->toBe($login->id)
         ->and(Staff::query()->where('eazi_hr_id', $this->externalId)->count())->toBe(1);
+});
+test('linking a staff member to eazi-hr is logged, with the integration as the cause', function () {
+    $existing = Staff::factory()->create(['email' => 'ama.upsert@example.com', 'first_name' => 'Old']);
+
+    putEaziHrEmployee()->assertOk();
+
+    $entry = Activity::query()->where('event', 'staff.linked_to_eazi_hr')->sole();
+    expect($entry->subject_id)->toBe($existing->id)
+        ->and($entry->causer_id)->toBeNull()
+        ->and($entry->properties->get('source'))->toBe('eazi-hr')
+        ->and($entry->properties->get('client_id'))->toBe('eazi-hr-client')
+        ->and($entry->properties->get('eazi_hr_id'))->toBe($this->externalId)
+        ->and($entry->properties->get('before'))->toMatchArray(['first_name' => 'Old', 'email' => 'ama.upsert@example.com']);
+});
+test('a deleted staff member with the same email is never linked', function () {
+    $deleted = Staff::factory()->create(['email' => 'ama.upsert@example.com', 'first_name' => 'Old']);
+    $deleted->delete();
+
+    putEaziHrEmployee()->assertStatus(409)->assertJsonPath('code', 'email_taken');
+
+    $deleted = Staff::withTrashed()->findOrFail($deleted->id);
+    expect($deleted->trashed())->toBeTrue()
+        ->and($deleted->eazi_hr_id)->toBeNull()
+        ->and($deleted->first_name)->toBe('Old')
+        ->and(Activity::query()->where('event', 'staff.linked_to_eazi_hr')->exists())->toBeFalse();
+});
+test('moving a staff member with a login to another branch is logged, old to new', function () {
+    $login = User::factory()->create();
+    putEaziHrEmployee(['version' => 1, 'branch' => 'Kumasi Upsert'])->assertOk();
+    $staff = Staff::query()->where('eazi_hr_id', $this->externalId)->sole();
+    $staff->update(['user_id' => $login->id]);
+    $oldBranch = Branch::query()->where('name', 'Kumasi Upsert')->sole();
+
+    putEaziHrEmployee(['version' => 2, 'branch' => 'Tamale Upsert'])->assertOk();
+
+    $newBranch = Branch::query()->where('name', 'Tamale Upsert')->sole();
+    $entry = Activity::query()->where('event', 'staff.branch_changed')->sole();
+    expect($login->refresh()->branch_id)->toBe($newBranch->id)
+        ->and($entry->subject_id)->toBe($staff->id)
+        ->and($entry->causer_id)->toBeNull()
+        ->and($entry->properties->get('user_id'))->toBe($login->id)
+        ->and($entry->properties->get('client_id'))->toBe('eazi-hr-client')
+        ->and($entry->properties->get('old'))->toBe(['branch_id' => $oldBranch->id, 'branch' => 'Kumasi Upsert'])
+        ->and($entry->properties->get('new'))->toBe(['branch_id' => $newBranch->id, 'branch' => 'Tamale Upsert']);
+});
+test('a branch change for a staff member without a login is not logged as one', function () {
+    putEaziHrEmployee(['version' => 1, 'branch' => 'Kumasi Upsert'])->assertOk();
+    putEaziHrEmployee(['version' => 2, 'branch' => 'Tamale Upsert'])->assertOk();
+
+    expect(Activity::query()->where('event', 'staff.branch_changed')->exists())->toBeFalse();
 });
 test('a staff member with the same email already linked to another employee is a conflict', function () {
     $other = Staff::factory()->create(['email' => 'ama.upsert@example.com', 'eazi_hr_id' => (string) Str::ulid(), 'eazi_hr_version' => 1]);

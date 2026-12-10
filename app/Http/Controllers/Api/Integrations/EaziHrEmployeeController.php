@@ -18,8 +18,10 @@ class EaziHrEmployeeController extends Controller
 {
     public function __invoke(EaziHrEmployeeRequest $request, EaziHrEmployeeSyncService $sync): JsonResponse
     {
+        $clientId = $request->attributes->get('eazi_hr_client_id');
+
         try {
-            $result = $sync->upsert($request->toDto());
+            $result = $sync->upsert($request->toDto(), is_string($clientId) ? $clientId : null);
         } catch (EaziHrConflictException $conflict) {
             return response()->json(['message' => $conflict->getMessage(), 'code' => $conflict->errorCode], 409);
         }

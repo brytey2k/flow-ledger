@@ -17,8 +17,11 @@ use Illuminate\Support\Facades\DB;
 /**
  * Applies an employee write from eazi-hr to the staff list (docs/integrations/eazi-hr.md, section 2). Writes are
  * idempotent: one whose version is not newer than the last applied is ignored. On first sight an employee is linked to
- * the unlinked staff member with the same email, or a new staff member is created. The staff member's login is left
- * alone.
+ * the unlinked, not deleted staff member with the same email, or a new staff member is created. The staff member's login
+ * is left alone, but follows them to a new branch.
+ *
+ * There is no user behind these writes: activity is logged with no causer, the eazi-hr IAM client that made the write
+ * recorded in its properties.
  */
 class EaziHrEmployeeSyncService
 {
@@ -29,32 +32,34 @@ class EaziHrEmployeeSyncService
 
     /**
      * @param EaziHrEmployeeDto $employee
+     * @param string|null $clientId the eazi-hr IAM client that made the write, for the activity log
      *
      * @throws EaziHrConflictException
      *
      * @return array{staff: Staff, applied: bool}
      */
-    public function upsert(EaziHrEmployeeDto $employee): array
+    public function upsert(EaziHrEmployeeDto $employee, string|null $clientId = null): array
     {
         try {
-            return $this->apply($employee);
+            return $this->apply($employee, $clientId);
         } catch (UniqueConstraintViolationException) {
             // A concurrent first write for the same employee linked it first; apply this one on top of it.
-            return $this->apply($employee);
+            return $this->apply($employee, $clientId);
         }
     }
 
     /**
      * @param EaziHrEmployeeDto $employee
+     * @param string|null $clientId
      *
      * @throws EaziHrConflictException
      * @throws UniqueConstraintViolationException when a concurrent write linked the employee first
      *
      * @return array{staff: Staff, applied: bool}
      */
-    private function apply(EaziHrEmployeeDto $employee): array
+    private function apply(EaziHrEmployeeDto $employee, string|null $clientId): array
     {
-        return DB::transaction(function () use ($employee): array {
+        return DB::transaction(function () use ($employee, $clientId): array {
             /** @var Staff|null $staff */
             $staff = Staff::withTrashed()->where('eazi_hr_id', $employee->externalId)->lockForUpdate()->first();
 
@@ -64,9 +69,11 @@ class EaziHrEmployeeSyncService
 
             $isNew = false;
             $linked = false;
+            $before = [];
             if ($staff === null) {
                 $staff = $this->unlinkedMatch($employee);
                 $linked = $staff !== null;
+                $before = $staff?->only(['first_name', 'last_name', 'email', 'staff_number']) ?? [];
             }
             if ($staff === null) {
                 $staff = new Staff();
@@ -101,29 +108,54 @@ class EaziHrEmployeeSyncService
                 $staff->restore();
             }
 
-            if ($staff->user_id !== null && $oldBranchId !== $staff->branch_id) {
-                $this->users->syncBranch($staff->user_id, $staff->branch_id, $oldBranchId);
-            }
-
             activity()
                 ->performedOn($staff)
+                ->causedByAnonymous()
                 ->event($isNew ? 'staff.created' : ($linked ? 'staff.linked_to_eazi_hr' : 'staff.updated'))
                 ->withProperties([
                     'name' => $staff->full_name,
                     'email' => $staff->email,
                     'source' => 'eazi-hr',
+                    'client_id' => $clientId,
                     'eazi_hr_id' => $employee->externalId,
                     'version' => $employee->version,
                     'status' => $employee->status->value,
+                    ...($linked ? ['before' => $before] : []),
                 ])
                 ->log($isNew ? 'Staff member created from eazi-hr' : ($linked ? 'Staff member linked to eazi-hr' : 'Staff member updated from eazi-hr'));
+
+            if ($staff->user_id !== null && $oldBranchId !== $staff->branch_id) {
+                $this->users->syncBranch($staff->user_id, $staff->branch_id, $oldBranchId);
+                $this->logBranchChange($staff, $oldBranchId, $clientId);
+            }
 
             return ['staff' => $staff->refresh(), 'applied' => true];
         });
     }
 
+    /** Records that an eazi-hr write moved a staff member with a login, and so the login's access, to another branch. */
+    private function logBranchChange(Staff $staff, int|null $oldBranchId, string|null $clientId): void
+    {
+        $names = Branch::withTrashed()->whereKey(array_filter([$oldBranchId, $staff->branch_id]))->pluck('name', 'id');
+
+        activity()
+            ->performedOn($staff)
+            ->causedByAnonymous()
+            ->event('staff.branch_changed')
+            ->withProperties([
+                'name' => $staff->full_name,
+                'user_id' => $staff->user_id,
+                'source' => 'eazi-hr',
+                'client_id' => $clientId,
+                'old' => ['branch_id' => $oldBranchId, 'branch' => $oldBranchId !== null ? $names->get($oldBranchId) : null],
+                'new' => ['branch_id' => $staff->branch_id, 'branch' => $staff->branch_id !== null ? $names->get($staff->branch_id) : null],
+            ])
+            ->log('Branch of a staff member with a login changed from eazi-hr');
+    }
+
     /**
-     * The staff member eazi-hr's employee is on first sight: the one with the same email, case-insensitively.
+     * The staff member eazi-hr's employee is on first sight: the one with the same email, case-insensitively. A deleted
+     * staff member is never linked: their email then answers email_taken, for someone here to sort out.
      *
      * @param EaziHrEmployeeDto $employee
      *
@@ -136,7 +168,7 @@ class EaziHrEmployeeSyncService
         }
 
         /** @var Staff|null $match */
-        $match = Staff::withTrashed()
+        $match = Staff::query()
             ->whereRaw('lower(email) = ?', [mb_strtolower($employee->email)])
             ->lockForUpdate()
             ->first();
@@ -233,6 +265,7 @@ class EaziHrEmployeeSyncService
     {
         activity()
             ->performedOn($model)
+            ->causedByAnonymous()
             ->event($event)
             ->withProperties(['name' => $model->name, 'source' => 'eazi-hr'])
             ->log($description);
