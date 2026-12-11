@@ -13,6 +13,7 @@ use App\Models\Tenant\Staff;
 use App\Models\Tenant\User;
 use App\Support\Money;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -253,8 +254,10 @@ class PayrollDeductionService
         }
 
         if ($response->successful()) {
-            $status = PayrollDeductionStatus::fromEaziHr($response->json('data.status')) ?? PayrollDeductionStatus::Pending;
-            $deduction->forceFill(['status' => $status, 'sent_at' => now(), 'last_error' => null])->save();
+            // eazi-hr answers with the request's full state, so one it rejected at once (say, the employee is not on
+            // its payroll) arrives already rejected with its reason.
+            $deduction->forceFill(['sent_at' => now()]);
+            $status = $this->applyState($deduction, $response, PayrollDeductionStatus::Pending);
             $this->logStatus($deduction, PayrollDeductionStatus::Queued, $status);
 
             return;
@@ -315,7 +318,28 @@ class PayrollDeductionService
         }
 
         $old = $deduction->status;
-        $status = PayrollDeductionStatus::fromEaziHr($response->json('data.status') ?? $response->json('status')) ?? $old;
+        $status = $this->applyState($deduction, $response, $old);
+
+        if ($status === $old) {
+            return false;
+        }
+
+        $this->logStatus($deduction, $old, $status);
+
+        return true;
+    }
+
+    /**
+     * Records the status, recovered amount and rejection reason eazi-hr answered with, as the create and status
+     * answers share one shape.
+     *
+     * @param PayrollDeductionRequest $deduction
+     * @param Response $response
+     * @param PayrollDeductionStatus $fallback
+     */
+    private function applyState(PayrollDeductionRequest $deduction, Response $response, PayrollDeductionStatus $fallback): PayrollDeductionStatus
+    {
+        $status = PayrollDeductionStatus::fromEaziHr($response->json('data.status') ?? $response->json('status')) ?? $fallback;
         $recovered = $response->json('data.recovered_amount') ?? $response->json('recovered_amount');
         $rejection = $response->json('data.rejection_reason') ?? $response->json('rejection_reason');
 
@@ -326,13 +350,7 @@ class PayrollDeductionService
             'last_error' => null,
         ])->save();
 
-        if ($status === $old) {
-            return false;
-        }
-
-        $this->logStatus($deduction, $old, $status);
-
-        return true;
+        return $status;
     }
 
     private function fail(PayrollDeductionRequest $deduction, string $message): void

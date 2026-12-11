@@ -243,6 +243,26 @@ test('the job sends the request to eazi-hr with a token for the tenant\'s eazi-h
         && $request['reference'] === $deduction->reference
         && $request['requested_by'] === ['name' => $this->user->name, 'email' => $this->user->email]);
 });
+test('a request eazi-hr rejects at once is recorded as rejected with its reason', function () {
+    $deduction = deductionForDeductionTest();
+    Http::fake([
+        ...tokenResponseForDeductionTest(),
+        DEDUCTION_ENDPOINT => Http::response(['data' => [
+            'external_id' => $deduction->external_id,
+            'status' => 'rejected',
+            'recovered_amount' => '0.00',
+            'rejection_reason' => 'This employee is not on payroll in eazi-hr.',
+        ]], 202),
+    ]);
+
+    app(PayrollDeductionService::class)->send($deduction->id);
+
+    $deduction->refresh();
+    expect($deduction->status)->toBe(PayrollDeductionStatus::Rejected)
+        ->and($deduction->rejection_reason)->toBe('This employee is not on payroll in eazi-hr.')
+        ->and($deduction->sent_at)->not->toBeNull()
+        ->and($deduction->last_error)->toBeNull();
+});
 test('a rejected token is replaced once and the request repeated', function () {
     $deduction = deductionForDeductionTest();
     Http::fake([

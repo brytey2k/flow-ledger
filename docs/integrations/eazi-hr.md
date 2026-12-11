@@ -7,7 +7,7 @@ The other apps keep what they already own, and exchange data with eazi-hr as des
 |---|---|---|
 | attendance-system-web | employees, approved leave, public holidays | attendance summary per pay period (eazi-hr pulls it) |
 | flow-ledger | employees | payroll deduction requests for unretired advances |
-| business (accounting) | payroll journals, through its existing External Journal API | — |
+| business (accounting) | payroll journals, through its existing External Journal API (section 7) | journal statuses, through the same API's change feed |
 
 Business needs no code for v1. A tenant admin registers eazi-hr's IAM client under
 **External journals → Integrations**, the same way flow-ledger is registered, and eazi-hr posts to
@@ -164,10 +164,90 @@ for it to be **recovered through payroll**. flow-ledger records the request and 
 }
 ```
 
-- The answer is `202 {"data": {"external_id": "…", "status": "pending"}}`. A repeat of the same `external_id` returns the
-  existing request.
-- `GET …/deduction-requests/{external_id}` returns `status` (`pending`, `accepted`, `rejected`,
-  `recovering`, `recovered`), `recovered_amount` and `rejection_reason`. flow-ledger polls it on a
-  schedule until it reaches `rejected` or `recovered`, and shows the status on the advance.
+- The answer is `202 {"data": {...}}` carrying the request's current state, in the same shape as the `GET` below:
+  `external_id`, `status`, `amount`, `currency`, `installments`, `reference`, `recovered_amount` and
+  `rejection_reason`. A new request is normally `pending`, but one for a staff member without an active payroll
+  profile is recorded as `rejected` at once, with the reason in `rejection_reason`, so the sender should read
+  both fields from this answer. A repeat of the same `external_id` answers `202` with the existing request, as
+  held (the repeated body is not applied).
+- `employee_external_id` is the staff member's eazi-hr id (a ULID, matched case-insensitively). An unknown id,
+  a `currency` other than `GHS`, an amount that is not positive with at most two decimals, or `installments`
+  outside 1–36 answers `422` with Laravel's validation errors.
+- `GET …/deduction-requests/{external_id}` answers `200 {"data": {...}}` with that state: `status` (`pending`,
+  `accepted`, `rejected`, `recovering`, `recovered`), `recovered_amount` and `rejection_reason`. flow-ledger
+  polls it on a schedule until it reaches `rejected` or `recovered`, and shows the status on the advance. An
+  `external_id` eazi-hr does not hold answers `404`.
+- `recovered_amount` counts only posted pay runs, and goes down again if a run is reversed, so `recovering`
+  (or `recovered`) can return to `accepted` (or `recovering`).
 - Only staff linked to eazi-hr (with an `eazi_hr_id`) can be sent. Recording the recovered money in
   flow-ledger's cashbook or ledger is out of scope for v1.
+
+## 7. Payroll journals (eazi-hr → business)
+
+eazi-hr keeps no ledger. Every payroll event that moves money is recorded once, in the same database transaction
+as the event, as a **journal intent** (`payroll_journal_intents`): the outbox. A queued job sends it to Business's
+External Journal API; nothing is written to Business inside the payroll transaction, so a slow or unreachable
+Business never blocks posting a run or recording a payment.
+
+**Setup (per tenant).** A user with **Manage accounting integration** opens **Settings → Accounting integration**,
+enters the Business URL (its host must be in `ACCOUNTING_ALLOWED_HOSTS`), switches the integration on and picks a
+Business account for each role below. Accounts are looked up live from Business's `/accounts` list and stored with
+their id, code and name. Default cost-centre and project codes, if set, are added to expense lines. Payout accounts
+(the bank and mobile-money accounts payroll pays from) are added on the same page; each has a channel (`bank` or
+`momo`) and its own Business account. The tenant's IAM client is the one in `ACCOUNTING_CLIENT_ID`; Business's
+admin registers it under **External journals → Integrations**. The integration also needs the
+`accountingIntegration` feature flag (on by default).
+
+**Roles and what debits or credits them.**
+
+| Role | Debited by | Credited by |
+|---|---|---|
+| Salary expense | a posted run (gross pay) | its reversal |
+| Employer pension expense | a posted run (employer SSNIT and Tier 3) | its reversal |
+| Net pay payable | a net pay payment | a posted run |
+| PAYE payable | a PAYE payment | a posted run |
+| SSNIT (Tier 1) payable | a SSNIT payment | a posted run |
+| Tier 2 / Tier 3 pension payable | a pension payment | a posted run |
+| Other deductions payable | a deduction payment | a posted run (sent by the deduction's **account code**, not a mapped account) |
+| Staff advances | an advance paid out | a repayment, a payroll recovery or a write-off |
+| Advance funding | — | an advance paid out |
+| Advance repayments received | a cash repayment | — |
+| Advances written off | a write-off | — |
+| Payout clearing | — | every payment: the **payout account's** Business account, not a role mapping |
+
+**External ids.** `payroll-run:{id}`, `payroll-payment:{id}`, `payroll-advance:{id}` and
+`payroll-advance-adjustment:{id}`; a reversal is `{original}:reversal`, sent with `kind: reversal` and
+`related_external_id` set to the original. The payload is frozen when first prepared (accounts resolved, lines
+in the canonical order) and its SHA-256 submission hash is kept, so a resend after a timeout is the same request
+and Business answers `200` (duplicate) rather than posting twice.
+
+**Reversals.** Reversing or amending a run, and voiding a payment, record a reversal journal whose lines are the
+original's with debit and credit swapped, dated on the reversal date. A reversal is sent only after its original has
+a Business receipt. If Business rejected the original (or refused it as invalid or a conflict), the reversal is not
+sent and settles with the same status, since there is nothing in Business to reverse.
+
+**Delivery.** `accounting:recover` (every minute) queues journals that are due; `SendPayrollJournalToAccounting`
+sends one. Answers:
+
+- `202` / `200`: the receipt id and Business's status are stored (`received`, `posted`, `blocked`, `failed`);
+- `409`: `conflict` (the external id was used with a different payload);
+- `422`: `invalid`;
+- `429` and `5xx`: retried after Business's `Retry-After`, or with back-off (30 s doubling, at most an hour);
+- `401` / `403`: retried, and shown on the journals page.
+
+A journal whose role has no Business account waits as **Waiting for an account mapping** and is retried as soon as
+the mapping is saved. **Payroll → Payroll Journals** lists every journal with its status and lets an integration
+manager retry one.
+
+**Status after sending.** `accounting:sync` (every five minutes) reads Business's `/changes` feed from the stored
+cursor and applies each journal's new status (posted, blocked, failed, rejected, reversed).
+`accounting:reconcile` (daily at 02:30, this month and last) lists Business's journals for the month
+(`/journals?date_basis=requested`) and its per-account ledger totals (`/reconciliation`), then records:
+
+- journals missing in Business, or unknown to eazi-hr;
+- journals whose amounts differ;
+- accounts whose debits or credits differ from what was sent.
+
+It also corrects any status the feed missed. The results are shown on **Payroll → Reconciliation**, beside
+payroll's own check that what each liability still owes equals what its journals leave on it.
+
