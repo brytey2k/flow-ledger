@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\Integrations\EaziHrEmployeeController;
 use App\Http\Controllers\Api\Tenant\ApprovalActionController;
 use App\Http\Controllers\Api\Tenant\ApprovalController;
 use App\Http\Controllers\Api\Tenant\AttachmentController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\Api\Tenant\PaymentRequestController;
 use App\Http\Controllers\Api\Tenant\RetirementRequestActionController;
 use App\Http\Controllers\Api\Tenant\RetirementRequestController;
 use App\Http\Controllers\Api\Tenant\WorkflowDocumentRequestController;
+use App\Http\Middleware\AuthenticateEaziHrClient;
 use Illuminate\Support\Facades\Route;
 use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
@@ -93,4 +95,20 @@ Route::prefix('api')
         Route::get('currencies', CurrencyController::class)->name('api.currencies.index');
         Route::get('cost-codes', CostCodeController::class)->name('api.cost-codes.index');
         Route::get('departments', DepartmentController::class)->name('api.departments.index');
+    });
+
+// eazi-hr, the system of record for employees, writes to this tenant with its own IAM client token
+// (docs/integrations/eazi-hr.md).
+Route::prefix('api/v1/integrations/eazi-hr')
+    ->middleware([
+        'api',
+        InitializeTenancyByDomain::class,
+        PreventAccessFromCentralDomains::class,
+        'tenant.active',
+        'tenant.maintenance',
+        AuthenticateEaziHrClient::class,
+        'throttle:600,1',
+    ])
+    ->group(function (): void {
+        Route::put('employees/{externalId}', EaziHrEmployeeController::class)->name('api.eazi-hr.employees.upsert');
     });

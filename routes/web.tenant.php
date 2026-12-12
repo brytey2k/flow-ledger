@@ -27,6 +27,7 @@ use App\Http\Controllers\Web\Tenant\DashboardController;
 use App\Http\Controllers\Web\Tenant\DepartmentsController;
 use App\Http\Controllers\Web\Tenant\DisbursementsController;
 use App\Http\Controllers\Web\Tenant\DocumentationController;
+use App\Http\Controllers\Web\Tenant\EaziHrIntegrationSettingsController;
 use App\Http\Controllers\Web\Tenant\ImpersonationController;
 use App\Http\Controllers\Web\Tenant\LedgerPostingsController;
 use App\Http\Controllers\Web\Tenant\LedgerReconciliationController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\Web\Tenant\PaymentRequestDeclineController;
 use App\Http\Controllers\Web\Tenant\PaymentRequestResubmitController;
 use App\Http\Controllers\Web\Tenant\PaymentRequestsController;
 use App\Http\Controllers\Web\Tenant\PaymentRequestSubmitController;
+use App\Http\Controllers\Web\Tenant\PayrollDeductionsController;
 use App\Http\Controllers\Web\Tenant\PositionsController;
 use App\Http\Controllers\Web\Tenant\ReportsController;
 use App\Http\Controllers\Web\Tenant\ReportsExportController;
@@ -604,6 +606,9 @@ Route::middleware([
         Route::post('/requests/{paymentRequest}/decline', [PaymentRequestDeclineController::class, 'store'])
             ->can(PermissionKey::AccessPaymentRequests->value)
             ->name('payment-requests.decline');
+        Route::post('/requests/{paymentRequest}/payroll-deduction', [PayrollDeductionsController::class, 'store'])
+            ->can(PermissionKey::RequestPayrollDeduction->value)
+            ->name('payment-requests.payroll-deduction.store');
         Route::post('/requests/{paymentRequest}/attachments', [PaymentRequestAttachmentsController::class, 'store'])
             ->can(PermissionKey::CreatePaymentRequest->value)
             ->name('payment-requests.attachments.store');
@@ -844,6 +849,14 @@ Route::middleware([
             ->can(PermissionKey::ManageAccountingIntegration->value)
             ->middleware('throttle:10,1')
             ->name('accounting-integration.test');
+        // eazi-hr integration
+        Route::get('/settings/eazi-hr', [EaziHrIntegrationSettingsController::class, 'edit'])
+            ->can(PermissionKey::ManageEaziHrIntegration->value)
+            ->middleware('inertia')
+            ->name('eazi-hr-integration.edit');
+        Route::put('/settings/eazi-hr', [EaziHrIntegrationSettingsController::class, 'update'])
+            ->can(PermissionKey::ManageEaziHrIntegration->value)
+            ->name('eazi-hr-integration.update');
         Route::get('/ledger-postings', [LedgerPostingsController::class, 'index'])
             ->can(PermissionKey::ViewLedgerPostings->value)
             ->middleware('inertia')

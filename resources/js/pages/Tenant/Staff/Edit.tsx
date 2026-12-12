@@ -22,7 +22,7 @@ export default function Edit({ staff, options, can }: StaffEditProps) {
                 submitLabel={t('staff.buttons.update')}
                 submitIcon={<IconCheckFilled aria-hidden />}
                 extraActions={
-                    can.delete && (
+                    can.delete && !staff.managedInEaziHr && (
                         <ConfirmButton action={destroy(staff)} message={t('staff.confirm_delete')} confirmLabel={t('staff.buttons.delete')} buttonClassName="sgh-btn sgh-btn-danger">
                             <IconTrashFilled aria-hidden />
                             {t('staff.buttons.delete')}

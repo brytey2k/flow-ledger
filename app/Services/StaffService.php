@@ -42,6 +42,7 @@ class StaffService
                 'position_id' => $dto->positionId,
                 'user_id' => $userId,
                 'branch_id' => $dto->branchId,
+                'status' => $dto->status,
             ]);
 
             activity()
@@ -55,9 +56,33 @@ class StaffService
         });
     }
 
-    /** @throws AuthorizationException */
+    /**
+     * Changes a staff member. For one linked to eazi-hr only the login can change here: eazi-hr owns the rest
+     * (Staff::EAZI_HR_FIELDS), so those fields keep their values whatever the form sent.
+     *
+     * @param Staff $staff
+     * @param StaffDto $dto
+     * @param Model|null|null $actor
+     *
+     * @throws AuthorizationException
+     */
     public function update(Staff $staff, StaffDto $dto, Model|null $actor = null): void
     {
+        if ($staff->isLinkedToEaziHr()) {
+            $dto = new StaffDto(
+                firstName: $staff->first_name,
+                lastName: $staff->last_name,
+                email: $staff->email,
+                phone: $staff->phone,
+                departmentId: $staff->department_id,
+                positionId: $staff->position_id,
+                userId: $dto->userId,
+                branchId: $staff->branch_id,
+                newUser: $dto->newUser,
+                status: $staff->status,
+            );
+        }
+
         if ($staff->branch_id !== $dto->branchId) {
             $this->authorizeBranch($dto, $actor);
 
@@ -92,6 +117,7 @@ class StaffService
                 'position_id' => $dto->positionId,
                 'user_id' => $userId,
                 'branch_id' => $dto->branchId,
+                'status' => $dto->status,
             ]);
 
             if ($userId !== null && $oldBranchId !== $dto->branchId) {
@@ -107,8 +133,13 @@ class StaffService
         });
     }
 
+    /** @throws AuthorizationException for a staff member linked to eazi-hr, who leaves by being terminated there */
     public function delete(Staff $staff, Model|null $actor = null): void
     {
+        if ($staff->isLinkedToEaziHr()) {
+            throw new AuthorizationException(__('flash.staff.delete_blocked_eazi_hr'));
+        }
+
         DB::transaction(function () use ($staff, $actor): void {
             activity()
                 ->performedOn($staff)

@@ -1,5 +1,5 @@
 import { Form, Link } from '@inertiajs/react';
-import { IconUserCircle } from '@tabler/icons-react';
+import { IconInfoSquareRoundedFilled, IconUserCircle } from '@tabler/icons-react';
 import { type ReactNode, useState } from 'react';
 import { Field } from '@/components/ui/Field';
 import { Input, NativeSelect } from '@/components/ui/Input';
@@ -34,6 +34,8 @@ export function StaffForm({
 }) {
     const { t } = useTranslation();
     const withPlaceholder = (placeholder: string, list: OptionData[]): OptionData[] => [{ value: '', label: placeholder }, ...list];
+    /** eazi-hr owns a linked staff member's details: they are shown but not sent, and the server keeps them. */
+    const managed = staff?.managedInEaziHr ?? false;
 
     return (
         <div className="sgh-container-fixed">
@@ -43,17 +45,30 @@ export function StaffForm({
                         <div className="sgh-card">
                             <div className="sgh-card-header">
                                 <h3 className="sgh-card-title">{t('staff.details_card')}</h3>
+                                {managed && (
+                                    <span className="sgh-badge sgh-badge-info sgh-badge-outline text-xs">{t('staff.managed_in_eazi_hr')}</span>
+                                )}
                             </div>
                             <div className="sgh-card-content">
+                                {managed && (
+                                    <div className="sgh-alert sgh-alert-light sgh-alert-info mb-5">
+                                        <span className="sgh-alert-icon">
+                                            <IconInfoSquareRoundedFilled className="text-xl" aria-hidden />
+                                        </span>
+                                        <div className="sgh-alert-content">
+                                            <div className="sgh-alert-description">{t('staff.managed_in_eazi_hr_hint')}</div>
+                                        </div>
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                                     <Field className="col-span-1" label={t('staff.fields.first_name')} error={errors.first_name} required>
-                                        <Input id="first_name" name="first_name" defaultValue={staff?.firstName ?? ''} placeholder={t('staff.placeholders.first_name')} required />
+                                        <Input id="first_name" name="first_name" defaultValue={staff?.firstName ?? ''} placeholder={t('staff.placeholders.first_name')} required disabled={managed} />
                                     </Field>
                                     <Field className="col-span-1" label={t('staff.fields.last_name')} error={errors.last_name} required>
-                                        <Input id="last_name" name="last_name" defaultValue={staff?.lastName ?? ''} placeholder={t('staff.placeholders.last_name')} required />
+                                        <Input id="last_name" name="last_name" defaultValue={staff?.lastName ?? ''} placeholder={t('staff.placeholders.last_name')} required disabled={managed} />
                                     </Field>
                                     <Field className="col-span-1" label={t('staff.fields.email')} error={errors.email}>
-                                        <Input id="email" name="email" type="email" defaultValue={staff?.email ?? ''} placeholder={t('staff.placeholders.email')} />
+                                        <Input id="email" name="email" type="email" defaultValue={staff?.email ?? ''} placeholder={t('staff.placeholders.email')} disabled={managed} />
                                     </Field>
                                     <div className="col-span-1">
                                         <PhoneInput
@@ -62,6 +77,7 @@ export function StaffForm({
                                             defaultCountry={staff?.phoneCountry ?? 'GH'}
                                             defaultNumber={staff?.phoneNumber ?? ''}
                                             errors={errors}
+                                            disabled={managed}
                                         />
                                     </div>
                                     <Field className="col-span-1" label={t('staff.fields.department')} error={errors.department_id} required>
@@ -71,6 +87,7 @@ export function StaffForm({
                                             defaultValue={staff ? String(staff.departmentId) : ''}
                                             options={withPlaceholder(t('staff.fields.select_department'), options.departments)}
                                             required
+                                            disabled={managed}
                                         />
                                     </Field>
                                     <Field className="col-span-1" label={t('staff.fields.position')} error={errors.position_id} required>
@@ -80,6 +97,7 @@ export function StaffForm({
                                             defaultValue={staff ? String(staff.positionId) : ''}
                                             options={withPlaceholder(t('staff.fields.select_position'), options.positions)}
                                             required
+                                            disabled={managed}
                                         />
                                     </Field>
                                     <Field className="col-span-1" label={t('staff.fields.branch')} error={errors.branch_id}>
@@ -88,7 +106,11 @@ export function StaffForm({
                                             name="branch_id"
                                             defaultValue={staff?.branchId != null ? String(staff.branchId) : ''}
                                             options={withPlaceholder(t('staff.fields.select_branch'), options.branches)}
+                                            disabled={managed}
                                         />
+                                    </Field>
+                                    <Field className="col-span-1" label={t('staff.fields.status')} error={errors.status}>
+                                        <NativeSelect id="status" name="status" defaultValue={staff?.status ?? 'active'} options={options.statuses} disabled={managed} />
                                     </Field>
                                 </div>
                             </div>

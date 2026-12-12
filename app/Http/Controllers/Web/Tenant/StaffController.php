@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Tenant;
 
+use App\Enums\Tenant\StaffStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Inertia\Data\OptionData;
 use App\Http\Inertia\Data\Tenant\StaffAbilities;
@@ -128,6 +129,10 @@ class StaffController extends Controller
         $user = $request->user();
         $this->authorizeBranchAccess($staff, $user);
 
+        if ($staff->isLinkedToEaziHr()) {
+            return redirect()->route('staff.show', $staff)->with('error', __('flash.staff.delete_blocked_eazi_hr'));
+        }
+
         $this->service->delete($staff, $user);
 
         return redirect()->route('staff.index')->with('success', __('flash.staff.deleted'));
@@ -150,6 +155,7 @@ class StaffController extends Controller
             branches: array_values($branches->map(static fn(string $name, int $id): OptionData => new OptionData((string) $id, $name))->all()),
             roles: $this->namedOptions($this->permissionEscalationGuard->assignableRoles($user, $this->roleRepository->allOrderedByName())),
             unlinkedUsers: array_values($unlinkedUsers->map(static fn(User $unlinked): OptionData => new OptionData((string) $unlinked->id, "{$unlinked->name} — {$unlinked->email}"))->all()),
+            statuses: array_map(static fn(StaffStatus $status): OptionData => new OptionData($status->value, $status->label()), StaffStatus::cases()),
         );
     }
 

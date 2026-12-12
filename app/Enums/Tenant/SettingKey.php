@@ -18,4 +18,5 @@ enum SettingKey: string
     case AccountingIntegration = 'accounting_integration';
     case AccountingChangesCursor = 'accounting_changes_cursor';
     case RequireTwoStep = 'require_two_step';
+    case EaziHrIntegration = 'eazi_hr_integration';
 }

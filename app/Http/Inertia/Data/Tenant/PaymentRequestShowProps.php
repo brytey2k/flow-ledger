@@ -20,6 +20,8 @@ final class PaymentRequestShowProps extends Data
      * @param list<RequestTimelineEntryData> $timeline activities and comments, newest first
      * @param list<WorkflowStageSummaryData> $stages the stages of the workflow the request is going through, in order; empty when it is in none
      * @param int|null $activeRetirementId the advance's retirement under way, if any
+     * @param PayrollDeductionData|null $payrollDeduction the advance's latest request to be recovered through payroll
+     * @param PayrollDeductionOfferData|null $payrollDeductionOffer set when the viewer may send the advance to payroll now
      * @param PaymentRequestShowAbilities $can
      */
     public function __construct(
@@ -31,6 +33,8 @@ final class PaymentRequestShowProps extends Data
         public array $timeline,
         public array $stages,
         public int|null $activeRetirementId,
+        public PayrollDeductionData|null $payrollDeduction,
+        public PayrollDeductionOfferData|null $payrollDeductionOffer,
         public PaymentRequestShowAbilities $can,
     ) {}
 }

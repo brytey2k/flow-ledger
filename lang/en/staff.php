@@ -21,7 +21,18 @@ return [
     'count' => '{1} :count Member|[0,*] :count Members',
     'linked' => 'Linked',
 
+    'statuses' => [
+        'active' => 'Active',
+        'suspended' => 'Suspended',
+        'terminated' => 'Terminated',
+    ],
+    'managed_in_eazi_hr' => 'Managed in eazi-hr',
+    'managed_in_eazi_hr_hint' => 'eazi-hr is the system of record for this staff member. Their details change there and are copied here; only the login account can be changed in flow-ledger.',
     'fields' => [
+        'staff_number' => 'Staff Number',
+        'status' => 'Employment Status',
+        'hired_on' => 'Hired On',
+        'terminated_on' => 'Left On',
         'name' => 'Name',
         'first_name' => 'First Name',
         'last_name' => 'Last Name',

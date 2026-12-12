@@ -8,10 +8,17 @@ use RuntimeException;
 
 /**
  * Restricts the Business URL a tenant enters, because the shared IAM bearer token is sent to it: only an
- * allowed host, over HTTPS, that resolves to a public address.
+ * allowed host, over HTTPS, that resolves to a public address. Other integrations reuse it with their own
+ * configuration and wording.
  */
 class AccountingEndpointGuard
 {
+    /** The configuration file holding allowed_hosts, allow_insecure_http and block_private_addresses. */
+    protected string $config = 'accounting-integration';
+
+    /** The application named in the error messages. */
+    protected string $label = 'Business';
+
     public function isAllowed(string $url): bool
     {
         try {
@@ -32,21 +39,21 @@ class AccountingEndpointGuard
     {
         $parts = parse_url($url);
         if ($parts === false || ! isset($parts['scheme'], $parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
-            throw new RuntimeException('The Business URL is not valid.');
+            throw new RuntimeException("The {$this->label} URL is not valid.");
         }
 
         $scheme = strtolower($parts['scheme']);
-        if ($scheme !== 'https' && ! ($scheme === 'http' && config()->boolean('accounting-integration.allow_insecure_http'))) {
-            throw new RuntimeException('The Business URL must use HTTPS.');
+        if ($scheme !== 'https' && ! ($scheme === 'http' && config()->boolean("{$this->config}.allow_insecure_http"))) {
+            throw new RuntimeException("The {$this->label} URL must use HTTPS.");
         }
 
         $host = strtolower(trim($parts['host'], '[]'));
-        $allowed = config('accounting-integration.allowed_hosts');
+        $allowed = config("{$this->config}.allowed_hosts");
         if (! is_array($allowed) || ! in_array($host, $allowed, true)) {
-            throw new RuntimeException('The Business host is not on the allowed list.');
+            throw new RuntimeException("The {$this->label} host is not on the allowed list.");
         }
 
-        if (config()->boolean('accounting-integration.block_private_addresses', true)) {
+        if (config()->boolean("{$this->config}.block_private_addresses", true)) {
             $this->assertPublicAddress($host);
         }
     }
@@ -55,12 +62,12 @@ class AccountingEndpointGuard
     {
         $addresses = filter_var($host, FILTER_VALIDATE_IP) !== false ? [$host] : (gethostbynamel($host) ?: []);
         if ($addresses === []) {
-            throw new RuntimeException('The Business host could not be resolved.');
+            throw new RuntimeException("The {$this->label} host could not be resolved.");
         }
 
         foreach ($addresses as $address) {
             if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-                throw new RuntimeException('The Business host resolves to a private or reserved address.');
+                throw new RuntimeException("The {$this->label} host resolves to a private or reserved address.");
             }
         }
     }

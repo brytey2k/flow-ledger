@@ -22,6 +22,7 @@ return [
     'currencies' => 'Currencies',
     'cash_balance_thresholds' => 'Cash Balance Alerts',
     'accounting_integration' => 'Accounting Integration',
+    'eazi_hr_integration' => 'eazi-hr Integration',
     'ledger_postings' => 'Ledger Postings',
     'settings' => 'Settings',
     'workflows' => 'Workflows',

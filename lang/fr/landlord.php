@@ -63,6 +63,7 @@ return [
         'verifyLoginWithIdp' => 'Vérifier la connexion auprès de l’IdP',
         'delegateIdentityToIdp' => 'Déléguer l’identité à l’IdP',
         'accountingIntegration' => 'Intégration comptable',
+        'eaziHrIntegration' => 'Intégration eazi-hr',
     ],
 
     'feature_flags' => [

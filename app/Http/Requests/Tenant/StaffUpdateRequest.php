@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Tenant;
 
 use App\DTOs\Tenant\CreateUserDto;
+use App\Enums\Tenant\StaffStatus;
 use App\Models\Tenant\Staff;
 use App\Support\PhoneNumberFormatter;
 use Illuminate\Foundation\Http\FormRequest;
@@ -57,7 +58,13 @@ class StaffUpdateRequest extends FormRequest
             'department_id' => ['required', 'integer', 'exists:departments,id'],
             'position_id' => ['required', 'integer', 'exists:positions,id'],
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'status' => ['sometimes', Rule::enum(StaffStatus::class)],
         ];
+
+        // eazi-hr owns these fields of a linked staff member: the form does not send them and they are not changed.
+        if ($staff instanceof Staff && $staff->isLinkedToEaziHr()) {
+            $rules = array_diff_key($rules, array_flip([...Staff::EAZI_HR_FIELDS, 'phone_country', 'phone_number']));
+        }
 
         if (! $hasLinkedUser) {
             if ($userAction === 'link') {
@@ -76,6 +83,7 @@ class StaffUpdateRequest extends FormRequest
     {
         $staff = $this->route('staff');
         $hasLinkedUser = $staff instanceof Staff && $staff->user_id !== null;
+        $isLinkedToEaziHr = $staff instanceof Staff && $staff->isLinkedToEaziHr();
         $userAction = $this->input('user_action');
 
         $userId = null;
@@ -90,13 +98,13 @@ class StaffUpdateRequest extends FormRequest
 
                 /** @var \App\Models\Tenant\User $actor */
                 $actor = $this->user();
-                $branchId = $this->filled('branch_id')
-                    ? $this->integer('branch_id')
-                    : $actor->operational_branch_id;
+                $branchId = $isLinkedToEaziHr
+                    ? ($staff->branch_id ?? $actor->operational_branch_id)
+                    : ($this->filled('branch_id') ? $this->integer('branch_id') : $actor->operational_branch_id);
 
                 $newUser = new CreateUserDto(
-                    firstName: $this->string('first_name')->toString(),
-                    lastName: $this->string('last_name')->toString(),
+                    firstName: $isLinkedToEaziHr ? $staff->first_name : $this->string('first_name')->toString(),
+                    lastName: $isLinkedToEaziHr ? $staff->last_name : $this->string('last_name')->toString(),
                     email: $this->string('user_email')->toString(),
                     branchId: $branchId,
                     operationalBranchId: $branchId,
@@ -115,6 +123,7 @@ class StaffUpdateRequest extends FormRequest
             userId: $userId,
             branchId: $this->filled('branch_id') ? $this->integer('branch_id') : null,
             newUser: $newUser,
+            status: $this->enum('status', StaffStatus::class) ?? ($staff instanceof Staff ? $staff->status : StaffStatus::Active),
         );
     }
 }

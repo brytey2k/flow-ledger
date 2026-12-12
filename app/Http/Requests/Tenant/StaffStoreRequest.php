@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Tenant;
 
 use App\DTOs\Tenant\CreateUserDto;
+use App\Enums\Tenant\StaffStatus;
 use App\Support\PhoneNumberFormatter;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -47,6 +48,7 @@ class StaffStoreRequest extends FormRequest
             'department_id' => ['required', 'integer', 'exists:departments,id'],
             'position_id' => ['required', 'integer', 'exists:positions,id'],
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'status' => ['sometimes', Rule::enum(StaffStatus::class)],
         ];
 
         if ($userAction === 'create') {
@@ -98,6 +100,7 @@ class StaffStoreRequest extends FormRequest
             userId: $userId,
             branchId: $this->filled('branch_id') ? $this->integer('branch_id') : null,
             newUser: $newUser,
+            status: $this->enum('status', StaffStatus::class) ?? StaffStatus::Active,
         );
     }
 }

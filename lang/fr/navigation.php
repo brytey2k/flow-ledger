@@ -22,6 +22,7 @@ return [
     'currencies' => 'Devises',
     'cash_balance_thresholds' => 'Alertes de solde de caisse',
     'accounting_integration' => 'Intégration comptable',
+    'eazi_hr_integration' => 'Intégration eazi-hr',
     'ledger_postings' => 'Écritures comptables',
     'workflows' => 'Workflows',
     'reports' => 'Rapports',

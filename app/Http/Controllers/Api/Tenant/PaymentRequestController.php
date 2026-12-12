@@ -86,6 +86,7 @@ class PaymentRequestController extends BaseApiController
         abort_unless(in_array($paymentRequest->branch_id, $this->branchScope->allowedBranchIds($user), true), 403);
         abort_unless(in_array($paymentRequest->status, ['draft', 'sent_back'], true), 422, 'Only draft or sent-back requests can be edited.');
         abort_unless($user->staffProfile?->id === $paymentRequest->staff_id, 403, 'You do not own this request.');
+        abort_unless($user->staffProfile->isActive(), 403, 'Suspended or terminated staff cannot edit or submit payment requests.');
 
         /** @var Staff $staffProfile */
         $staffProfile = $user->staffProfile;

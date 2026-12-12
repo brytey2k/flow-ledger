@@ -57,6 +57,7 @@ return [
         'created' => 'Membre du personnel cree avec succes.',
         'updated' => 'Membre du personnel mis a jour avec succes.',
         'deleted' => 'Membre du personnel supprime.',
+        'delete_blocked_eazi_hr' => 'Ce membre du personnel est géré dans eazi-hr et ne peut pas être supprimé ici. Mettez fin à son contrat dans eazi-hr.',
     ],
     'cash_balance' => [
         'threshold_saved' => 'Le seuil de solde de caisse a ete enregistre avec succes.',
@@ -97,6 +98,8 @@ return [
         'draft_in_progress' => 'Un brouillon est deja en cours de modification pour ce modele. Continuez vos changements ici, puis publiez quand vous etes pret.',
     ],
     'requests' => [
+        'staff_not_active' => 'Votre profil est suspendu ou votre contrat a pris fin : vous ne pouvez pas créer de nouvelle demande de paiement. Contactez un administrateur.',
+        'staff_not_active_change' => 'Votre profil est suspendu ou votre contrat a pris fin : vous ne pouvez pas modifier ni soumettre de demande de paiement. Contactez un administrateur.',
         'missing_staff_profile' => 'Votre compte n est pas lie a un profil de personnel avec une succursale. Veuillez contacter un administrateur.',
         'branch_currency_not_configured' => 'Votre succursale n a pas de devise configuree. Veuillez contacter un administrateur.',
         'draft_saved' => 'Demande enregistree en brouillon.',
