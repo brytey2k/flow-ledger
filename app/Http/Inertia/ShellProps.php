@@ -114,8 +114,7 @@ final readonly class ShellProps
     }
 
     /**
-     * When the session runs out: the warning shows two minutes
-     * (at most half the lifetime) before the end.
+     * When the session runs out and where the warning's buttons go (see SessionTiming).
      *
      * @param string $keepAliveUrl
      * @param string $loginUrl
@@ -125,11 +124,11 @@ final readonly class ShellProps
      */
     private function session(string $keepAliveUrl, string $loginUrl, string $logoutUrl): array
     {
-        $lifetimeSeconds = max(60, config()->integer('session.lifetime') * 60);
+        $timing = SessionTiming::fromLifetimeMinutes(config()->integer('session.lifetime'));
 
         return [
-            'lifetimeSeconds' => $lifetimeSeconds,
-            'warnSeconds' => min(120, intdiv($lifetimeSeconds, 2)),
+            'lifetimeSeconds' => $timing->lifetimeSeconds,
+            'warnSeconds' => $timing->warnSeconds,
             'keepAliveUrl' => $keepAliveUrl,
             'loginUrl' => $loginUrl,
             'logoutUrl' => $logoutUrl,
