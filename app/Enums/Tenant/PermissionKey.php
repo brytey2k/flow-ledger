@@ -87,6 +87,10 @@ enum PermissionKey: string
     case ManageAccountingIntegration = 'manage accounting integration';
     case ViewLedgerPostings = 'view ledger postings';
 
+    // eazi-hr integration
+    case ManageEaziHrIntegration = 'manage eazi-hr integration';
+    case RequestPayrollDeduction = 'request payroll deduction';
+
     // Currency Denominations
     case ManageCurrencyDenominations = 'manage currency denominations';
 
@@ -127,7 +131,8 @@ enum PermissionKey: string
             self::AccessStaff, self::CreateStaff, self::DeleteStaff => PermissionCategory::PositionsAndStaff,
 
             self::AccessPaymentRequests, self::CreatePaymentRequest,
-            self::EditPaymentRequest, self::DeletePaymentRequest => PermissionCategory::PaymentRequests,
+            self::EditPaymentRequest, self::DeletePaymentRequest,
+            self::RequestPayrollDeduction => PermissionCategory::PaymentRequests,
 
             self::AccessRetirementRequests, self::CreateRetirementRequest,
             self::EditRetirementRequest => PermissionCategory::RetirementRequests,
@@ -146,7 +151,7 @@ enum PermissionKey: string
             self::AccessReports => PermissionCategory::Reports,
 
             self::AccessSettings, self::AccessActivityLog,
-            self::ManageAccountingIntegration => PermissionCategory::SettingsAndActivity,
+            self::ManageAccountingIntegration, self::ManageEaziHrIntegration => PermissionCategory::SettingsAndActivity,
         };
     }
 }

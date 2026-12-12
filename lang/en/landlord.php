@@ -62,6 +62,7 @@ return [
         'verifyLoginWithIdp' => 'Verify Login with IdP',
         'delegateIdentityToIdp' => 'Delegate Identity to IdP',
         'accountingIntegration' => 'Accounting Integration',
+        'eaziHrIntegration' => 'eazi-hr Integration',
     ],
 
     'feature_flags' => [

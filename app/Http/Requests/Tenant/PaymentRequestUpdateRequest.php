@@ -13,7 +13,12 @@ class PaymentRequestUpdateRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        /** @var \App\Models\Tenant\User $user */
+        $user = $this->user();
+
+        // Suspended or terminated staff (as eazi-hr reports them) may not change their requests, as they may not raise
+        // new ones. The controller answers a requester with no staff profile, who owns no request.
+        return $user->staffProfile?->isActive() !== false;
     }
 
     /** @return array<string, array<int, mixed>> */

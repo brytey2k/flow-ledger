@@ -24,6 +24,8 @@ use App\Http\Inertia\Data\Tenant\PaymentRequestRetirementData;
 use App\Http\Inertia\Data\Tenant\PaymentRequestShowAbilities;
 use App\Http\Inertia\Data\Tenant\PaymentRequestShowProps;
 use App\Http\Inertia\Data\Tenant\PaymentRequestsIndexProps;
+use App\Http\Inertia\Data\Tenant\PayrollDeductionData;
+use App\Http\Inertia\Data\Tenant\PayrollDeductionOfferData;
 use App\Http\Inertia\Data\Tenant\RequestAttachmentData;
 use App\Http\Inertia\Data\Tenant\RequestTimelineEntryData;
 use App\Http\Inertia\Data\Tenant\WorkflowStageAbilities;
@@ -37,6 +39,7 @@ use App\Models\Tenant\CostCode;
 use App\Models\Tenant\Currency;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\PaymentRequestItem;
+use App\Models\Tenant\PayrollDeductionRequest;
 use App\Models\Tenant\RetirementRequest;
 use App\Models\Tenant\Staff;
 use App\Models\Tenant\User;
@@ -47,6 +50,7 @@ use App\Repositories\CostCodeRepository;
 use App\Repositories\PaymentRequestRepository;
 use App\Services\BranchScopeService;
 use App\Services\PaymentRequestService;
+use App\Services\PayrollDeductionService;
 use App\Services\SettingsService;
 use App\Services\WorkflowApproverResolver;
 use App\Services\WorkflowEngineService;
@@ -128,6 +132,11 @@ class PaymentRequestsController extends Controller
                 ->with('error', __('flash.requests.missing_staff_profile'));
         }
 
+        if (! $staffProfile->isActive()) {
+            return redirect()->route('payment-requests.index')
+                ->with('error', __('flash.requests.staff_not_active'));
+        }
+
         if ($staffProfile->branch?->currency_id === null) {
             return redirect()->route('payment-requests.index')
                 ->with('error', __('flash.requests.branch_currency_not_configured'));
@@ -161,7 +170,7 @@ class PaymentRequestsController extends Controller
             ->with('success', __('flash.requests.draft_saved'));
     }
 
-    public function show(PaymentRequest $paymentRequest, Request $request): Response
+    public function show(PaymentRequest $paymentRequest, Request $request, PayrollDeductionService $deductions): Response
     {
         /** @var User $user */
         $user = $request->user();
@@ -196,6 +205,18 @@ class PaymentRequestsController extends Controller
         $requireSourceDocuments = $this->settingsService->isExpenseSourceDocumentRequired();
         $documentRequest = $paymentRequest->activeWorkflowInstance?->unresolvedDocumentRequests->first();
         $isEditable = $paymentRequest->isDraft() || $paymentRequest->isSentBack();
+        /** @var PayrollDeductionRequest|null $latestDeduction */
+        $latestDeduction = $paymentRequest->isAdvance()
+            ? $paymentRequest->payrollDeductionRequests()->with('requestedBy')->latest('id')->first()
+            : null;
+        $retirementDueOn = $deductions->retirementDueOn($paymentRequest);
+        $deductionOffer = $retirementDueOn !== null && $user->can(PermissionKey::RequestPayrollDeduction->value) && $deductions->refusal($paymentRequest) === null
+            ? new PayrollDeductionOfferData(
+                amount: $deductions->remainingAmount($paymentRequest),
+                reason: __('eazi_hr.deductions.default_reason'),
+                retirementDueOn: $retirementDueOn->toDateString(),
+            )
+            : null;
 
         return Inertia::render('Tenant/PaymentRequests/Show', new PaymentRequestShowProps(
             request: $this->detail($paymentRequest),
@@ -221,6 +242,8 @@ class PaymentRequestsController extends Controller
                 ))
                 ->all()),
             activeRetirementId: $paymentRequest->isAdvance() && $paymentRequest->isDisbursed() ? $paymentRequest->activeRetirement()?->id : null,
+            payrollDeduction: $latestDeduction !== null ? PayrollDeductionData::fromModel($latestDeduction) : null,
+            payrollDeductionOffer: $deductionOffer,
             can: new PaymentRequestShowAbilities(
                 isOwner: $isOwner,
                 deleteDraft: $user->can(PermissionKey::DeletePaymentRequest->value),
@@ -249,6 +272,11 @@ class PaymentRequestsController extends Controller
         if ($user->staffProfile?->id !== $paymentRequest->staff_id) {
             return redirect()->route('payment-requests.show', $paymentRequest)
                 ->with('error', __('flash.requests.edit_not_owner'));
+        }
+
+        if (! $user->staffProfile->isActive()) {
+            return redirect()->route('payment-requests.show', $paymentRequest)
+                ->with('error', __('flash.requests.staff_not_active_change'));
         }
 
         $paymentRequest->load('items.costCode', 'currency', 'staff.department', 'staff.branch');
@@ -283,6 +311,11 @@ class PaymentRequestsController extends Controller
         if ($user->staffProfile?->id !== $paymentRequest->staff_id) {
             return redirect()->route('payment-requests.show', $paymentRequest)
                 ->with('error', __('flash.requests.edit_not_owner'));
+        }
+
+        if (! $user->staffProfile->isActive()) {
+            return redirect()->route('payment-requests.show', $paymentRequest)
+                ->with('error', __('flash.requests.staff_not_active_change'));
         }
 
         /** @var Staff $staffProfile */

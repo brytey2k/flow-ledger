@@ -11,6 +11,7 @@ use App\Console\Commands\RefreshTenantHealth;
 use App\Console\Commands\RunBackups;
 use App\Console\Commands\SendRetirementReminders;
 use App\Console\Commands\SyncLedgerPostings;
+use App\Console\Commands\SyncPayrollDeductions;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -69,6 +70,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command(RecoverLedgerPostings::class)->everyMinute()->withoutOverlapping(10);
         $schedule->command(SyncLedgerPostings::class)->everyFiveMinutes()->withoutOverlapping(30);
         $schedule->command(ReconcileLedgerPostings::class)->dailyAt('02:30')->withoutOverlapping(60);
+        $schedule->command(SyncPayrollDeductions::class)->everyFifteenMinutes()->withoutOverlapping(30);
     })
     ->withExceptions(static function (Exceptions $exceptions): void {
         Integration::handles($exceptions);

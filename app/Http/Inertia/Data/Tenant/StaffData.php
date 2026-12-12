@@ -33,6 +33,13 @@ final class StaffData extends Data
         public string|null $branchName,
         public StaffLinkedUserData|null $user,
         public CarbonImmutable|null $createdAt,
+        public string|null $staffNumber,
+        /** active, suspended or terminated; only active staff may raise payment requests */
+        public string $status,
+        public string|null $hiredOn,
+        public string|null $terminatedOn,
+        /** Whether eazi-hr owns the staff member's details, so the form shows them read-only. */
+        public bool $managedInEaziHr,
     ) {}
 
     /**
@@ -60,6 +67,11 @@ final class StaffData extends Data
             branchName: $staff->branch?->name,
             user: $staff->user !== null ? StaffLinkedUserData::fromModel($staff->user) : null,
             createdAt: $staff->created_at?->toImmutable(),
+            staffNumber: $staff->staff_number,
+            status: $staff->status->value,
+            hiredOn: $staff->hired_on?->toDateString(),
+            terminatedOn: $staff->terminated_on?->toDateString(),
+            managedInEaziHr: $staff->isLinkedToEaziHr(),
         );
     }
 }
