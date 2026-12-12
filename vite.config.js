@@ -149,7 +149,7 @@ export default defineConfig({
                     weights: [400, 500, 600],
                 }),
                 // The marketing page's headings (resources/css/landing.css); its body text is Geist, like the app.
-                bunny('Sora', {
+                bunny('Space Grotesk', {
                     weights: [500, 600],
                     preload: [{ weight: 600 }],
                 }),

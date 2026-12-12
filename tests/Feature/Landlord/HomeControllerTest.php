@@ -84,6 +84,8 @@ test('guest can view the marketing home page with its sections and call to actio
             'See where the money is, and where it is stuck',
         ])
         ->assertSee('Can one person request, approve and pay out the same advance?')
+        ->assertSee('role="tablist"', false)
+        ->assertSeeInOrder(['Request', 'Approve', 'Pay out', 'Retire', 'Report'])
         ->assertSee('Book a demo')
         ->assertSee('href="#contact"', false)
         ->assertSee('Call +233 59 220 9201')
