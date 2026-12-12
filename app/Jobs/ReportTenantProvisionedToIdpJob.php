@@ -28,6 +28,7 @@ class ReportTenantProvisionedToIdpJob implements ShouldQueue
         public readonly string $idpTenantId,
         public readonly string $environmentKey,
         public readonly string $status,
+        public readonly string|null $error = null,
     ) {}
 
     /** @return list<int> */
@@ -38,6 +39,6 @@ class ReportTenantProvisionedToIdpJob implements ShouldQueue
 
     public function handle(IdpTenantProvisionReporterService $reporterService): void
     {
-        $reporterService->report($this->idpTenantId, $this->environmentKey, $this->status);
+        $reporterService->report($this->idpTenantId, $this->environmentKey, $this->status, $this->error);
     }
 }

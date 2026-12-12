@@ -58,7 +58,10 @@ return [
          * Tenant database names are created like this:
          * prefix + tenant_id + suffix.
          */
-        'prefix' => 'tenant_',
+        // Unique to this application: the products may share one database server,
+        // and another product's tenant with the same subdomain must not collide.
+        // Existing tenants keep the database name stored on them at creation.
+        'prefix' => 'flowledger_',
         'suffix' => '_' . date('Y_m_d'),
 
         /*

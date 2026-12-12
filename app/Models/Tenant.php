@@ -26,7 +26,35 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     /** @return list<string> */
     public static function getCustomColumns(): array
     {
-        return ['id', 'idp_tenant_id', 'is_suspended'];
+        return ['id', 'idp_tenant_id', 'is_suspended', 'provisioned_at'];
+    }
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['provisioned_at' => 'datetime'];
+    }
+
+    /**
+     * Whether creation finished: database created and migrated, seed data in
+     * place and the domain added. A tenant without this was left behind by a
+     * failed attempt.
+     */
+    public function isProvisioned(): bool
+    {
+        return $this->getAttribute('provisioned_at') !== null;
+    }
+
+    /**
+     * Whether a retry of IdP tenant $idpTenantId's provisioning may discard this
+     * tenant and start over: it belongs to that IdP tenant and never finished.
+     * A tenant of another IdP tenant (or of none) is never discarded.
+     *
+     * @param string $idpTenantId
+     */
+    public function isHalfProvisionedFor(string $idpTenantId): bool
+    {
+        return ! $this->isProvisioned() && $this->getAttribute('idp_tenant_id') === $idpTenantId;
     }
 
     /** @return HasMany<Domain, $this> */

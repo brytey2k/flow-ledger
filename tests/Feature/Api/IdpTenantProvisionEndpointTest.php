@@ -121,8 +121,38 @@ test('valid token queues tenant creation', function () {
         static fn(CreateTenantFromIdpJob $job): bool => $job->idpTenantId === IDP_TENANT_ID_IDP_TENANT_PROVISION_ENDPOINT
             && $job->name === 'Acme Corp'
             && $job->subdomain === SUBDOMAIN_IDP_TENANT_PROVISION_ENDPOINT
-            && $job->environmentKey === ENVIRONMENT_KEY_IDP_TENANT_PROVISION_ENDPOINT,
+            && $job->environmentKey === ENVIRONMENT_KEY_IDP_TENANT_PROVISION_ENDPOINT
+            && $job->ownerEmail === 'owner@acme.test'
+            && $job->ownerName === 'Ama Owusu'
+            && $job->ownerSub === 'iam-user-7',
     );
+    Queue::assertNotPushed(ReportTenantProvisionedToIdpJob::class);
+});
+test('token without a usable tenant owner returns 422', function (array $claims) {
+    $this->post('/api/idp/tenants', ['provision_token' => mintProvisionToken(claims: $claims)])
+        ->assertStatus(422);
+
+    Queue::assertNothingPushed();
+})->with([
+    'no owner email' => [['owner_email' => null]],
+    'invalid owner email' => [['owner_email' => 'not-an-email']],
+    'no owner name' => [['owner_name' => null]],
+    'blank owner name' => [['owner_name' => '   ']],
+    'no owner subject' => [['owner_sub' => null]],
+]);
+test('half-provisioned tenant of the same idp tenant queues creation again', function () {
+    $leftover = new Tenant([
+        'id' => SUBDOMAIN_IDP_TENANT_PROVISION_ENDPOINT,
+        'name' => 'Acme Corp',
+        'is_suspended' => false,
+        'idp_tenant_id' => IDP_TENANT_ID_IDP_TENANT_PROVISION_ENDPOINT,
+    ]);
+    $leftover->saveQuietly();
+
+    $this->post('/api/idp/tenants', ['provision_token' => mintProvisionToken()])
+        ->assertStatus(202);
+
+    Queue::assertPushed(CreateTenantFromIdpJob::class);
     Queue::assertNotPushed(ReportTenantProvisionedToIdpJob::class);
 });
 test('existing tenant by idp tenant id reports already exists', function () {
@@ -132,6 +162,7 @@ test('existing tenant by idp tenant id reports already exists', function () {
         'is_suspended' => false,
         'idp_tenant_id' => IDP_TENANT_ID_IDP_TENANT_PROVISION_ENDPOINT,
     ]);
+    $existing->forceFill(['provisioned_at' => now()]);
     $existing->saveQuietly();
 
     $this->post('/api/idp/tenants', ['provision_token' => mintProvisionToken()])
@@ -146,7 +177,7 @@ test('existing tenant by idp tenant id reports already exists', function () {
     );
     Queue::assertNotPushed(CreateTenantFromIdpJob::class);
 });
-test('existing tenant by subdomain reports already exists', function () {
+test('subdomain held by another tenant reports failed', function () {
     $existing = new Tenant([
         'id' => SUBDOMAIN_IDP_TENANT_PROVISION_ENDPOINT,
         'name' => 'Existing Tenant',
@@ -162,7 +193,8 @@ test('existing tenant by subdomain reports already exists', function () {
         ReportTenantProvisionedToIdpJob::class,
         static fn(ReportTenantProvisionedToIdpJob $job): bool => $job->idpTenantId === IDP_TENANT_ID_IDP_TENANT_PROVISION_ENDPOINT
             && $job->environmentKey === ENVIRONMENT_KEY_IDP_TENANT_PROVISION_ENDPOINT
-            && $job->status === 'already_exists',
+            && $job->status === 'failed'
+            && $job->error === CreateTenantFromIdpJob::SUBDOMAIN_TAKEN_ERROR,
     );
     Queue::assertNotPushed(CreateTenantFromIdpJob::class);
 });
@@ -196,6 +228,9 @@ function mintProvisionToken(array $claims = [], string|null $issuer = null, stri
         'name' => 'Acme Corp',
         'subdomain' => SUBDOMAIN_IDP_TENANT_PROVISION_ENDPOINT,
         'environment_key' => ENVIRONMENT_KEY_IDP_TENANT_PROVISION_ENDPOINT,
+        'owner_email' => 'owner@acme.test',
+        'owner_name' => 'Ama Owusu',
+        'owner_sub' => 'iam-user-7',
     ], $claims);
 
     foreach ($claims as $claim => $value) {

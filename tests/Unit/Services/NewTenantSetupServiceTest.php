@@ -335,3 +335,69 @@ test('create tenant creates subdomain domain', function () {
     $expectedDomain = 'mycompany.' . parse_url(config()->string('app.url'), PHP_URL_HOST);
     $this->assertDatabaseHas('domains', ['domain' => $expectedDomain], 'pgsql');
 });
+
+test('handle makes the iam tenant owner the first administrator as an sso user', function () {
+    clearTenantState();
+
+    app(NewTenantSetupService::class)->handle($this->tenant, 'owner@newco.test', 'secret123', 'Ama Serwaa Owusu', 'iam-user-7');
+
+    $adminUser = User::where('email', 'owner@newco.test')->firstOrFail();
+    expect($adminUser->first_name)->toBe('Ama');
+    expect($adminUser->last_name)->toBe('Serwaa Owusu');
+    expect($adminUser->oidc_sub)->toBe('iam-user-7');
+    expect((bool) $adminUser->is_oidc_user)->toBeTrue();
+    expect($adminUser->hasRole(config()->string('roles.system_admin_name')))->toBeTrue();
+});
+
+test('handle without owner details creates a local admin user', function () {
+    clearTenantState();
+
+    app(NewTenantSetupService::class)->handle($this->tenant, 'admin@newco.test', 'secret123');
+
+    $adminUser = User::where('email', 'admin@newco.test')->firstOrFail();
+    expect($adminUser->first_name)->toBe('Admin');
+    expect($adminUser->last_name)->toBe('User');
+    expect($adminUser->oidc_sub)->toBeNull();
+    expect((bool) $adminUser->is_oidc_user)->toBeFalse();
+});
+
+test('create tenant passes the owner to handle and stamps the tenant provisioned', function () {
+    Event::fake();
+
+    $service = Mockery::mock(NewTenantSetupService::class)->makePartial();
+    $service->shouldReceive('handle')
+        ->once()
+        ->withArgs(static fn(Tenant $tenant, string $email, string $password, string|null $name, string|null $sub): bool => $email === 'owner@owned.test'
+            && $name === 'Ama Owusu'
+            && $sub === 'iam-user-7')
+        ->andReturn(null);
+
+    $tenant = $service->createTenant('owned-co', 'Owned Co', 'owner@owned.test', 'secret', 'iam-tenant-9', adminName: 'Ama Owusu', adminOidcSub: 'iam-user-7');
+
+    expect($tenant->isProvisioned())->toBeTrue();
+    expect(Tenant::findOrFail('owned-co')->isProvisioned())->toBeTrue();
+});
+
+test('create tenant discards the tenant it inserted when setup fails', function () {
+    Event::fake();
+
+    $service = Mockery::mock(NewTenantSetupService::class)->makePartial();
+    $service->shouldReceive('handle')->once()->andThrow(new RuntimeException('seeding failed'));
+
+    expect(fn() => $service->createTenant('broken-co', 'Broken Co', 'owner@broken.test', 'secret', 'iam-tenant-10'))
+        ->toThrow(RuntimeException::class, 'seeding failed');
+
+    $this->assertDatabaseMissing('tenants', ['id' => 'broken-co'], 'pgsql');
+    $this->assertDatabaseMissing('domains', ['tenant_id' => 'broken-co'], 'pgsql');
+});
+
+test('discard tenant refuses a provisioned tenant', function () {
+    $tenant = new Tenant(['id' => 'live-co', 'name' => 'Live Co']);
+    $tenant->forceFill(['provisioned_at' => now()]);
+    $tenant->saveQuietly();
+
+    expect(fn() => app(NewTenantSetupService::class)->discardTenant($tenant))
+        ->toThrow(LogicException::class);
+
+    $this->assertDatabaseHas('tenants', ['id' => 'live-co'], 'pgsql');
+});

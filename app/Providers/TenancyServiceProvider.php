@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\NewTenantSetupService;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
@@ -45,7 +46,14 @@ class TenancyServiceProvider extends ServiceProvider
             Events\DeletingDomain::class => [],
             Events\DomainDeleted::class => [],
 
-            Events\DatabaseCreated::class => [],
+            Events\DatabaseCreated::class => [
+                // Lets NewTenantSetupService::discardTenant() tell a database this
+                // tenant created apart from one that already existed under its name.
+                static function (Events\DatabaseCreated $event): void {
+                    $event->tenant->setInternal(NewTenantSetupService::DATABASE_CREATED_INTERNAL_KEY, true);
+                    $event->tenant->save();
+                },
+            ],
             Events\DatabaseMigrated::class => [],
             Events\DatabaseSeeded::class => [],
             Events\DatabaseRolledBack::class => [],
