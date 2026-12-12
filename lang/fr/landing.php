@@ -31,6 +31,14 @@ return [
         'see_how_it_works' => 'Voir le fonctionnement',
         'watch_film' => 'Voir la vidéo',
         'call_prompt' => 'Vous préférez en parler ? Appelez ou écrivez sur WhatsApp au',
+        'flow_label' => 'Le parcours d’une avance',
+        'flow' => [
+            'request' => 'Demande',
+            'approve' => 'Approbation',
+            'disburse' => 'Paiement',
+            'retire' => 'Justification',
+            'report' => 'Rapports',
+        ],
         'shot_alt' => 'Le tableau de bord de Flow Ledger : approbations en attente, décaissements en attente, montants décaissés sur 30 jours, avances en retard et une succursale sous son seuil de caisse',
         'shot_caption' => "Le tableau de bord d'une organisation de démonstration.",
     ],
@@ -70,6 +78,7 @@ return [
     ],
 
     'steps' => [
+        'tabs_label' => 'Les cinq étapes',
         'heading' => 'De la demande à la justification, au même endroit.',
         'lede' => "Les cinq étapes que votre équipe financière suit déjà, avec un système qui garde la trace. Les écrans ci-dessous proviennent d'une organisation de démonstration.",
         'request' => [

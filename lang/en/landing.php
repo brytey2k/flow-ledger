@@ -31,6 +31,14 @@ return [
         'see_how_it_works' => 'See how it works',
         'watch_film' => 'Watch the video',
         'call_prompt' => 'Prefer to talk? Call or WhatsApp',
+        'flow_label' => 'The life of an advance',
+        'flow' => [
+            'request' => 'Request',
+            'approve' => 'Approve',
+            'disburse' => 'Pay out',
+            'retire' => 'Retire',
+            'report' => 'Report',
+        ],
         'shot_alt' => 'The Flow Ledger dashboard: pending approvals, pending payouts, money disbursed in the last 30 days, overdue advances and a branch below its cash threshold',
         'shot_caption' => 'The dashboard of a demonstration organisation.',
     ],
@@ -70,6 +78,7 @@ return [
     ],
 
     'steps' => [
+        'tabs_label' => 'The five steps',
         'heading' => 'From request to retirement, in one place.',
         'lede' => 'The five steps your finance team already follows, with the system keeping the record. The screens below are from a demonstration organisation.',
         'request' => [
