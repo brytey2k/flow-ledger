@@ -2,13 +2,13 @@ import { router } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { buttonClasses } from '@/components/ui/Button';
 import { useTranslation } from '@/lib/i18n';
-import { type SessionTimeout as Clock, startSessionTimeout, xsrfTokenFrom } from '@/lib/session-timeout';
+import { browserStorage, type SessionTimeout as Clock, RENEWED_AT_KEY, startSessionTimeout, xsrfTokenFrom } from '@/lib/session-timeout';
 import type { Shell } from '@/types/inertia';
 
 /**
  * Warns before the session runs out: "Stay signed in" keeps the session alive, and when the countdown ends the user
- * is signed out. Every visit to the server renews the session, so each page change starts the clock again (see
- * startSessionTimeout).
+ * is signed out. Every visit to the server renews the session, so each page change, in this tab or another, starts the
+ * clock again (see startSessionTimeout).
  */
 export function SessionTimeout({ session }: { session: Shell['session'] }) {
     const { t } = useTranslation();
@@ -21,7 +21,46 @@ export function SessionTimeout({ session }: { session: Shell['session'] }) {
             { lifetimeSeconds, warnSeconds, keepAliveUrl, loginUrl, logoutUrl },
             {
                 onRemainingChange: setRemaining,
-                onVisit: (callback) => router.on('success', callback),
+                onVisit: (callback) => {
+                    // When each pending request started: the session counts from there, not from a slow answer.
+                    const pending: number[] = [];
+                    const stopStart = router.on('start', () => {
+                        pending.push(Date.now());
+                    });
+                    const stopSuccess = router.on('success', () => callback(pending[0] ?? Date.now()));
+                    const stopFinish = router.on('finish', () => {
+                        pending.shift();
+                    });
+
+                    return () => {
+                        stopStart();
+                        stopSuccess();
+                        stopFinish();
+                    };
+                },
+                onOtherTabRenewal: (callback) => {
+                    const listener = (event: StorageEvent) => {
+                        if (event.key === RENEWED_AT_KEY && event.newValue !== null) {
+                            callback(Number(event.newValue));
+                        }
+                    };
+                    window.addEventListener('storage', listener);
+
+                    return () => window.removeEventListener('storage', listener);
+                },
+                onVisible: (callback) => {
+                    const listener = () => {
+                        if (document.visibilityState === 'visible') {
+                            callback();
+                        }
+                    };
+                    document.addEventListener('visibilitychange', listener);
+
+                    return () => document.removeEventListener('visibilitychange', listener);
+                },
+                storage: browserStorage(),
+                now: () => Date.now(),
+                pageRequestedAt: Math.round(performance.timeOrigin),
                 fetch: (input, init) => window.fetch(input, init),
                 navigate: (url) => window.location.assign(url),
                 xsrfToken: () => xsrfTokenFrom(document.cookie),
