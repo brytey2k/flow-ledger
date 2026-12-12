@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -18,7 +19,7 @@ class IdpTenantProvisionReporterService
 
     public function __construct(private readonly SsoClientService $ssoClient) {}
 
-    public function report(string $idpTenantId, string $environmentKey, string $status): void
+    public function report(string $idpTenantId, string $environmentKey, string $status, string|null $error = null): void
     {
         $token = $this->getClientCredentialsToken();
 
@@ -29,12 +30,13 @@ class IdpTenantProvisionReporterService
             ->retry(2, 200, throw: false)
             ->post(
                 rtrim(config()->string('sso.idp_internal_url'), '/') . '/api/m2m/tenants/provisioned',
-                [
+                array_filter([
                     'product_slug' => config()->string('sso.product_slug'),
                     'idp_tenant_id' => $idpTenantId,
                     'environment_key' => $environmentKey,
                     'status' => $status,
-                ],
+                    'error' => $error !== null ? Str::limit($error, 250) : null,
+                ], static fn(string|null $value): bool => $value !== null),
             );
 
         if ($response->failed()) {

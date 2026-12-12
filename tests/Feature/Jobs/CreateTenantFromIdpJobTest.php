@@ -17,17 +17,12 @@ const ENVIRONMENT_KEY_CREATE_TENANT_FROM_IDP_JOB = 'env-key-abc';
 beforeEach(function () {
     Queue::fake();
 });
-test('existing tenant by idp tenant id skips creation and reports already exists', function () {
-    $existing = new Tenant([
-        'id' => 'existing-' . Str::random(6),
-        'name' => 'Existing Tenant',
-        'is_suspended' => false,
-        'idp_tenant_id' => IDP_TENANT_ID_CREATE_TENANT_FROM_IDP_JOB,
-    ]);
-    $existing->saveQuietly();
+test('provisioned tenant of the idp tenant skips creation and reports already exists', function () {
+    existingIdpJobTenant('existing-' . Str::random(6), IDP_TENANT_ID_CREATE_TENANT_FROM_IDP_JOB, provisioned: true);
 
     $service = $this->mock(NewTenantSetupService::class);
     $service->shouldNotReceive('createTenant');
+    $service->shouldNotReceive('discardTenant');
 
     makeJob()->handle($this->app->make(TenantRepository::class), $service);
 
@@ -38,36 +33,49 @@ test('existing tenant by idp tenant id skips creation and reports already exists
             && $job->status === 'already_exists',
     );
 });
-test('existing tenant by subdomain skips creation and reports already exists', function () {
-    $existing = new Tenant([
-        'id' => SUBDOMAIN_CREATE_TENANT_FROM_IDP_JOB,
-        'name' => 'Existing Tenant',
-        'is_suspended' => false,
-    ]);
-    $existing->saveQuietly();
+test('subdomain held by another tenant skips creation and reports failed', function () {
+    existingIdpJobTenant(SUBDOMAIN_CREATE_TENANT_FROM_IDP_JOB, null, provisioned: true);
 
     $service = $this->mock(NewTenantSetupService::class);
     $service->shouldNotReceive('createTenant');
+    $service->shouldNotReceive('discardTenant');
 
     makeJob()->handle($this->app->make(TenantRepository::class), $service);
 
     Queue::assertPushed(
         ReportTenantProvisionedToIdpJob::class,
-        static fn(ReportTenantProvisionedToIdpJob $job): bool => $job->status === 'already_exists',
+        static fn(ReportTenantProvisionedToIdpJob $job): bool => $job->status === 'failed'
+            && $job->error === CreateTenantFromIdpJob::SUBDOMAIN_TAKEN_ERROR,
     );
 });
-test('creates tenant and reports created', function () {
-    $expectedEmail = 'admin@' . SUBDOMAIN_CREATE_TENANT_FROM_IDP_JOB . '.' . parse_url(config()->string('app.url'), PHP_URL_HOST);
+test('half-provisioned tenant of the idp tenant is discarded and created again', function () {
+    $leftover = existingIdpJobTenant(SUBDOMAIN_CREATE_TENANT_FROM_IDP_JOB, IDP_TENANT_ID_CREATE_TENANT_FROM_IDP_JOB, provisioned: false);
 
+    $service = $this->mock(NewTenantSetupService::class);
+    $service->shouldReceive('discardTenant')
+        ->once()
+        ->withArgs(static fn(Tenant $tenant): bool => $tenant->tenantId() === $leftover->tenantId());
+    $service->shouldReceive('createTenant')->once()->andReturn(new Tenant());
+
+    makeJob()->handle($this->app->make(TenantRepository::class), $service);
+
+    Queue::assertPushed(
+        ReportTenantProvisionedToIdpJob::class,
+        static fn(ReportTenantProvisionedToIdpJob $job): bool => $job->status === 'created',
+    );
+});
+test('creates tenant with the iam owner as first administrator and reports created', function () {
     $service = $this->mock(NewTenantSetupService::class);
     $service->shouldReceive('createTenant')
         ->once()
         ->withArgs(
-            static fn(string $subdomain, string $name, string $adminEmail, string $adminPassword, string|null $idpTenantId): bool => $subdomain === SUBDOMAIN_CREATE_TENANT_FROM_IDP_JOB
+            static fn(string $subdomain, string $name, string $adminEmail, string $adminPassword, string|null $idpTenantId, string|null $adminName, string|null $adminOidcSub): bool => $subdomain === SUBDOMAIN_CREATE_TENANT_FROM_IDP_JOB
                 && $name === 'Acme Corp'
-                && $adminEmail === $expectedEmail
+                && $adminEmail === 'owner@acme.test'
                 && strlen($adminPassword) === 32
-                && $idpTenantId === IDP_TENANT_ID_CREATE_TENANT_FROM_IDP_JOB,
+                && $idpTenantId === IDP_TENANT_ID_CREATE_TENANT_FROM_IDP_JOB
+                && $adminName === 'Ama Owusu'
+                && $adminOidcSub === 'iam-user-7',
         )
         ->andReturn(new Tenant());
 
@@ -80,6 +88,16 @@ test('creates tenant and reports created', function () {
             && $job->status === 'created',
     );
 });
+test('a permanently failed job reports the failure to the idp', function () {
+    makeJob()->failed(new RuntimeException('database server unreachable'));
+
+    Queue::assertPushed(
+        ReportTenantProvisionedToIdpJob::class,
+        static fn(ReportTenantProvisionedToIdpJob $job): bool => $job->idpTenantId === IDP_TENANT_ID_CREATE_TENANT_FROM_IDP_JOB
+            && $job->status === 'failed'
+            && $job->error === 'Creating the tenant failed: RuntimeException',
+    );
+});
 // ── Helpers ───────────────────────────────────────────────────────────────
 function makeJob(): CreateTenantFromIdpJob
 {
@@ -88,5 +106,17 @@ function makeJob(): CreateTenantFromIdpJob
         'Acme Corp',
         SUBDOMAIN_CREATE_TENANT_FROM_IDP_JOB,
         ENVIRONMENT_KEY_CREATE_TENANT_FROM_IDP_JOB,
+        'owner@acme.test',
+        'Ama Owusu',
+        'iam-user-7',
     );
+}
+
+function existingIdpJobTenant(string $id, string|null $idpTenantId, bool $provisioned): Tenant
+{
+    $tenant = new Tenant(['id' => $id, 'name' => 'Existing Tenant', 'is_suspended' => false, 'idp_tenant_id' => $idpTenantId]);
+    $tenant->forceFill(['provisioned_at' => $provisioned ? now() : null]);
+    $tenant->saveQuietly();
+
+    return $tenant;
 }

@@ -49,22 +49,41 @@ class IdpTenantProvisionController extends Controller
         $name = $claims['name'] ?? null;
         $subdomain = $claims['subdomain'] ?? null;
         $environmentKey = $claims['environment_key'] ?? null;
+        $ownerEmail = $claims['owner_email'] ?? null;
+        $ownerName = $claims['owner_name'] ?? null;
+        $ownerSub = $claims['owner_sub'] ?? null;
 
+        // The IAM tenant owner becomes the first administrator: without one
+        // nobody could run the new tenant, so a token without them is refused.
         if (! is_string($idpTenantId) || $idpTenantId === ''
             || ! is_string($name) || $name === ''
             || ! is_string($subdomain) || strlen($subdomain) > self::SUBDOMAIN_MAX_LENGTH
             || preg_match(self::SUBDOMAIN_PATTERN, $subdomain) !== 1
-            || ! is_string($environmentKey) || $environmentKey === '') {
+            || ! is_string($environmentKey) || $environmentKey === ''
+            || ! is_string($ownerEmail) || filter_var($ownerEmail, FILTER_VALIDATE_EMAIL) === false
+            || ! is_string($ownerName) || trim($ownerName) === ''
+            || ! is_string($ownerSub) || $ownerSub === '') {
             return response()->json(['message' => 'Provision token claims are missing or invalid.'], 422);
         }
 
-        if ($this->tenantRepository->findByIdpTenantId($idpTenantId) !== null || Tenant::find($subdomain) !== null) {
+        // Idempotency: a subdomain held by another tenant is reported as failed;
+        // a provisioned tenant of this IdP tenant is only re-confirmed. A
+        // half-provisioned tenant of this IdP tenant is retried by the job.
+        $existingTenants = $this->tenantRepository->findProvisioningConflicts($idpTenantId, $subdomain);
+
+        if ($existingTenants->contains(static fn(Tenant $tenant): bool => $tenant->getAttribute('idp_tenant_id') !== $idpTenantId)) {
+            ReportTenantProvisionedToIdpJob::dispatch($idpTenantId, $environmentKey, 'failed', CreateTenantFromIdpJob::SUBDOMAIN_TAKEN_ERROR);
+
+            return response()->json(['status' => 'accepted'], 202);
+        }
+
+        if ($existingTenants->contains(static fn(Tenant $tenant): bool => $tenant->isProvisioned())) {
             ReportTenantProvisionedToIdpJob::dispatch($idpTenantId, $environmentKey, 'already_exists');
 
             return response()->json(['status' => 'accepted'], 202);
         }
 
-        CreateTenantFromIdpJob::dispatch($idpTenantId, $name, $subdomain, $environmentKey);
+        CreateTenantFromIdpJob::dispatch($idpTenantId, $name, $subdomain, $environmentKey, $ownerEmail, trim($ownerName), $ownerSub);
 
         return response()->json(['status' => 'accepted'], 202);
     }

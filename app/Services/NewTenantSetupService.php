@@ -21,14 +21,20 @@ use App\Models\Tenant\User;
 use App\Models\Tenant\WorkflowStage;
 use App\Models\Tenant\WorkflowTemplate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use LogicException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Stancl\Tenancy\Contracts\TenantWithDatabase;
+use Throwable;
 
 class NewTenantSetupService
 {
+    /** Internal tenant key set when this tenant's own database was created (see TenancyServiceProvider). */
+    public const DATABASE_CREATED_INTERNAL_KEY = 'database_created';
+
     public function __construct(
         private readonly SettingsService $settingsService,
     ) {}
@@ -121,8 +127,26 @@ class NewTenantSetupService
 
     private const RETIREMENT_REMINDER_FREQUENCY_DAYS = 7;
 
-    public function handle(TenantWithDatabase $tenant, string $adminEmail, string $adminPassword): void
-    {
+    /**
+     * Seed a freshly migrated tenant and create its first administrator. When
+     * the administrator comes from the IdP (the IAM tenant owner), their name
+     * and OIDC subject are recorded so their first SSO sign-in lands on this
+     * account rather than a new, role-less one.
+     *
+     * @param TenantWithDatabase $tenant
+     * @param string $adminEmail
+     * @param string $adminPassword
+     * @param string|null|null $adminName
+     * @param string|null|null $adminOidcSub
+     */
+    public function handle(
+        TenantWithDatabase $tenant,
+        string $adminEmail,
+        #[\SensitiveParameter]
+        string $adminPassword,
+        string|null $adminName = null,
+        string|null $adminOidcSub = null,
+    ): void {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->createPermissions();
@@ -142,11 +166,15 @@ class NewTenantSetupService
         $this->createDefaultDepartmentsAndCostCodes();
         $this->createDefaultCashbook($branch, $currency);
 
+        $adminNameParts = explode(' ', trim((string) $adminName), 2);
+
         $adminUser = User::create([
-            'first_name' => 'Admin',
-            'last_name' => 'User',
+            'first_name' => $adminNameParts[0] !== '' ? $adminNameParts[0] : 'Admin',
+            'last_name' => $adminNameParts[1] ?? ($adminNameParts[0] !== '' ? $adminNameParts[0] : 'User'),
             'email' => $adminEmail,
             'password' => Hash::make($adminPassword),
+            'oidc_sub' => $adminOidcSub,
+            'is_oidc_user' => $adminOidcSub !== null,
             'branch_id' => $branch->id,
             'operational_branch_id' => $branch->id,
         ]);
@@ -340,16 +368,85 @@ class NewTenantSetupService
         }
     }
 
-    public function createTenant(string $subdomain, string $name, string $adminEmail, string $adminPassword, string|null $idpTenantId = null): Tenant
-    {
-        $tenant = Tenant::create(['id' => $subdomain, 'name' => $name, 'idp_tenant_id' => $idpTenantId]);
-        $tenant->domains()->create([
-            'domain' => $subdomain . '.' . parse_url(config()->string('app.url'), PHP_URL_HOST),
-            'is_primary' => true,
-        ]);
+    /**
+     * Create a tenant all or nothing: its database (created and migrated by the
+     * TenantCreated pipeline), domain and seed data, then stamp it provisioned.
+     * When any step fails, the tenant this call inserted is discarded.
+     *
+     * @param string $subdomain
+     * @param string $name
+     * @param string $adminEmail
+     * @param string $adminPassword
+     * @param string|null|null $idpTenantId
+     * @param string|null|null $adminName
+     * @param string|null|null $adminOidcSub
+     */
+    public function createTenant(
+        string $subdomain,
+        string $name,
+        string $adminEmail,
+        #[\SensitiveParameter]
+        string $adminPassword,
+        string|null $idpTenantId = null,
+        string|null $adminName = null,
+        string|null $adminOidcSub = null,
+    ): Tenant {
+        $tenant = new Tenant(['id' => $subdomain, 'name' => $name, 'idp_tenant_id' => $idpTenantId]);
 
-        $tenant->run(fn() => $this->handle($tenant, $adminEmail, $adminPassword));
+        try {
+            $tenant->save();
+            $tenant->domains()->create([
+                'domain' => $subdomain . '.' . parse_url(config()->string('app.url'), PHP_URL_HOST),
+                'is_primary' => true,
+            ]);
+
+            $tenant->run(fn() => $this->handle($tenant, $adminEmail, $adminPassword, $adminName, $adminOidcSub));
+
+            $tenant->forceFill(['provisioned_at' => now()])->save();
+        } catch (Throwable $exception) {
+            // Only a tenant this call inserted: when the insert itself failed
+            // (e.g. the subdomain is taken) the existing row is someone else's.
+            if ($tenant->exists) {
+                try {
+                    $this->discardTenant($tenant);
+                } catch (Throwable $cleanupException) {
+                    // The original failure is the one to surface; a retry discards the leftover.
+                    report($cleanupException);
+                }
+            }
+
+            throw $exception;
+        }
 
         return $tenant;
+    }
+
+    /**
+     * Remove a tenant that never finished provisioning: its row, its domains
+     * and, when this tenant created it, its database. A database that already
+     * existed under the same name is never dropped; it is left for an operator.
+     * A provisioned tenant is never discarded.
+     *
+     * @param Tenant $tenant
+     */
+    public function discardTenant(Tenant $tenant): void
+    {
+        if ($tenant->isProvisioned()) {
+            throw new LogicException(sprintf('Tenant "%s" is provisioned and cannot be discarded.', $tenant->tenantId()));
+        }
+
+        $database = $tenant->database();
+        $databaseName = $database->getName();
+
+        if ($tenant->getInternal(self::DATABASE_CREATED_INTERNAL_KEY) === true
+            && $databaseName !== null
+            && $database->manager()->databaseExists($databaseName)) {
+            $database->manager()->deleteDatabase($tenant);
+        }
+
+        Log::info('Discarded unprovisioned tenant', ['tenant' => $tenant->tenantId()]);
+
+        $tenant->domains()->delete();
+        $tenant->delete();
     }
 }

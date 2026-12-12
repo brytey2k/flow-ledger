@@ -83,3 +83,22 @@ test('report reuses cached token on subsequent calls', function () {
 
     Http::assertSentCount(3);
 });
+test('report sends the error with a failed status and omits it otherwise', function () {
+    Http::fake([
+        'https://idp.test/oauth/token' => Http::response(['access_token' => 'test-m2m-token', 'expires_in' => 3600]),
+        'https://idp.test/api/m2m/tenants/provisioned' => Http::response(['status' => 'ok']),
+    ]);
+
+    $service = $this->app->make(IdpTenantProvisionReporterService::class);
+    $service->report('iam-tenant-42', 'env-key-abc', 'failed', 'Creating the tenant failed: QueryException');
+    $service->report('iam-tenant-43', 'env-key-abc', 'created');
+
+    Http::assertSent(static fn(ClientRequest $request): bool => $request->url() === 'https://idp.test/api/m2m/tenants/provisioned'
+        && $request['idp_tenant_id'] === 'iam-tenant-42'
+        && $request['status'] === 'failed'
+        && $request['error'] === 'Creating the tenant failed: QueryException');
+
+    Http::assertSent(static fn(ClientRequest $request): bool => $request->url() === 'https://idp.test/api/m2m/tenants/provisioned'
+        && $request['idp_tenant_id'] === 'iam-tenant-43'
+        && ! array_key_exists('error', $request->data()));
+});
