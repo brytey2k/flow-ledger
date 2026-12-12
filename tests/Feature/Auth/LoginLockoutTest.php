@@ -90,10 +90,25 @@ test('the keep-alive endpoint needs a signed in user and returns no content', fu
     $this->actingAs($this->user)->get(route('session.keep-alive'))->assertNoContent();
 });
 test('authenticated pages include the session timeout warning', function () {
+    config(['session.lifetime' => 30]);
+
     $this->actingAs($this->user)->get(route('dashboard'))
         ->assertInertia(fn(Assert $page) => $page
-            ->where('shell.session.keepAliveUrl', route('session.keep-alive'))
-            ->where('shell.session.lifetimeSeconds', max(60, config()->integer('session.lifetime') * 60)));
+            ->where('shell.session', [
+                'lifetimeSeconds' => 1800,
+                'warnSeconds' => 120,
+                'keepAliveUrl' => route('session.keep-alive'),
+                'loginUrl' => route('login'),
+                'logoutUrl' => route('logout'),
+            ]));
+});
+test('a short session lifetime warns at half of it, and never below one minute', function () {
+    config(['session.lifetime' => 0]);
+
+    $this->actingAs($this->user)->get(route('dashboard'))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('shell.session.lifetimeSeconds', 60)
+            ->where('shell.session.warnSeconds', 30));
 });
 test('a successful password reset lifts the lockout', function () {
     $user = User::factory()->create(['password' => Hash::make('Correct-Password-1!')]);
