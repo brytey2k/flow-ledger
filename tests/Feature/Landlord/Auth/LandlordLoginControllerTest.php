@@ -101,3 +101,18 @@ test('landlord keep-alive endpoint returns no content for a signed in landlord u
     $this->get(route('landlord.session.keep-alive'))->assertRedirect(route('landlord.login'));
     $this->actingAs($user, 'landlord')->get(route('landlord.session.keep-alive'))->assertNoContent();
 });
+test('signed in landlord pages include the session timeout warning with the landlord urls', function () {
+    config(['session.lifetime' => 30]);
+    $user = User::factory()->create();
+
+    $this->actingAs($user, 'landlord')->get(route('landlord.tenants.index'))
+        ->assertInertia(fn(Assert $page) => $page
+            ->where('shell.area', 'landlord')
+            ->where('shell.session', [
+                'lifetimeSeconds' => 1800,
+                'warnSeconds' => 120,
+                'keepAliveUrl' => route('landlord.session.keep-alive'),
+                'loginUrl' => route('landlord.login'),
+                'logoutUrl' => route('landlord.logout'),
+            ]));
+});
