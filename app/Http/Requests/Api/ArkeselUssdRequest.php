@@ -13,12 +13,15 @@ use Override;
 /** One step of a USSD session, as Arkesel sends it: https://developers.arkesel.com/#/api-reference */
 class ArkeselUssdRequest extends FormRequest
 {
-    /** The account id Arkesel sends must be the one saved with the code. It catches mix-ups; it isn't a secret. */
+    /**
+     * The account id Arkesel sends must be the one saved with the code, if one is. It catches mix-ups; it isn't a
+     * secret. Arkesel's simulator makes up a new one for each session, so a code under test has none saved.
+     */
     public function authorize(): bool
     {
         $expected = $this->channel()->provider_user_id;
 
-        return $expected !== null && $this->input('userID') === $expected;
+        return $expected === null || $this->input('userID') === $expected;
     }
 
     /** @return array<string, array<int, string>> */

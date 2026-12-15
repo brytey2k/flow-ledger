@@ -53,7 +53,7 @@ return [
         'service_code' => 'Code',
         'service_code_hint' => 'What people dial, such as *928*624#. Leave it empty until Arkesel gives you one.',
         'provider_user_id' => 'Arkesel user ID',
-        'provider_user_id_hint' => 'The userID Arkesel sends with every request. Requests with another one are refused.',
+        'provider_user_id_hint' => 'Arkesel gives you this when you subscribe. Requests with another one are refused. Leave it empty while you test with Arkesel\'s simulator.',
         'allowed_ips' => 'Allowed IP addresses',
         'allowed_ips_hint' => 'One per line. Ranges such as 203.0.113.0/24 work too.',
         'any_ip_own' => 'With no addresses listed, requests are accepted from anywhere. Add Arkesel\'s addresses if you have them.',

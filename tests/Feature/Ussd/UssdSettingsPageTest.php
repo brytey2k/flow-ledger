@@ -61,7 +61,7 @@ test('a code is completed and turned on', function () {
     $code = UssdChannel::factory()->inactive()->create(['tenant_id' => $this->tenant->id, 'service_code' => null]);
 
     $this->put(route('ussd-settings.codes.update', $code), ['name' => 'Main code', 'is_active' => true])
-        ->assertSessionHasErrors(['service_code', 'provider_user_id']);
+        ->assertSessionHasErrors('service_code');
     $this->put(route('ussd-settings.codes.update', $code), codeDetails(['is_active' => true]))->assertSessionHasNoErrors();
 
     expect($code->refresh()->only('service_code', 'provider_user_id', 'allowed_ips', 'is_active'))->toBe([

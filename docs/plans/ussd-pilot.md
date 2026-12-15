@@ -1,7 +1,6 @@
 # USSD pilot: plan
 
-Status: **steps 1 to 5 built, 2026-12-15** (not deployed), except the full run in Arkesel's simulator, which needs its
-app and ngrok. Step 6 isn't started. Put Arkesel's addresses in `ARKESEL_USSD_IPS` once it confirms them. Decisions are
+Status: **steps 1 to 5 built, 2026-12-15** (not deployed), and run through Arkesel's simulator the same day. Step 6 isn't started. Put Arkesel's addresses in `ARKESEL_USSD_IPS` once it confirms them. Decisions are
 at the end.
 Checked against `main` at `659287d`.
 
@@ -127,7 +126,7 @@ not unique; `(provider, service_code)` and `token_hash` are.
 | `tenant_id` | The tenant that owns the code. Null means a shared code |
 | `provider` | `arkesel` for now (an enum) |
 | `service_code` | What people dial, such as `*928*624#`. For display |
-| `provider_user_id` | The `userID` Arkesel gives the tenant; must match on every request |
+| `provider_user_id` | The `userID` Arkesel gives the tenant; must match on every request. Empty accepts any, for testing in Arkesel's simulator |
 | `token_hash` | Hash of the secret token in the callback URL |
 | `allowed_ips` | The IP addresses and ranges (IPv4 or IPv6) this code's requests may come from |
 | `name` | A label to tell codes apart, such as "Main code" |
@@ -291,7 +290,7 @@ JSON, by `POST`:
 | Request field | Example | How we use it |
 |---|---|---|
 | `sessionID` | `2005506191900168` | The same for the whole session |
-| `userID` | `USSD_DOCUMENTATION` | Must match the channel |
+| `userID` | `USSD_DOCUMENTATION` | Must match the channel's, if it has one |
 | `newSession` | `true` | Starts a session |
 | `msisdn` | `233271231234` | No `+`, so add it before the lookup |
 | `userData` | `*928*1#`, then `1` | The dialled code first. The examples then show only the newest entry |
@@ -310,20 +309,23 @@ Arkesel. It sets up a test code, `*000#`, with a new callback URL on each run, a
 
 ### Testing with Arkesel's simulator
 
-Arkesel has a USSD Simulator app for Android, where you add a callback URL and dial. Before the feature goes live, every
-menu is run through it.
+Arkesel's web console has a simulator: **USSD -> Test My Service**. It calls from Arkesel's servers, which need a public
+HTTPS address for the local copy:
 
-- **Get the app first.** On 2026-12-15 the Play Store link in Arkesel's docs returned "not found", including for Ghana,
-  and so did Arkesel's guide to using it. App listings say it was last updated in April 2022. Ask Arkesel for it, and
-  don't install it from an APK site. If it can't be had, use `ussd:simulate` and the real dial below.
-- It needs a public HTTPS address, so we use **ngrok** to a local copy:
-  - with demo data only, since the tunnel exposes the whole local app while it's open;
-  - passing the local central domain as the host header, or Flock won't know which site to serve;
-  - using the ngrok address in place of the local one in the callback URL. The token stays the same;
-  - with `127.0.0.1` in the local `TRUSTED_PROXIES`, so the IP check sees the caller and not ngrok.
-- Its requests probably come from the phone, not Arkesel's servers, so give it a test code of its own with no IP list.
-  Turn that code off afterwards.
-- Save the first request it sends as a test fixture (ngrok's local inspector shows it). That shows which format it really uses, and what `userID` it sends.
+- Use demo data only. Use a tunnel such as `flock share` or ngrok, with a filter in front that lets through only
+  `POST /api/ussd/arkesel/{token}`. Otherwise the whole local app is public while it's open.
+- Give it a test code of its own with an empty Arkesel user ID and IP list, and turn it off afterwards.
+- Put the tunnel's address in place of the local one in the callback URL. The token stays the same.
+
+**What the run on 2026-12-15 showed:**
+
+- The request is exactly what the API reference describes: JSON, with `newSession` as a true boolean.
+- `userData` holds only the newest entry.
+- With no subscription linked, the simulator makes up a new `userID` for each session. The reference says a live
+  code's is created when subscribing, so it should be fixed. Check that on the first real dial.
+- Its requests came from `66.94.111.151`. Live ones may come from elsewhere, so ask Arkesel before relying on it.
+- Requesting an advance (with an amount over the maximum first), My requests, My retirements, a wrong PIN and an
+  unknown number all worked. Our replies took under 0.4 seconds.
 
 **It can't prove everything.** It skips the phone networks and Arkesel's live service, so it won't show real timeouts,
 message limits, repeated calls or which IP addresses Arkesel uses. One real dial on a live code is still needed before
@@ -335,7 +337,7 @@ Arkesel signs its SMS and voice callbacks, but its docs say USSD signing
 [isn't available yet](https://developers.arkesel.com/#/webhook-signature-verification). So:
 
 - the callback URL contains a long random token, unique to the channel. Only its hash is stored;
-- the `userID` must match the channel. This catches mistakes, but it isn't a secret;
+- the `userID` must match the channel's, if one is saved. This catches mistakes, but it isn't a secret;
 - HTTPS only, and the token is kept out of nginx's access log, Laravel's logs and Sentry. Production
   nginx needs its own `location` for `/api/ussd/`. Its config isn't in this repository, which has only the Docker one;
 - calls are rate-limited per channel and per phone number;
@@ -448,7 +450,7 @@ three use.
 | 2 | `ussd_channels`, `phone_accounts`, `ussd_session_logs`, both feature flags, account page, activation | 1 |
 | 3 | Arkesel endpoint, simulator, sessions, organisation menu, PIN and lockout | 2 |
 | 4 | My requests, my retirements, then request an advance | 3 |
-| 5 | Tenant USSD settings page with the maximum amount, sys-admin shared codes page, usage, and a full run in Arkesel's simulator | 4, the simulator app |
+| 5 | Tenant USSD settings page with the maximum amount, sys-admin shared codes page, usage, and a full run in Arkesel's simulator | 4 |
 | 6 | Security review, user guide, a real dial on a live code, pilot with the first tenant to volunteer | all |
 
 Steps 1 to 4 need nothing from Arkesel. Its answers to the questions below are useful but don't hold up the build.
@@ -460,7 +462,7 @@ code. It isn't the same as a Flow Ledger shared code.
 
 ### Ask Arkesel
 
-1. Is the API reference or the product page right about the request format? Where can we get the simulator app?
+1. Is `66.94.111.151`, which the simulator calls from, also used for live sessions? Is a live code's `userID` always the same?
 2. How long does a session last, how quickly must we reply, and how long can a message be?
 3. Are failed or slow calls sent again?
 4. **What fixed IP addresses do USSD requests come from, and how are changes announced?** Is any key sent with the request? The reference lists `api_key` under
@@ -529,4 +531,4 @@ Pest, mostly feature tests through the simulator:
 11. Each USSD code has its own list of allowed IP addresses, stored with it.
 12. Build to Arkesel's API reference as it stands, and test with its simulator.
 
-Still open: getting the simulator app, and Arkesel's answers to the questions above.
+Still open: Arkesel's answers to the questions above.

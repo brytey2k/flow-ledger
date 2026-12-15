@@ -29,7 +29,7 @@ class UssdCodeRequest extends FormRequest
                 'regex:/^\*[0-9]+(\*[0-9]+)*#$/D',
                 Rule::unique(UssdChannel::class, 'service_code')->where('provider', UssdProvider::Arkesel->value)->ignore($this->route('code')),
             ],
-            'provider_user_id' => ['nullable', 'required_if_accepted:is_active', 'string', 'max:100'],
+            'provider_user_id' => ['nullable', 'string', 'max:100'],
             'allowed_ips' => ['nullable', 'string', 'max:2000', new IpAddressList()],
             'is_active' => ['sometimes', 'boolean'],
         ];
@@ -42,7 +42,6 @@ class UssdCodeRequest extends FormRequest
             'service_code.regex' => __('ussd.codes.bad_code'),
             'service_code.unique' => __('ussd.codes.code_taken'),
             'service_code.required_if_accepted' => __('ussd.codes.needed_to_turn_on'),
-            'provider_user_id.required_if_accepted' => __('ussd.codes.needed_to_turn_on'),
         ];
     }
 

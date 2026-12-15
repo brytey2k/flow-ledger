@@ -222,15 +222,26 @@ test('someone active in one organisation can activate another on a shared code, 
     dial('shared', '0')->assertJson(['message' => "Acme Ltd\nEnter your PIN"]);
 });
 
+test('a code with no user id saved takes any, as the simulator makes up one for each session', function () {
+    ussdCode('simulated', $this->tenant->id, ['provider_user_id' => null]);
+    ussdAccount($this);
+
+    // As Arkesel's simulator sent it on 2026-12-15, with the ids and number changed.
+    $request = ['sessionID' => '6fa7ea88-0b3a-4c55-8924-07669cf29900', 'userID' => 'LUAECBSAAA', 'newSession' => true, 'msisdn' => '233244123456', 'userData' => '*928*123#', 'network' => 'MTN'];
+
+    $this->postJson('/api/ussd/arkesel/simulated', $request)
+        ->assertOk()
+        ->assertJson(['sessionID' => $request['sessionID'], 'userID' => 'LUAECBSAAA', 'msisdn' => '233244123456', 'continueSession' => true]);
+    $this->postJson('/api/ussd/arkesel/simulated', [...$request, 'userID' => null])->assertUnprocessable();
+});
+
 test('requests that cannot be trusted are refused', function () {
     ussdCode('own', $this->tenant->id);
     ussdCode('off', $this->tenant->id, ['is_active' => false]);
-    ussdCode('unset', $this->tenant->id, ['provider_user_id' => null]);
 
     dial('unknown')->assertNotFound();
     dial('off')->assertNotFound();
     dial('own', '', ['userID' => 'SOMEONE_ELSE'])->assertForbidden();
-    dial('unset', '', ['userID' => null])->assertForbidden();
     expect(UssdSessionLog::query()->count())->toBe(0);
 });
 

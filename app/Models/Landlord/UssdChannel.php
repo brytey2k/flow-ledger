@@ -19,7 +19,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * @property string $name
  * @property UssdProvider $provider
  * @property string|null $service_code what people dial, such as *928*624#; null until the provider has given one
- * @property string|null $provider_user_id the id the provider sends with every request
+ * @property string|null $provider_user_id the id the provider must send with every request; null to accept any
  * @property string $token_hash
  * @property list<string> $allowed_ips empty allows every address
  * @property bool $is_active

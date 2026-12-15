@@ -53,7 +53,7 @@ return [
         'service_code' => 'Code',
         'service_code_hint' => 'Ce que l\'on compose, par exemple *928*624#. Laissez vide tant qu\'Arkesel ne vous en a pas donné.',
         'provider_user_id' => 'Identifiant Arkesel',
-        'provider_user_id_hint' => 'Le userID qu\'Arkesel envoie avec chaque requête. Les requêtes avec un autre identifiant sont refusées.',
+        'provider_user_id_hint' => 'Arkesel vous le donne à l\'abonnement. Les requêtes avec un autre identifiant sont refusées. Laissez vide pendant les essais avec le simulateur d\'Arkesel.',
         'allowed_ips' => 'Adresses IP autorisées',
         'allowed_ips_hint' => 'Une par ligne. Les plages comme 203.0.113.0/24 sont acceptées.',
         'any_ip_own' => 'Sans adresse dans la liste, les requêtes sont acceptées de partout. Ajoutez les adresses d\'Arkesel si vous les avez.',
