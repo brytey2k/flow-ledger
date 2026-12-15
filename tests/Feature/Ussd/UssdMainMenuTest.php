@@ -5,6 +5,7 @@ declare(strict_types=1);
 uses(Tests\TenantAppTestCase::class);
 
 use App\Enums\Tenant\PaymentRequestStatus;
+use App\Enums\Tenant\SettingKey;
 use App\Features\Ussd;
 use App\Models\Landlord\PhoneAccount;
 use App\Models\Landlord\UssdChannel;
@@ -13,6 +14,7 @@ use App\Models\Tenant\CostCode;
 use App\Models\Tenant\Currency;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\RetirementRequest;
+use App\Models\Tenant\Setting;
 use App\Models\Tenant\Staff;
 use App\Models\Tenant\WorkflowInstance;
 use App\Models\Tenant\WorkflowStage;
@@ -187,6 +189,24 @@ test('only amounts the web accepts are taken', function (string $amount, bool $i
     ['0.01', true], ['200.5', true], ['9999999999999.99', true],
     ['0.00', false], ['200.555', false], ['10000000000000', false], ['-5', false], ['1,000', false], ['1e3', false], ['abc', false],
 ]);
+
+test('an advance cannot be for more than the maximum amount', function () {
+    app(SettingsService::class)->setUssdMaximumAmount('500.00');
+    $asked = "Amount in GHS\nUp to GHS 500.00\n0. Back";
+
+    expect(answerMenu('1'))->toBe($asked)
+        ->and(answerMenu('1', '500'))->toBe("What is it for?\n0. Back")
+        ->and(answerMenu('1', '500.01'))->toBe("That is more than you can request by USSD.\n{$asked}");
+
+    foreach (['', '2580', '1', '500', 'Fuel'] as $text) {
+        callMenu($text);
+    }
+    // Lowered by hand: saving it clears the tenant's cache, where only the tests keep their USSD sessions.
+    Setting::query()->where('key', SettingKey::UssdMaximumAmount->value)->sole()->update(['value' => ['amount' => '499.99']]);
+    Cache::tags(['settings'])->forget('setting:' . SettingKey::UssdMaximumAmount->value);
+    expect(callMenu('1')->json('message'))->toStartWith('That is more than you can request by USSD.')
+        ->and(PaymentRequest::query()->where('staff_id', $this->staff->id)->exists())->toBeFalse();
+});
 
 test('a purpose is tidied, kept whole and shortened on screen', function () {
     $purpose = str_repeat('b', 255);

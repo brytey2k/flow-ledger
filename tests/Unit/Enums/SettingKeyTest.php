@@ -3,8 +3,8 @@
 declare(strict_types=1);
 use App\Enums\Tenant\SettingKey;
 
-test('cases returns twelve keys', function () {
-    expect(SettingKey::cases())->toHaveCount(12);
+test('cases returns thirteen keys', function () {
+    expect(SettingKey::cases())->toHaveCount(13);
 });
 test('logo light value', function () {
     expect(SettingKey::LogoLight->value)->toBe('logo');

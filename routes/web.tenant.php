@@ -53,6 +53,7 @@ use App\Http\Controllers\Web\Tenant\StaffImportController;
 use App\Http\Controllers\Web\Tenant\UserMfaController;
 use App\Http\Controllers\Web\Tenant\UsersController;
 use App\Http\Controllers\Web\Tenant\UssdAccountController;
+use App\Http\Controllers\Web\Tenant\UssdSettingsController;
 use App\Http\Controllers\Web\Tenant\WorkflowApprovalsController;
 use App\Http\Controllers\Web\Tenant\WorkflowDocumentRequestsController;
 use App\Http\Controllers\Web\Tenant\WorkflowParallelGroupsController;
@@ -866,6 +867,15 @@ Route::middleware([
             ->can(PermissionKey::ManageAccountingIntegration->value)
             ->middleware('throttle:10,1')
             ->name('ledger-postings.reconcile');
+
+        // USSD codes and settings
+        Route::middleware('can:' . PermissionKey::ManageUssd->value)->name('ussd-settings.')->group(static function (): void {
+            Route::get('/settings/ussd', [UssdSettingsController::class, 'edit'])->middleware('inertia')->name('edit');
+            Route::put('/settings/ussd', [UssdSettingsController::class, 'update'])->name('update');
+            Route::post('/settings/ussd/codes', [UssdSettingsController::class, 'storeCode'])->middleware('throttle:10,1')->name('codes.store');
+            Route::put('/settings/ussd/codes/{code}', [UssdSettingsController::class, 'updateCode'])->middleware('throttle:30,1')->name('codes.update');
+            Route::post('/settings/ussd/codes/{code}/url', [UssdSettingsController::class, 'replaceUrl'])->middleware('throttle:10,1')->name('codes.url');
+        });
 
         Route::get('/settings', [SettingsController::class, 'index'])
             ->can(PermissionKey::AccessSettings->value)

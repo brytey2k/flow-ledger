@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace App\Navigation;
 
 use App\Enums\Tenant\PermissionKey as P;
+use App\Models\Tenant;
 use App\Models\Tenant\User;
 use App\Services\AccountingIntegrationService;
+use App\Services\UssdChannelService;
 
 /**
- * The staff sidebar of a tenant: what a user sees is decided by their permissions, and the accounting links by
- * whether the accounting integration is offered. Drawn by React (the `shell.menu` shared prop).
+ * The staff sidebar of a tenant: what a user sees is decided by their permissions, and the accounting and USSD links by
+ * whether those are offered. Drawn by React (the `shell.menu` shared prop).
  */
 final readonly class TenantSidebarMenu
 {
     public function __construct(
         private MenuBuilder $menu,
         private AccountingIntegrationService $accountingIntegration,
+        private UssdChannelService $ussdChannels,
     ) {}
 
     /**
@@ -28,6 +31,8 @@ final readonly class TenantSidebarMenu
     {
         $can = static fn(P $permission): bool => $user->can($permission->value);
         $accountingOffered = $this->accountingIntegration->isOffered();
+        $tenant = tenant();
+        $ussdOffered = $tenant instanceof Tenant && $this->ussdChannels->isOffered($tenant);
         $m = $this->menu;
 
         return $m->menu([
@@ -72,6 +77,7 @@ final readonly class TenantSidebarMenu
                     $accountingOffered && $can(P::ManageAccountingIntegration),
                     activeOn: ['accounting-integration.*'],
                 ),
+                $m->link(__('navigation.ussd'), 'ussd-settings.edit', NavIcon::Phone, $ussdOffered && $can(P::ManageUssd)),
                 $m->link(__('navigation.settings'), 'settings.index', NavIcon::Settings, $can(P::AccessSettings)),
                 $m->link(__('navigation.workflows'), 'workflow-templates.index', NavIcon::ArrowsExchange, $can(P::AccessWorkflowTemplates)),
                 $m->link(__('navigation.activity_log'), 'activity-log.index', NavIcon::Clock, $can(P::AccessActivityLog)),

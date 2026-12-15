@@ -85,9 +85,15 @@ class UssdMainMenu
     private function askAmount(UssdSession $session, User $user, string $notice = ''): UssdReply
     {
         $session->step = UssdStep::AdvanceAmount;
-        $currency = (string) $user->staffProfile?->branch?->currency?->short_name;
+        $currency = $user->staffProfile?->branch?->currency?->short_name;
+        $maximum = $this->advances->maximumAmount();
 
-        return $this->ask($notice, $this->say($user, 'enter_amount', ['currency' => $currency]), $this->back($user));
+        return $this->ask(
+            $notice,
+            $this->say($user, 'enter_amount', ['currency' => (string) $currency]),
+            $maximum === null ? '' : $this->say($user, 'maximum_amount', ['amount' => $this->money($currency, $maximum)]),
+            $this->back($user),
+        );
     }
 
     private function takeAmount(UssdSession $session, User $user, string $text): UssdReply
@@ -99,6 +105,10 @@ class UssdMainMenu
         // The web's limits: from 0.01 to 9999999999999.99, with at most two decimal places.
         if (preg_match('/^\d{1,13}(\.\d{1,2})?$/D', $text) !== 1 || Money::of($text) === Money::ZERO) {
             return $this->askAmount($session, $user, $this->say($user, 'wrong_amount'));
+        }
+
+        if ($this->advances->isTooMuch(Money::of($text))) {
+            return $this->askAmount($session, $user, $this->say($user, 'too_much'));
         }
 
         $session->amount = Money::of($text);
@@ -163,6 +173,11 @@ class UssdMainMenu
 
         if ($problem !== null) {
             return UssdReply::end($this->say($user, "advance_problems.{$problem->value}"));
+        }
+
+        // The maximum may have been lowered since the amount was entered.
+        if ($this->advances->isTooMuch(Money::of($session->amount))) {
+            return $this->askAmount($session, $user, $this->say($user, 'too_much'));
         }
 
         $request = $this->advances->request($user, Money::of($session->amount), (string) $session->purpose, $session->id());

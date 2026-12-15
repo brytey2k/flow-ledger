@@ -16,6 +16,11 @@ return [
     |
     */
 
+    'arkesel' => [
+        // The addresses Arkesel's USSD requests come from, comma-separated: what a new code's list starts with.
+        'ussd_ips' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('ARKESEL_USSD_IPS', ''))))),
+    ],
+
     'mailgun' => [
         'domain' => env('MAILGUN_DOMAIN'),
         'secret' => env('MAILGUN_SECRET'),

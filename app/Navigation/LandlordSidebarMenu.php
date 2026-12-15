@@ -23,6 +23,7 @@ final readonly class LandlordSidebarMenu
                 $m->link(__('navigation.overview'), 'landlord.overview.index', NavIcon::HeartRateMonitor),
                 $m->link(__('navigation.tenants'), 'landlord.tenants.index', NavIcon::Briefcase),
                 $m->link(__('navigation.feature_flags'), 'landlord.feature-flags.index', NavIcon::ToggleRight),
+                $m->link(__('navigation.ussd_codes'), 'landlord.ussd-codes.index', NavIcon::Phone),
                 $m->link(__('navigation.permissions'), 'landlord.permissions.index', NavIcon::Lock),
             ]),
         ]);

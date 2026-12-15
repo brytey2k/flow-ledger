@@ -15,7 +15,7 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
  * @property int $id
  * @property int|null $landlord_user_id
  * @property string|null $landlord_user_email
- * @property string $tenant_id
+ * @property string|null $tenant_id null for something that belongs to no tenant
  * @property string $action
  * @property AuditLogStatus $status
  * @property array{statuses?: list<string>, from?: string|null, to?: string|null, keep_drafts?: bool}|null $filters

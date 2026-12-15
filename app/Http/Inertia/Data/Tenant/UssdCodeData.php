@@ -20,6 +20,6 @@ final class UssdCodeData extends Data
 
     public static function fromModel(UssdChannel $channel): self
     {
-        return new self(id: $channel->id, name: $channel->name, serviceCode: $channel->service_code);
+        return new self(id: $channel->id, name: $channel->name, serviceCode: (string) $channel->service_code);
     }
 }

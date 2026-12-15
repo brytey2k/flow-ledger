@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Enums\Tenant\SettingKey;
 use App\Models\Tenant\CostCode;
 use App\Repositories\SettingsRepository;
+use App\Support\Money;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -179,6 +180,24 @@ class SettingsService
         $this->repository->set(SettingKey::RequireTwoStep, ['required' => $required]);
 
         $this->logSettingChange(SettingKey::RequireTwoStep, $oldRequired, $required);
+    }
+
+    /** @return numeric-string|null the most one advance by USSD may be for, in the branch's own currency; null for no maximum */
+    public function getUssdMaximumAmount(): string|null
+    {
+        $amount = $this->repository->get(SettingKey::UssdMaximumAmount)['amount'] ?? null;
+
+        return is_string($amount) ? Money::of($amount) : null;
+    }
+
+    /** @param numeric-string|null $amount */
+    public function setUssdMaximumAmount(string|null $amount): void
+    {
+        $oldAmount = $this->getUssdMaximumAmount();
+
+        $this->repository->set(SettingKey::UssdMaximumAmount, ['amount' => $amount]);
+
+        $this->logSettingChange(SettingKey::UssdMaximumAmount, $oldAmount, $amount);
     }
 
     public function isRetirementSourceDocumentRequired(): bool

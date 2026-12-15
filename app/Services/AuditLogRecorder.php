@@ -16,14 +16,14 @@ class AuditLogRecorder
     /**
      * Runs a landlord action and records who ran it, with what parameters and with what outcome.
      *
-     * @param string $tenantId
+     * @param string|null $tenantId null for something that belongs to no tenant
      * @param string $action
      * @param array<string, mixed> $parameters
      * @param Closure(): array<string, int> $callback
      *
      * @return array<string, int>
      */
-    public function record(string $tenantId, string $action, array $parameters, Closure $callback): array
+    public function record(string|null $tenantId, string $action, array $parameters, Closure $callback): array
     {
         $user = Auth::guard('landlord')->user();
 

@@ -87,6 +87,9 @@ enum PermissionKey: string
     case ManageAccountingIntegration = 'manage accounting integration';
     case ViewLedgerPostings = 'view ledger postings';
 
+    // USSD codes and settings
+    case ManageUssd = 'manage ussd';
+
     // Currency Denominations
     case ManageCurrencyDenominations = 'manage currency denominations';
 
@@ -146,7 +149,8 @@ enum PermissionKey: string
             self::AccessReports => PermissionCategory::Reports,
 
             self::AccessSettings, self::AccessActivityLog,
-            self::ManageAccountingIntegration => PermissionCategory::SettingsAndActivity,
+            self::ManageAccountingIntegration,
+            self::ManageUssd => PermissionCategory::SettingsAndActivity,
         };
     }
 }

@@ -23,6 +23,7 @@ enum NavIcon: string
     case HeartRateMonitor = 'heart-rate-monitor';
     case LayoutGrid = 'layout-grid-filled';
     case Lock = 'lock-filled';
+    case Phone = 'phone-filled';
     case PlugConnected = 'plug-connected';
     case Settings = 'settings-filled';
     case ShieldCheck = 'shield-check-filled';

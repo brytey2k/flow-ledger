@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\IpUtils;
  * @property string|null $tenant_id the tenant that owns the code; null for a shared code
  * @property string $name
  * @property UssdProvider $provider
- * @property string $service_code what people dial, such as *928*624#
+ * @property string|null $service_code what people dial, such as *928*624#; null until the provider has given one
  * @property string|null $provider_user_id the id the provider sends with every request
  * @property string $token_hash
  * @property list<string> $allowed_ips empty allows every address

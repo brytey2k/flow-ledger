@@ -14,6 +14,7 @@ use App\Models\Tenant\User;
 use App\Models\Tenant\WorkflowTemplate;
 use App\Services\BranchScopeService;
 use App\Services\PaymentRequestService;
+use App\Services\SettingsService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -25,7 +26,22 @@ class UssdAdvanceService
     public function __construct(
         private readonly PaymentRequestService $requests,
         private readonly BranchScopeService $branchScope,
+        private readonly SettingsService $settings,
     ) {}
+
+    /** @return numeric-string|null the most one advance may be for, or null for no maximum */
+    public function maximumAmount(): string|null
+    {
+        return $this->settings->getUssdMaximumAmount();
+    }
+
+    /** @param numeric-string $amount */
+    public function isTooMuch(string $amount): bool
+    {
+        $maximum = $this->maximumAmount();
+
+        return $maximum !== null && bccomp($amount, $maximum, 2) === 1;
+    }
 
     /** What stops this person from requesting an advance, checked as the web checks it, or null if nothing does. */
     public function problem(User $user): UssdAdvanceProblem|null

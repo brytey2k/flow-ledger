@@ -33,7 +33,7 @@ class RunTenantDataToolJob implements ShouldQueue
     public function handle(TenantDataToolService $service): void
     {
         $auditLog = AuditLog::findOrFail($this->auditLogId);
-        $lock = Cache::lock(self::lockKey($auditLog->tenant_id), $this->timeout);
+        $lock = Cache::lock(self::lockKey((string) $auditLog->tenant_id), $this->timeout);
 
         if (! $lock->get()) {
             $auditLog->update([

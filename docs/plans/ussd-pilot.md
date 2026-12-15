@@ -1,7 +1,8 @@
 # USSD pilot: plan
 
-Status: **steps 1 to 4 built, 2026-12-15** (not deployed). Steps 5 and 6 aren't started. Until step 5, an advance
-by USSD has no maximum amount. Decisions are at the end.
+Status: **steps 1 to 5 built, 2026-12-15** (not deployed), except the full run in Arkesel's simulator, which needs its
+app and ngrok. Step 6 isn't started. Put Arkesel's addresses in `ARKESEL_USSD_IPS` once it confirms them. Decisions are
+at the end.
 Checked against `main` at `659287d`.
 
 ## The goal

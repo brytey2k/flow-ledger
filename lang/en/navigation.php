@@ -43,6 +43,8 @@ return [
 
     'overview' => 'Overview',
     'tenants' => 'Tenants',
+    'ussd' => 'USSD',
+    'ussd_codes' => 'USSD Codes',
     'feature_flags' => 'Feature Flags',
 
     'sections' => [

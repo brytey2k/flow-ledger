@@ -37,6 +37,8 @@ return [
     'apps_sign_in' => 'Se connecter',
     'overview' => 'Vue d’ensemble',
     'tenants' => 'Locataires',
+    'ussd' => 'USSD',
+    'ussd_codes' => 'Codes USSD',
     'feature_flags' => 'Fonctionnalités',
 
     'sections' => [

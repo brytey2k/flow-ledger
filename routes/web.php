@@ -26,6 +26,7 @@ use App\Http\Controllers\Web\Landlord\TenantsController;
 use App\Http\Controllers\Web\Landlord\TenantStorageController;
 use App\Http\Controllers\Web\Landlord\TenantUserAdminController;
 use App\Http\Controllers\Web\Landlord\UserGuideController;
+use App\Http\Controllers\Web\Landlord\UssdCodesController;
 use App\Support\UserGuide;
 use Illuminate\Support\Facades\Route;
 
@@ -130,6 +131,12 @@ foreach (config('tenancy.central_domains') as $domain) {
             Route::get('landlord/sys-admin/tenants/{tenant}/feature-flags', [TenantFeatureFlagsController::class, 'index'])->name('tenants.feature-flags.index')->middleware('inertia');
             Route::put('landlord/sys-admin/tenants/{tenant}/feature-flags', [TenantFeatureFlagsController::class, 'update'])->name('tenants.feature-flags.update');
             Route::post('landlord/sys-admin/feature-flags/bulk', [TenantFeatureFlagsController::class, 'bulkUpdate'])->name('feature-flags.bulk-update');
+
+            // Flow Ledger's own shared USSD codes
+            Route::get('landlord/sys-admin/ussd-codes', [UssdCodesController::class, 'index'])->name('ussd-codes.index')->middleware('inertia');
+            Route::post('landlord/sys-admin/ussd-codes', [UssdCodesController::class, 'store'])->name('ussd-codes.store')->middleware('throttle:10,1');
+            Route::put('landlord/sys-admin/ussd-codes/{code}', [UssdCodesController::class, 'update'])->name('ussd-codes.update')->middleware('throttle:30,1');
+            Route::post('landlord/sys-admin/ussd-codes/{code}/url', [UssdCodesController::class, 'replaceUrl'])->name('ussd-codes.url')->middleware('throttle:10,1');
 
             // Roles & Permissions
             Route::get('landlord/sys-admin/tenants/{tenant}/roles', [TenantRolesAndPermissionsController::class, 'roles'])
