@@ -218,3 +218,25 @@ test('template stores tenant-typed names as text and never as formulas', functio
 
     expect($formulaCells)->toBe([]);
 });
+
+test('import refuses a phone number without a country or with the wrong length', function () {
+    Department::factory()->create(['name' => 'Finance']);
+    Position::factory()->create(['name' => 'Manager']);
+
+    $file = makeSpreadsheetFileForStaffImportController([
+        ['first_name', 'last_name', 'email', 'phone_country', 'phone_number', 'department', 'position', 'branch', 'grant_login_access'],
+        ['No', 'Country', '', '', '0246227810', 'Finance', 'Manager', '', 'No'],
+        ['Too', 'Short', '', 'GH', '24622', 'Finance', 'Manager', '', 'No'],
+        ['No', 'Phone', '', '', '', 'Finance', 'Manager', '', 'No'],
+        ['Typed', 'Code', '', 'GH', '+233 24 622 7810', 'Finance', 'Manager', '', 'No'],
+    ]);
+
+    $this->actingAs($this->user)
+        ->post(route('staff.import.store'), ['file' => $file])
+        ->assertSessionHas('import_errors', [
+            __('staff.import_errors.phone_country_required', ['row' => 2]),
+            __('staff.import_errors.phone_number_invalid', ['row' => 3, 'number' => '24622']),
+        ]);
+
+    expect(Staff::orderBy('id')->pluck('phone', 'last_name')->all())->toBe(['Phone' => null, 'Code' => '+233246227810']);
+});

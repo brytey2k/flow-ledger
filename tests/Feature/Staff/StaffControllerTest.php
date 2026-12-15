@@ -481,3 +481,20 @@ test('update fails validation when user action is create but email missing', fun
 
     $response->assertSessionHasErrors('user_email');
 });
+
+test('store and update refuse an incomplete phone number', function () {
+    $staff = Staff::factory()->create(['phone' => '+233246227810']);
+    $data = [
+        'first_name' => 'Ama',
+        'last_name' => 'Mensah',
+        'phone_country' => 'GH',
+        'phone_number' => '24622',
+        'department_id' => $staff->department_id,
+        'position_id' => $staff->position_id,
+    ];
+
+    $this->actingAs($this->user)->post(route('staff.store'), $data)->assertSessionHasErrors('phone');
+    $this->actingAs($this->user)->put(route('staff.update', $staff), $data)->assertSessionHasErrors('phone');
+
+    expect($staff->fresh()->phone)->toBe('+233246227810');
+});

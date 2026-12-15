@@ -107,6 +107,21 @@ class StaffService
         });
     }
 
+    /** Corrects a badly stored number, or removes it, on behalf of a landlord admin. */
+    public function correctPhone(Staff $staff, string|null $phone, string $landlordActor): void
+    {
+        DB::transaction(function () use ($staff, $phone, $landlordActor): void {
+            $oldPhone = $staff->phone;
+            $staff->update(['phone' => $phone]);
+
+            activity()
+                ->performedOn($staff)
+                ->event('staff.phone_corrected')
+                ->withProperties(['name' => $staff->full_name, 'old_phone' => $oldPhone, 'new_phone' => $phone, 'by_landlord' => $landlordActor])
+                ->log('Staff phone number corrected by a system administrator');
+        });
+    }
+
     public function delete(Staff $staff, Model|null $actor = null): void
     {
         DB::transaction(function () use ($staff, $actor): void {

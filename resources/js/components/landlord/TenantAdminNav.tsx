@@ -5,15 +5,17 @@ import { index as dataTools } from '@/routes/landlord/tenants/data-tools';
 import { index as failedJobs } from '@/routes/landlord/tenants/failed-jobs';
 import { index as fixUps } from '@/routes/landlord/tenants/fix-ups';
 import { index as health } from '@/routes/landlord/tenants/health';
+import { index as phoneNumbers } from '@/routes/landlord/tenants/phone-numbers';
 import { index as storage } from '@/routes/landlord/tenants/storage';
 import { index as userAdmin } from '@/routes/landlord/tenants/user-admin';
 
-export type TenantAdminPage = 'health' | 'data_tools' | 'fix_ups' | 'failed_jobs' | 'storage' | 'user_admin' | 'announcements';
+export type TenantAdminPage = 'health' | 'data_tools' | 'fix_ups' | 'phone_numbers' | 'failed_jobs' | 'storage' | 'user_admin' | 'announcements';
 
 const PAGES: [TenantAdminPage, (tenant: string) => { url: string; method: 'get' }][] = [
     ['health', health],
     ['data_tools', dataTools],
     ['fix_ups', fixUps],
+    ['phone_numbers', phoneNumbers],
     ['failed_jobs', failedJobs],
     ['storage', storage],
     ['user_admin', userAdmin],

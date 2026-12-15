@@ -145,6 +145,7 @@ return [
     'string' => 'The :attribute field must be a string.',
     'timezone' => 'The :attribute field must be a valid timezone.',
     'unique' => 'The :attribute has already been taken.',
+    'phone_number' => 'Enter a complete phone number with its country code. A Ghana number has nine digits after +233.',
     'receipt_number_taken' => 'This receipt number has already been used in the system.',
     'branch_currency_locked' => 'This branch already has a cashbook, so its currency can no longer be changed.',
     'uploaded' => 'The :attribute failed to upload.',

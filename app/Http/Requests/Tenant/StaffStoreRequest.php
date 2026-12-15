@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Tenant;
 
 use App\DTOs\Tenant\CreateUserDto;
+use App\Rules\PhoneNumber;
 use App\Support\PhoneNumberFormatter;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -41,7 +42,7 @@ class StaffStoreRequest extends FormRequest
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:150', 'unique:staff,email'],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30', new PhoneNumber()],
             'phone_country' => ['nullable', 'string', Rule::in(array_keys(PhoneNumberFormatter::dialCodeMap()))],
             'phone_number' => ['nullable', 'string', 'max:20'],
             'department_id' => ['required', 'integer', 'exists:departments,id'],

@@ -163,6 +163,8 @@ return [
         'data_tool_queued' => 'Data tool queued. Progress is shown in the run history below.',
         'data_tool_blocked_by_accounting' => 'Data tool not run: this tenant posts its cash movements to Business, and deleting them here would leave their journals in the general ledger. Turn the accounting integration off first, or correct the movements one at a time.',
         'fix_up_not_found' => 'No record with that ID exists in this tenant.',
+        'phone_numbers_changed' => '{1} 1 phone number corrected.|[2,*] :count phone numbers corrected.',
+        'phone_numbers_skipped' => '{1} 1 number was not changed, because it was edited or removed after you opened this page.|[2,*] :count numbers were not changed, because they were edited or removed after you opened this page.',
         'failed_job_retried' => 'Failed job pushed back onto the queue.',
         'failed_job_discarded' => 'Failed job discarded.',
         'storage_cleaned' => ':count orphaned file(s) deleted.',

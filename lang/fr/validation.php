@@ -145,6 +145,7 @@ return [
     'string' => 'Le champ :attribute doit etre une chaine.',
     'timezone' => 'Le champ :attribute doit etre un fuseau horaire valide.',
     'unique' => 'Le champ :attribute a deja ete pris.',
+    'phone_number' => 'Saisissez un numéro de téléphone complet avec l’indicatif du pays. Un numéro ghanéen comporte neuf chiffres après +233.',
     'receipt_number_taken' => 'Ce numero de recu a deja ete utilise dans le systeme.',
     'branch_currency_locked' => 'Cette succursale a deja une caisse, sa devise ne peut donc plus etre modifiee.',
     'uploaded' => 'Le televersement du champ :attribute a echoue.',

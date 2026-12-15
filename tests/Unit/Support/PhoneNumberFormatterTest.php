@@ -150,3 +150,45 @@ test('assemble and split are inverse operations', function () {
     expect($country)->toBe('NG');
     expect($local)->toBe('8012345678');
 });
+
+test('assemble recognises a dial code typed into the number field', function (string|null $country, string $typed, string $stored) {
+    expect(PhoneNumberFormatter::assemble($country, $typed))->toBe($stored);
+})->with([
+    'with a plus and spaces' => ['GH', '+233 24 412 3456', '+233244123456'],
+    'with a bracketed zero' => ['GH', '+233 (0)24 412 3456', '+233244123456'],
+    'without a plus' => ['GH', '233244123456', '+233244123456'],
+    'without a plus, keeping the zero' => ['GH', '2330244123456', '+233244123456'],
+    'with 00' => ['GH', '00233244123456', '+233244123456'],
+    'another country, without a plus' => ['KE', '254722000000', '+254722000000'],
+    'a different country from the one chosen' => ['GH', '+44 7911 123456', '+447911123456'],
+    'no country chosen' => [null, '+233244123456', '+233244123456'],
+]);
+test('assemble keeps a local number that happens to start with the dial code', function () {
+    expect(PhoneNumberFormatter::assemble('GH', '0233123456'))->toBe('+233233123456');
+});
+test('is valid accepts complete numbers only', function (string $phone, bool $valid) {
+    expect(PhoneNumberFormatter::isValid($phone))->toBe($valid);
+})->with([
+    ['+233244123456', true],
+    ['+447911123456', true],
+    ['+23324412345', false],
+    ['+2332441234567', false],
+    ['+233044123456', false],
+    ['+233 24 412 3456', false],
+    ["+233244123456\n", false],
+    ['233244123456', false],
+    ['+4479', false],
+    ['+1234567890123456', false],
+    ['', false],
+]);
+test('without repeated dial code fixes only a code stored twice', function (string $phone, string|null $fixed) {
+    expect(PhoneNumberFormatter::withoutRepeatedDialCode($phone))->toBe($fixed);
+})->with([
+    ['+233233244123456', '+233244123456'],
+    ['+2332330244123456', '+233244123456'],
+    ['+254254722000000', '+254722000000'],
+    ['+233244123456', null],
+    ['+233233123456', null],
+    ['+23323324412345', null],
+    ['+494941123456', null],
+]);

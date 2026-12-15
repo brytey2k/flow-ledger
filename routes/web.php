@@ -20,6 +20,7 @@ use App\Http\Controllers\Web\Landlord\TenantFailedJobsController;
 use App\Http\Controllers\Web\Landlord\TenantFeatureFlagsController;
 use App\Http\Controllers\Web\Landlord\TenantFixUpsController;
 use App\Http\Controllers\Web\Landlord\TenantHealthController;
+use App\Http\Controllers\Web\Landlord\TenantPhoneNumbersController;
 use App\Http\Controllers\Web\Landlord\TenantRolesAndPermissionsController;
 use App\Http\Controllers\Web\Landlord\TenantsController;
 use App\Http\Controllers\Web\Landlord\TenantStorageController;
@@ -95,6 +96,9 @@ foreach (config('tenancy.central_domains') as $domain) {
 
             Route::get('landlord/sys-admin/tenants/{tenant}/fix-ups', [TenantFixUpsController::class, 'index'])->name('tenants.fix-ups.index')->middleware('inertia');
             Route::post('landlord/sys-admin/tenants/{tenant}/fix-ups/{fixUp}', [TenantFixUpsController::class, 'run'])->name('tenants.fix-ups.run')->middleware('throttle:10,1');
+
+            Route::get('landlord/sys-admin/tenants/{tenant}/phone-numbers', [TenantPhoneNumbersController::class, 'index'])->name('tenants.phone-numbers.index')->middleware('inertia');
+            Route::put('landlord/sys-admin/tenants/{tenant}/phone-numbers', [TenantPhoneNumbersController::class, 'update'])->name('tenants.phone-numbers.update')->middleware('throttle:10,1');
 
             Route::get('landlord/sys-admin/tenants/{tenant}/health', [TenantHealthController::class, 'index'])->name('tenants.health.index')->middleware('inertia');
 

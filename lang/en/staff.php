@@ -96,6 +96,8 @@ return [
         'branch_not_found' => 'Row :row: branch ":branch" was not found.',
         'branch_not_allowed' => 'Row :row: branch ":branch" is outside your branch scope.',
         'phone_country_invalid' => 'Row :row: phone country ":country" is invalid.',
+        'phone_country_required' => 'Row :row: the phone number needs a phone country.',
+        'phone_number_invalid' => 'Row :row: phone number ":number" is not complete. A Ghana number has nine digits after the country code.',
         'grant_login_access_invalid' => 'Row :row: grant_login_access must be Yes/No, true/false, or 1/0.',
         'row_failed' => 'Row :row failed: :error',
     ],

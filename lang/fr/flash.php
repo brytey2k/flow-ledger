@@ -162,6 +162,8 @@ return [
         'data_tool_queued' => "Outil de donnees mis en file d'attente. La progression est affichee dans l'historique ci-dessous.",
         'data_tool_blocked_by_accounting' => "Outil de donnees non execute : cette organisation enregistre ses mouvements de caisse dans Business, et les supprimer ici laisserait leurs ecritures dans le grand livre. Desactivez d'abord l'integration comptable, ou corrigez les mouvements un par un.",
         'fix_up_not_found' => 'Aucun enregistrement avec cet identifiant dans ce locataire.',
+        'phone_numbers_changed' => '{1} 1 numéro de téléphone corrigé.|[2,*] :count numéros de téléphone corrigés.',
+        'phone_numbers_skipped' => '{1} 1 numéro n’a pas été modifié, car il a été changé ou supprimé après l’ouverture de cette page.|[2,*] :count numéros n’ont pas été modifiés, car ils ont été changés ou supprimés après l’ouverture de cette page.',
         'failed_job_retried' => "Tache echouee remise en file d'attente.",
         'failed_job_discarded' => 'Tache echouee supprimee.',
         'storage_cleaned' => ':count fichier(s) orphelin(s) supprime(s).',

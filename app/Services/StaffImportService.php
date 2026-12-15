@@ -178,6 +178,20 @@ class StaffImportService
                 continue;
             }
 
+            if ($phoneNumber !== '' && $phoneCountry === '') {
+                $skipped++;
+                $errors[] = __('staff.import_errors.phone_country_required', ['row' => $rowNumber]);
+                continue;
+            }
+
+            $phone = PhoneNumberFormatter::assemble($phoneCountry, $phoneNumber);
+
+            if ($phoneNumber !== '' && ($phone === null || ! PhoneNumberFormatter::isValid($phone))) {
+                $skipped++;
+                $errors[] = __('staff.import_errors.phone_number_invalid', ['row' => $rowNumber, 'number' => $phoneNumber]);
+                continue;
+            }
+
             $grantLoginAccess = $this->parseGrantLoginAccess($grantLoginAccessRaw);
 
             if ($grantLoginAccess === null) {
@@ -211,8 +225,7 @@ class StaffImportService
                     $firstName,
                     $lastName,
                     $email,
-                    $phoneCountry,
-                    $phoneNumber,
+                    $phone,
                     $departmentId,
                     $positionId,
                     $branchId,
@@ -241,10 +254,7 @@ class StaffImportService
                         'first_name' => $firstName,
                         'last_name' => $lastName,
                         'email' => $email !== '' ? $email : null,
-                        'phone' => PhoneNumberFormatter::assemble(
-                            $phoneCountry !== '' ? $phoneCountry : null,
-                            $phoneNumber !== '' ? $phoneNumber : null,
-                        ),
+                        'phone' => $phone,
                         'department_id' => $departmentId,
                         'position_id' => $positionId,
                         'branch_id' => $branchId,

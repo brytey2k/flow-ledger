@@ -1286,7 +1286,7 @@ class DemoDataService
 
     private function phoneNumber(int $index): string
     {
-        return sprintf('+233 20 000 %04d', $index);
+        return sprintf('+23320000%04d', $index);
     }
 
     private function departmentId(string $name): int

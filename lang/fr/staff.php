@@ -89,6 +89,8 @@ return [
         'branch_not_found' => 'Ligne :row : la succursale ":branch" est introuvable.',
         'branch_not_allowed' => 'Ligne :row : la succursale ":branch" est hors de votre perimetre.',
         'phone_country_invalid' => 'Ligne :row : le pays telephone ":country" est invalide.',
+        'phone_country_required' => 'Ligne :row : le numéro de téléphone doit être accompagné de son pays.',
+        'phone_number_invalid' => 'Ligne :row : le numéro de téléphone ":number" est incomplet. Un numéro ghanéen comporte neuf chiffres après l’indicatif.',
         'grant_login_access_invalid' => 'Ligne :row : grant_login_access doit etre Yes/No, true/false ou 1/0.',
         'row_failed' => 'Ligne :row echec : :error',
     ],
