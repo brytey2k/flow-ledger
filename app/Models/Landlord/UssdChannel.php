@@ -9,6 +9,7 @@ use Database\Factories\Landlord\UssdChannelFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Stancl\Tenancy\Database\Concerns\CentralConnection;
+use Symfony\Component\HttpFoundation\IpUtils;
 
 /**
  * A USSD code people dial: a tenant's own, or a shared one Flow Ledger pays for.
@@ -22,6 +23,8 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
  * @property string $token_hash
  * @property list<string> $allowed_ips empty allows every address
  * @property bool $is_active
+ * @property string|null $last_refused_ip the last address turned away because it isn't in allowed_ips
+ * @property \Carbon\Carbon|null $last_refused_at
  * @property \Carbon\Carbon|null $created_at
  * @property \Carbon\Carbon|null $updated_at
  */
@@ -32,7 +35,7 @@ class UssdChannel extends Model
     /** @use HasFactory<UssdChannelFactory> */
     use HasFactory;
 
-    protected $fillable = ['tenant_id', 'name', 'provider', 'service_code', 'provider_user_id', 'token_hash', 'allowed_ips', 'is_active'];
+    protected $fillable = ['tenant_id', 'name', 'provider', 'service_code', 'provider_user_id', 'token_hash', 'allowed_ips', 'is_active', 'last_refused_ip', 'last_refused_at'];
 
     protected $hidden = ['token_hash'];
 
@@ -44,6 +47,23 @@ class UssdChannel extends Model
             'provider' => UssdProvider::class,
             'allowed_ips' => 'array',
             'is_active' => 'boolean',
+            'last_refused_at' => 'datetime',
         ];
+    }
+
+    /** The hash a callback URL's token is stored and looked up by. */
+    public static function hashToken(string $token): string
+    {
+        return hash('sha256', $token);
+    }
+
+    public function isShared(): bool
+    {
+        return $this->tenant_id === null;
+    }
+
+    public function allowsIp(string $ip): bool
+    {
+        return $this->allowed_ips === [] || IpUtils::checkIp($ip, $this->allowed_ips);
     }
 }

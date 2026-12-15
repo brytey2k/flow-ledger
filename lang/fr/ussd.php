@@ -46,4 +46,26 @@ return [
         'too_easy' => 'Ce code PIN est trop facile à deviner. Ne répétez pas un seul chiffre et n\'utilisez pas de chiffres qui se suivent.',
         'not_the_same' => 'Les deux codes PIN ne sont pas identiques.',
     ],
+
+    // What callers read on their phone: keep each screen within 160 characters.
+    'dial' => [
+        'enter_code' => 'Saisissez votre code d\'activation',
+        'six_digits' => 'Le code a 6 chiffres.',
+        'wrong_code' => 'Code incorrect.',
+        'skip' => '0. Passer',
+        'activated' => "L'USSD est maintenant actif pour :organisation.\nComposez à nouveau pour commencer.",
+        'activation_void' => 'Ce code ne fonctionne plus. Obtenez-en un nouveau sur la page USSD de Flow Ledger.',
+        'choose_organisation' => 'Choisissez une organisation',
+        'more' => 'Plus',
+        'back' => 'Retour',
+        'enter_pin' => 'Saisissez votre code PIN',
+        'four_digits' => 'Le code PIN a 4 chiffres.',
+        'wrong_pin' => 'Code PIN incorrect. :count essai restant.|Code PIN incorrect. :count essais restants.',
+        'locked' => 'USSD bloqué. Connectez-vous à Flow Ledger sur le web et définissez un nouveau code PIN.',
+        'not_registered' => 'Ce numéro n\'est pas enregistré pour l\'USSD.',
+        'nothing_yet' => 'Votre code PIN est correct. Il n\'y a encore rien à faire ici.',
+        'expired' => 'Cette session est terminée. Composez à nouveau.',
+        'too_many' => 'Trop d\'essais. Attendez une minute et composez à nouveau.',
+        'error' => 'Une erreur est survenue. Composez à nouveau.',
+    ],
 ];

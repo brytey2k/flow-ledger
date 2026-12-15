@@ -1,6 +1,7 @@
 # USSD pilot: plan
 
-Status: **steps 1 and 2 built, 2026-12-15** (not deployed). Steps 3 to 6 aren't started. Decisions are at the end.
+Status: **steps 1 to 3 built, 2026-12-15** (not deployed). Steps 4 to 6 aren't started. Until step 4, a correct
+PIN ends with "There is nothing to do here yet". Decisions are at the end.
 Checked against `main` at `659287d`.
 
 ## The goal
@@ -303,7 +304,8 @@ only the Arkesel class changes.
 
 Arkesel's format stays in one class, so the menu doesn't depend on it. There's no general provider interface yet:
 it can be drawn out when a second provider shows what really differs. A local-only
-`php artisan ussd:simulate {phone}` sends the same JSON, so everything can be built and tested without Arkesel.
+`php artisan ussd:simulate {phone} {--tenant=}` sends the same JSON, so everything can be built and tested without
+Arkesel. It sets up a test code, `*000#`, with a new callback URL on each run, and prints the URL.
 
 ### Testing with Arkesel's simulator
 

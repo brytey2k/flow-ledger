@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use LogicException;
+use SensitiveParameter;
 use Throwable;
 
 /**
@@ -78,7 +79,7 @@ class PhoneAccountService
      *
      * @return string the 6-digit activation code, which is stored only as a hash
      */
-    public function startActivation(User $user, string $pin): string
+    public function startActivation(User $user, #[SensitiveParameter] string $pin): string
     {
         $phone = $user->staffProfile?->phone;
         if ($phone === null || $this->setupProblem($user) !== null) {
@@ -138,7 +139,7 @@ class PhoneAccountService
      * @param Collection<int, PhoneAccount> $waiting
      * @param string $code
      */
-    public function activate(Collection $waiting, string $code): PhoneAccount|null
+    public function activate(Collection $waiting, #[SensitiveParameter] string $code): PhoneAccount|null
     {
         $counted = $waiting->filter(fn(PhoneAccount $account): bool => PhoneAccount::query()
             ->whereKey($account->id)
@@ -172,7 +173,7 @@ class PhoneAccountService
     }
 
     /** Checks the PIN of an activated account. The fifth wrong one in a row locks it until a new PIN is set on the web. */
-    public function verifyPin(PhoneAccount $account, string $pin): bool
+    public function verifyPin(PhoneAccount $account, #[SensitiveParameter] string $pin): bool
     {
         $counted = PhoneAccount::query()
             ->whereKey($account->id)

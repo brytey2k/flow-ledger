@@ -55,6 +55,9 @@ return [
     // Submitted forms can hold passwords and USSD PINs, so they are never sent.
     'max_request_body_size' => 'none',
 
+    'before_send' => [App\Support\SentryScrubber::class, 'scrub'],
+    'before_send_transaction' => [App\Support\SentryScrubber::class, 'scrub'],
+
     // @see: https://docs.sentry.io/platforms/php/guides/laravel/configuration/options/#ignore_exceptions
     'ignore_exceptions' => [
         Stancl\Tenancy\Exceptions\TenantCouldNotBeIdentifiedOnDomainException::class,

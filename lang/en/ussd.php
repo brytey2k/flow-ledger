@@ -46,4 +46,26 @@ return [
         'too_easy' => 'This PIN is too easy to guess. Don\'t repeat one digit or use digits in order.',
         'not_the_same' => 'The two PINs aren\'t the same.',
     ],
+
+    // What callers read on their phone: keep each screen within 160 characters.
+    'dial' => [
+        'enter_code' => 'Enter your activation code',
+        'six_digits' => 'The code has 6 digits.',
+        'wrong_code' => 'Wrong code.',
+        'skip' => '0. Skip',
+        'activated' => "USSD is now active for :organisation.\nDial again to start.",
+        'activation_void' => 'This code no longer works. Get a new one on the USSD page in Flow Ledger.',
+        'choose_organisation' => 'Choose organization',
+        'more' => 'More',
+        'back' => 'Back',
+        'enter_pin' => 'Enter your PIN',
+        'four_digits' => 'The PIN has 4 digits.',
+        'wrong_pin' => 'Wrong PIN. :count try left.|Wrong PIN. :count tries left.',
+        'locked' => 'USSD is locked. Sign in to Flow Ledger on the web and set a new PIN.',
+        'not_registered' => 'This number is not registered for USSD.',
+        'nothing_yet' => 'Your PIN is correct. There is nothing to do here yet.',
+        'expired' => 'This session has ended. Dial again.',
+        'too_many' => 'Too many tries. Wait a minute and dial again.',
+        'error' => 'Something went wrong. Dial again.',
+    ],
 ];

@@ -11,6 +11,7 @@ use App\Console\Commands\RefreshTenantHealth;
 use App\Console\Commands\RunBackups;
 use App\Console\Commands\SendRetirementReminders;
 use App\Console\Commands\SyncLedgerPostings;
+use App\Models\Landlord\UssdSessionLog;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -52,6 +53,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             // Marks a route whose page is React (Inertia); see HandleInertiaRequests::handle()
             App\Http\Middleware\InertiaPage::ALIAS => App\Http\Middleware\InertiaPage::class,
+            App\Http\Middleware\ResolveUssdChannel::ALIAS => App\Http\Middleware\ResolveUssdChannel::class,
             'tenant.active' => App\Http\Middleware\EnsureTenantIsActive::class,
             'tenant.maintenance' => App\Http\Middleware\EnsureTenantIsNotInMaintenance::class,
             'check.force.logout' => App\Http\Middleware\CheckForceLogout::class,
@@ -68,6 +70,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command(CheckHeartbeat::class)->everyFiveMinutes();
         $schedule->command(RecoverLedgerPostings::class)->everyMinute()->withoutOverlapping(10);
         $schedule->command(SyncLedgerPostings::class)->everyFiveMinutes()->withoutOverlapping(30);
+        $schedule->call(static fn() => UssdSessionLog::markDropped())->name('ussd:mark-dropped')->everyTenMinutes();
         $schedule->command(ReconcileLedgerPostings::class)->dailyAt('02:30')->withoutOverlapping(60);
     })
     ->withExceptions(static function (Exceptions $exceptions): void {
