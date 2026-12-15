@@ -1,6 +1,6 @@
 # USSD pilot: plan
 
-Status: **steps 1 to 5 built, 2026-12-15** (not deployed), and run through Arkesel's simulator the same day. Step 6's security review and guide are done; the real dial and the pilot are left, see [Going live](#going-live). Put Arkesel's addresses in `ARKESEL_USSD_IPS` once it confirms them. Decisions are
+Status: **steps 1 to 5 built and deployed, 2026-12-15** (off for every tenant), and run through Arkesel's simulator the same day. Step 6's security review and guide are done; the real dial and the pilot are left, see [Going live](#going-live). Put Arkesel's addresses in `ARKESEL_USSD_IPS` once it confirms them. Decisions are
 at the end.
 Checked against `main` at `659287d`.
 
@@ -465,7 +465,7 @@ code. It isn't the same as a Flow Ledger shared code.
 
 **Deploy**
 
-1. Deploy, then run the central and tenant migrations and `php artisan permissions:sync`. The feature stays off for everyone.
+1. Every push to `main` that passes CI deploys by itself, with the migrations and permissions. The feature stays off for everyone.
 2. Give production nginx its own `location` for `/api/ussd/` with access logging off, so callback URLs don't reach its logs.
    Leave `TRUSTED_PROXIES` empty while nginx passes straight to PHP-FPM.
 3. Check that the scheduler and the queue worker are running, and that the cache is shared by every PHP process.
