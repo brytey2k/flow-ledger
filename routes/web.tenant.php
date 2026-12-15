@@ -52,6 +52,7 @@ use App\Http\Controllers\Web\Tenant\StaffController;
 use App\Http\Controllers\Web\Tenant\StaffImportController;
 use App\Http\Controllers\Web\Tenant\UserMfaController;
 use App\Http\Controllers\Web\Tenant\UsersController;
+use App\Http\Controllers\Web\Tenant\UssdAccountController;
 use App\Http\Controllers\Web\Tenant\WorkflowApprovalsController;
 use App\Http\Controllers\Web\Tenant\WorkflowDocumentRequestsController;
 use App\Http\Controllers\Web\Tenant\WorkflowParallelGroupsController;
@@ -97,6 +98,12 @@ Route::middleware([
         Route::get('/account/two-step/recovery-codes', [MfaSettingsController::class, 'recoveryCodes'])->name('mfa.recovery-codes')->middleware('inertia');
         Route::post('/account/two-step/recovery-codes', [MfaSettingsController::class, 'regenerate'])->middleware('throttle:10,1')->name('mfa.regenerate');
         Route::delete('/account/two-step', [MfaSettingsController::class, 'disable'])->middleware('throttle:10,1')->name('mfa.disable');
+
+        // The signed-in person's own USSD access
+        Route::get('/account/ussd', [UssdAccountController::class, 'show'])->name('ussd.show')->middleware('inertia');
+        Route::post('/account/ussd', [UssdAccountController::class, 'store'])->middleware('throttle:10,1')->name('ussd.store');
+        Route::delete('/account/ussd', [UssdAccountController::class, 'destroy'])->middleware('throttle:10,1')->name('ussd.destroy');
+
         Route::get('/session/keep-alive', static fn() => response()->noContent())->name('session.keep-alive');
         Route::post('/exit-impersonation', [ImpersonationController::class, 'exit'])->name('exit-impersonation');
         Route::get('/password/change', [PasswordChangeController::class, 'show'])->name('password.change')->middleware('inertia');

@@ -118,6 +118,30 @@ return [
         'line_2' => 'If this was you, wait and try again. If it was not, reset your password and tell your administrator.',
     ],
 
+    'phone_account' => [
+        'activated' => [
+            'subject' => 'USSD is on for your :workspace account',
+            'line' => 'Your phone was activated for USSD on your :workspace account on :when.',
+            'next' => 'You can now dial in from it with your PIN.',
+        ],
+        'pin_changed' => [
+            'subject' => 'Your :workspace USSD PIN was changed',
+            'line' => 'The USSD PIN of your :workspace account was changed on :when.',
+            'next' => 'The old PIN no longer works. The new one works once you dial the activation code shown on the USSD page.',
+        ],
+        'locked' => [
+            'subject' => 'USSD is locked on your :workspace account',
+            'line' => 'The wrong PIN was entered too many times, so USSD was locked on your :workspace account on :when.',
+            'next' => 'To unlock it, sign in on the web and set a new PIN on the USSD page in your account menu.',
+        ],
+        'turned_off' => [
+            'subject' => 'USSD is off for your :workspace account',
+            'line' => 'USSD was turned off for your :workspace account on :when.',
+            'next' => 'Nobody can dial in to your account until you set it up again.',
+        ],
+        'not_you' => 'If this was not you, tell your organization\'s administrator straight away and change your password.',
+    ],
+
     'two_step_reset' => [
         'subject' => 'Your two-step verification was reset',
         'reset_by_admin' => ':name, an administrator of :workspace, reset the two-step verification on your account on :when.',

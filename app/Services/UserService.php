@@ -17,7 +17,10 @@ use Illuminate\Support\Str;
 
 class UserService
 {
-    public function __construct(private readonly PermissionEscalationGuard $escalationGuard = new PermissionEscalationGuard()) {}
+    public function __construct(
+        private readonly PhoneAccountService $phoneAccounts,
+        private readonly PermissionEscalationGuard $escalationGuard = new PermissionEscalationGuard(),
+    ) {}
 
     /** @throws AuthorizationException when the actor would grant roles carrying permissions they do not hold */
     public function create(CreateUserDto $dto, Model|null $actor = null): User
@@ -116,6 +119,8 @@ class UserService
 
             $user->delete();
         });
+
+        $this->phoneAccounts->forgetUser($user->id);
     }
 
     /** Names alone may be edited freely; the email decides where password resets go, and roles decide access. */

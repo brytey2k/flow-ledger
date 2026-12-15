@@ -77,6 +77,12 @@ class PhoneNumberFormatter
         return self::withoutRepeatedDialCode($phone) ?? $phone;
     }
 
+    /** Whether a stored number is a complete Ghana number. */
+    public static function isGhanaNumber(string $phone): bool
+    {
+        return preg_match(self::GHANA_NUMBER, $phone) === 1;
+    }
+
     /**
      * Whether a stored number is complete: + and the country code, with nine digits after Ghana's, or a length that is
      * possible for another country's.
@@ -86,7 +92,7 @@ class PhoneNumberFormatter
     public static function isValid(string $phone): bool
     {
         return str_starts_with($phone, self::DIAL_CODES['GH'])
-            ? preg_match(self::GHANA_NUMBER, $phone) === 1
+            ? self::isGhanaNumber($phone)
             : preg_match('/^\+[1-9]\d{7,14}$/D', $phone) === 1;
     }
 

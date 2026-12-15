@@ -10,13 +10,18 @@ use Spatie\Permission\PermissionRegistrar;
 
 class TenantResetService
 {
-    public function __construct(private readonly NewTenantSetupService $newTenantSetupService) {}
+    public function __construct(
+        private readonly NewTenantSetupService $newTenantSetupService,
+        private readonly PhoneAccountService $phoneAccounts,
+    ) {}
 
     public function reset(Tenant $tenant): void
     {
         tenancy()->initialize($tenant);
 
         try {
+            $this->phoneAccounts->forgetTenant($tenant);
+
             Artisan::call('migrate:fresh', [
                 '--database' => 'tenant',
                 '--path' => [database_path('migrations/tenant')],

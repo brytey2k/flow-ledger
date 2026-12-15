@@ -5,6 +5,7 @@ declare(strict_types=1);
 uses(Tests\TenantAppTestCase::class);
 use App\Models\Tenant;
 use App\Services\NewTenantSetupService;
+use App\Services\PhoneAccountService;
 use App\Services\TenantResetService;
 use Illuminate\Support\Facades\Artisan;
 
@@ -16,7 +17,7 @@ test('reset runs fresh migration and calls setup', function () {
         ->once()
         ->with(Mockery::type(Tenant::class));
 
-    $service = new TenantResetService($setupService);
+    $service = new TenantResetService($setupService, app(PhoneAccountService::class));
     $service->reset($this->tenant);
 
     Artisan::shouldHaveReceived('call')
@@ -32,7 +33,7 @@ test('reset ends tenancy even when migration fails', function () {
     $setupService = $this->mock(NewTenantSetupService::class);
     $setupService->shouldNotReceive('handleReset');
 
-    $service = new TenantResetService($setupService);
+    $service = new TenantResetService($setupService, app(PhoneAccountService::class));
 
     try {
         $service->reset($this->tenant);
@@ -53,7 +54,7 @@ test('reset ends tenancy even when setup fails', function () {
         ->once()
         ->andThrow(new RuntimeException('Setup failed'));
 
-    $service = new TenantResetService($setupService);
+    $service = new TenantResetService($setupService, app(PhoneAccountService::class));
 
     try {
         $service->reset($this->tenant);

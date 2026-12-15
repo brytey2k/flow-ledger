@@ -17,6 +17,7 @@ class StaffService
     public function __construct(
         private readonly UserService $userService,
         private readonly BranchScopeService $branchScope,
+        private readonly PhoneAccountService $phoneAccounts,
     ) {}
 
     /** @throws AuthorizationException */
@@ -105,6 +106,8 @@ class StaffService
                 ->withProperties(['name' => $staff->full_name, 'email' => $staff->email])
                 ->log('Staff member updated');
         });
+
+        $this->forgetChangedPhone($staff);
     }
 
     /** Corrects a badly stored number, or removes it, on behalf of a landlord admin. */
@@ -120,6 +123,8 @@ class StaffService
                 ->withProperties(['name' => $staff->full_name, 'old_phone' => $oldPhone, 'new_phone' => $phone, 'by_landlord' => $landlordActor])
                 ->log('Staff phone number corrected by a system administrator');
         });
+
+        $this->forgetChangedPhone($staff);
     }
 
     public function delete(Staff $staff, Model|null $actor = null): void
@@ -134,6 +139,18 @@ class StaffService
 
             $staff->delete();
         });
+
+        if ($staff->user_id !== null) {
+            $this->phoneAccounts->forgetUser($staff->user_id);
+        }
+    }
+
+    /** A new number has to be activated again before it can be used to dial in. */
+    private function forgetChangedPhone(Staff $staff): void
+    {
+        if ($staff->user_id !== null && $staff->wasChanged('phone')) {
+            $this->phoneAccounts->forgetUser($staff->user_id);
+        }
     }
 
     /** The destination branch must be one the acting user may work in. */

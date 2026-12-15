@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { IconShieldLockFilled } from '@tabler/icons-react';
+import { IconPhoneFilled, IconShieldLockFilled } from '@tabler/icons-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Announcement } from '@/components/shell/Announcement';
 import { AppsMenu } from '@/components/shell/AppsMenu';
@@ -21,6 +21,7 @@ import { show as landlordTwoStep } from '@/routes/landlord/mfa';
 import { update as updateLocale } from '@/routes/locale';
 import { everywhere } from '@/routes/logout';
 import { show as twoStep } from '@/routes/mfa';
+import { show as ussd } from '@/routes/ussd';
 import type { Shell } from '@/types/inertia';
 
 /**
@@ -41,7 +42,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
 function SignedInLayout({ shell, children }: { shell: Shell; children: ReactNode }) {
     const { t } = useTranslation();
-    const { app, tenant, impersonating } = usePage().props;
+    const { app, tenant, impersonating, features } = usePage().props;
     const [drawerOpen, setDrawerOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(isSidebarCollapsed);
     const [hovering, setHovering] = useState(false);
@@ -83,8 +84,15 @@ function SignedInLayout({ shell, children }: { shell: Shell; children: ReactNode
                                 <AppsMenu />
                                 <LocaleMenu updateUrl={updateLocale.url()} />
                                 <UserMenu
-                                    // Two-step verification belongs to the real user, so it is left out while impersonating.
-                                    links={impersonating ? [] : [{ href: twoStep.url(), label: t('two_step.title'), icon: IconShieldLockFilled, inertia: true }]}
+                                    // Two-step verification and the USSD PIN belong to the real user, so they are left out while impersonating.
+                                    links={
+                                        impersonating
+                                            ? []
+                                            : [
+                                                  { href: twoStep.url(), label: t('two_step.title'), icon: IconShieldLockFilled, inertia: true },
+                                                  ...(features.ussd ? [{ href: ussd.url(), label: t('ussd.title'), icon: IconPhoneFilled, inertia: true }] : []),
+                                              ]
+                                    }
                                     logoutUrl={logout.url()}
                                     logoutEverywhereUrl={shell.signedInWithIdp ? everywhere.url() : null}
                                 />

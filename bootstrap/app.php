@@ -73,6 +73,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(static function (Exceptions $exceptions): void {
         Integration::handles($exceptions);
 
+        // A USSD PIN must not be kept in the session after a failed validation, as passwords aren't.
+        $exceptions->dontFlash(['pin', 'pin_confirmation']);
+
         $exceptions->dontReport([
             Stancl\Tenancy\Exceptions\TenantCouldNotBeIdentifiedOnDomainException::class,
         ]);

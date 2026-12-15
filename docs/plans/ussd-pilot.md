@@ -1,6 +1,6 @@
 # USSD pilot: plan
 
-Status: **step 1 built, 2026-12-15** (not deployed). Steps 2 to 6 aren't started. Decisions are at the end.
+Status: **steps 1 and 2 built, 2026-12-15** (not deployed). Steps 3 to 6 aren't started. Decisions are at the end.
 Checked against `main` at `659287d`.
 
 ## The goal

@@ -62,6 +62,8 @@ return [
         'verifyLoginWithIdp' => 'Verify Login with IdP',
         'delegateIdentityToIdp' => 'Delegate Identity to IdP',
         'accountingIntegration' => 'Accounting Integration',
+        'ussd' => 'USSD',
+        'ussdSharedCodes' => 'USSD: Shared Codes (paid by Flow Ledger)',
     ],
 
     'feature_flags' => [

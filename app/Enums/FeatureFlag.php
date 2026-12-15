@@ -8,6 +8,8 @@ use App\Features\AccountingIntegration;
 use App\Features\DelegateIdentityToIdp;
 use App\Features\LocalAuth;
 use App\Features\MultiCurrency;
+use App\Features\Ussd;
+use App\Features\UssdSharedCodes;
 use App\Features\VerifyLoginWithIdp;
 
 enum FeatureFlag: string
@@ -17,6 +19,8 @@ enum FeatureFlag: string
     case VerifyLoginWithIdp = 'verifyLoginWithIdp';
     case DelegateIdentityToIdp = 'delegateIdentityToIdp';
     case AccountingIntegration = 'accountingIntegration';
+    case Ussd = 'ussd';
+    case UssdSharedCodes = 'ussdSharedCodes';
 
     public function featureClass(): string
     {
@@ -26,6 +30,8 @@ enum FeatureFlag: string
             self::VerifyLoginWithIdp => VerifyLoginWithIdp::class,
             self::DelegateIdentityToIdp => DelegateIdentityToIdp::class,
             self::AccountingIntegration => AccountingIntegration::class,
+            self::Ussd => Ussd::class,
+            self::UssdSharedCodes => UssdSharedCodes::class,
         };
     }
 

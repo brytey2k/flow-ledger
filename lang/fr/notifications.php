@@ -118,6 +118,30 @@ return [
         'line_2' => "Si c'etait vous, patientez puis reessayez. Sinon, reinitialisez votre mot de passe et prevenez votre administrateur.",
     ],
 
+    'phone_account' => [
+        'activated' => [
+            'subject' => 'L\'USSD est activé pour votre compte :workspace',
+            'line' => 'Votre téléphone a été activé pour l\'USSD sur votre compte :workspace le :when.',
+            'next' => 'Vous pouvez maintenant composer le code depuis ce téléphone avec votre code PIN.',
+        ],
+        'pin_changed' => [
+            'subject' => 'Votre code PIN USSD :workspace a été modifié',
+            'line' => 'Le code PIN USSD de votre compte :workspace a été modifié le :when.',
+            'next' => 'L\'ancien code PIN ne fonctionne plus. Le nouveau fonctionnera une fois que vous aurez composé le code d\'activation affiché sur la page USSD.',
+        ],
+        'locked' => [
+            'subject' => 'L\'USSD est bloqué sur votre compte :workspace',
+            'line' => 'Un code PIN incorrect a été saisi trop de fois : l\'USSD a été bloqué sur votre compte :workspace le :when.',
+            'next' => 'Pour le débloquer, connectez-vous sur le web et définissez un nouveau code PIN sur la page USSD du menu de votre compte.',
+        ],
+        'turned_off' => [
+            'subject' => 'L\'USSD est désactivé pour votre compte :workspace',
+            'line' => 'L\'USSD a été désactivé pour votre compte :workspace le :when.',
+            'next' => 'Personne ne peut accéder à votre compte par USSD tant que vous ne l\'avez pas configuré à nouveau.',
+        ],
+        'not_you' => 'Si ce n\'était pas vous, prévenez immédiatement l\'administrateur de votre organisation et changez votre mot de passe.',
+    ],
+
     'two_step_reset' => [
         'subject' => 'Votre vérification en deux étapes a été réinitialisée',
         'reset_by_admin' => ':name, administrateur de :workspace, a réinitialisé la vérification en deux étapes de votre compte le :when.',

@@ -50,3 +50,12 @@ test('accounting integration name matches enum', function () {
 
     expect($feature->name)->toBe(FeatureFlag::AccountingIntegration->value);
 });
+test('ussd features are off by default and their names match the enum', function (string $class, FeatureFlag $flag) {
+    $feature = new $class();
+
+    expect($feature->resolve(null))->toBeFalse()
+        ->and($feature->name)->toBe($flag->value);
+})->with([
+    [App\Features\Ussd::class, FeatureFlag::Ussd],
+    [App\Features\UssdSharedCodes::class, FeatureFlag::UssdSharedCodes],
+]);
