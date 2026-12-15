@@ -15,6 +15,9 @@ use Laravel\Pennant\Feature;
 test('login form is accessible to guests', function () {
     $this->get(route('login'))->assertOk();
 });
+test('the login page makes the browser forget pages seen before signing out', function () {
+    $this->get(route('login'))->assertInertia(fn(Assert $page) => expect($page->toArray()['clearHistory'] ?? null)->toBeTrue());
+});
 test('login form renders correct view', function () {
     Feature::for($this->tenant)->activate(LocalAuth::class);
 

@@ -76,7 +76,7 @@ return [
         'saved' => 'Code saved.',
         'url_replaced' => 'The old callback URL no longer works. Copy the new one below.',
         'bad_code' => 'Enter a code like *928# or *928*624#.',
-        'code_taken' => 'This code has already been added.',
+        'code_taken' => 'You have already added this code.',
         'needed_to_turn_on' => 'This is needed before the code can be turned on.',
         'bad_ip' => ':address isn\'t an IP address or range that can be used.',
         'also_shared' => 'Your staff can also dial these Flow Ledger codes:',
@@ -106,7 +106,7 @@ return [
     ],
     'validation' => [
         'four_digits' => 'Enter a PIN of 4 digits.',
-        'too_easy' => 'This PIN is too easy to guess. Don\'t repeat one digit or use digits in order.',
+        'too_easy' => 'This PIN is too easy to guess. Don\'t use repeated digits, digits in order, a line on the keypad or the end of your phone number.',
         'not_the_same' => 'The two PINs aren\'t the same.',
     ],
 
@@ -124,6 +124,7 @@ return [
         'enter_pin' => 'Enter your PIN',
         'four_digits' => 'The PIN has 4 digits.',
         'wrong_pin' => 'Wrong PIN. :count try left.|Wrong PIN. :count tries left.',
+        'wrong_pins_before' => ':count wrong PIN since you last got in. Not you? Tell your administrator.|:count wrong PINs since you last got in. Not you? Tell your administrator.',
         'locked' => 'USSD is locked. Sign in to Flow Ledger on the web and set a new PIN.',
         'not_registered' => 'This number is not registered for USSD.',
         'request_advance' => 'Request advance',

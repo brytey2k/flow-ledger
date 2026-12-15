@@ -28,6 +28,8 @@ The running **Total** updates as you add items. Click **Save as Draft** to keep 
 
 ![A draft advance with one line item](images/payment-requests-edit-draft.webp "A draft request with its line items and running total")
 
+If your organization uses USSD, you can also [request an advance by dialling a code](/docs/ussd/#requesting-an-advance), without internet.
+
 ## Submitting for approval {#submitting}
 
 From a draft request, click **Submit for Approval**. Flow Ledger looks up the [approval workflow](/docs/approval-workflows/) configured for this request type and your branch (or the organization-wide default) and starts routing your request through its stages.

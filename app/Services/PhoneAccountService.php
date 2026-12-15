@@ -172,7 +172,13 @@ class PhoneAccountService
         return $account->refresh();
     }
 
-    /** Checks the PIN of an activated account. The fifth wrong one in a row locks it until a new PIN is set on the web. */
+    /**
+     * Checks the PIN of an activated account. The fifth wrong one in a row locks it until a new PIN is set on the web.
+     * Afterwards the account's `failed_pin_attempts` still counts this try and the wrong ones before it.
+     *
+     * @param PhoneAccount $account
+     * @param string $pin
+     */
     public function verifyPin(PhoneAccount $account, #[SensitiveParameter] string $pin): bool
     {
         $counted = PhoneAccount::query()

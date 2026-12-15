@@ -42,6 +42,9 @@ class LoginController extends Controller
 
     public function showLoginForm(Request $request): Response
     {
+        // Pages seen before signing out or timing out can't be read again with the Back button.
+        Inertia::clearHistory();
+
         return Inertia::render('Auth/Tenant/Login', new TenantLoginProps(
             localAuthEnabled: Feature::for(tenant())->active(LocalAuth::class),
             identityDelegated: Feature::for(tenant())->active(DelegateIdentityToIdp::class),

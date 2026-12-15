@@ -1,6 +1,6 @@
 # USSD pilot: plan
 
-Status: **steps 1 to 5 built, 2026-12-15** (not deployed), and run through Arkesel's simulator the same day. Step 6 isn't started. Put Arkesel's addresses in `ARKESEL_USSD_IPS` once it confirms them. Decisions are
+Status: **steps 1 to 5 built, 2026-12-15** (not deployed), and run through Arkesel's simulator the same day. Step 6's security review and guide are done; the real dial and the pilot are left, see [Going live](#going-live). Put Arkesel's addresses in `ARKESEL_USSD_IPS` once it confirms them. Decisions are
 at the end.
 Checked against `main` at `659287d`.
 
@@ -119,7 +119,7 @@ accepted: it shows names only.
 
 A new **central** table, `ussd_channels`, with one row per USSD code. **An owner can have any number of codes, with the
 same provider or different ones.** That goes for tenants and for Flow Ledger's shared codes. So `tenant_id` is
-not unique; `(provider, service_code)` and `token_hash` are.
+not unique; `(provider, tenant_id, service_code)` and `token_hash` are. Nobody proves a code is theirs, so one tenant adding it doesn't stop its real owner.
 
 | Column | Purpose |
 |---|---|
@@ -248,7 +248,7 @@ The checking logic is a service of its own, so there's no Artisan command.
 A new workspace page, `/account/ussd`, beside `/account/two-step`:
 
 1. It shows the phone number on the person's staff record. They can't change it here.
-2. They choose a 4-digit PIN and enter it twice. Repeated and sequential PINs (`0000`, `1234`) are refused. The page
+2. They choose a 4-digit PIN and enter it twice. PINs that are easy to guess are refused: repeated digits or pairs, digits in order, a line down the keypad, and the end of their own number (`0000`, `1212`, `1234`, `2580`). The page
    advises against reusing a PIN from another organisation or Mobile Money.
 3. It shows a 6-digit activation code, valid for 10 minutes, and the codes they can dial: the tenant's own active ones, and
    the shared ones if the tenant may use them.
@@ -340,7 +340,8 @@ Arkesel signs its SMS and voice callbacks, but its docs say USSD signing
 - the `userID` must match the channel's, if one is saved. This catches mistakes, but it isn't a secret;
 - HTTPS only, and the token is kept out of nginx's access log, Laravel's logs and Sentry. Production
   nginx needs its own `location` for `/api/ussd/`. Its config isn't in this repository, which has only the Docker one;
-- calls are rate-limited per channel and per phone number;
+- calls are rate-limited per channel, and per phone number on each channel. A limit on the number alone would let one tenant
+  fake calls on its own code and block that number on everyone else's;
 - each channel has its own list of allowed IP addresses, checked in Laravel (see below);
 - when Arkesel adds USSD signing, require it.
 
@@ -460,6 +461,41 @@ the same day, from GHS 300 a month, while a dedicated code takes one to two mont
 start with, for a tenant's own code or for a Flow Ledger one. "Shared extension" is Arkesel's term for part of its own
 code. It isn't the same as a Flow Ledger shared code.
 
+### Going live
+
+**Deploy**
+
+1. Deploy, then run the central and tenant migrations and `php artisan permissions:sync`. The feature stays off for everyone.
+2. Give production nginx its own `location` for `/api/ussd/` with access logging off, so callback URLs don't reach its logs.
+   Leave `TRUSTED_PROXIES` empty while nginx passes straight to PHP-FPM.
+3. Check that the scheduler and the queue worker are running, and that the cache is shared by every PHP process.
+4. Once Arkesel confirms its addresses, put them in `ARKESEL_USSD_IPS`. Only codes added afterwards get them.
+5. Fill in the Arkesel details in `docs/compliance-and-security-overview.md`.
+
+**Set up the pilot tenant**
+
+1. Fix its listed numbers on the sys-admin phone numbers page. Check that each pilot user has a staff record with a branch and their own number.
+2. Check that advances have an approval workflow, and that the branch has a currency.
+3. Turn on its `USSD` flag, not `USSD: Shared Codes`. Give **Manage ussd** to someone who doesn't approve or pay.
+4. Agree a low maximum amount for the pilot.
+5. Add the code, give Arkesel the callback URL, then enter the code, user ID and addresses and turn it on. Go through
+   [Keeping your code safe](../../resources/docs/ussd.md) with them.
+
+**One real dial, on a live code**
+
+- Activate a phone, then dial again and enter the PIN.
+- Request a small advance. Check its number, the **Requested by USSD** label, and the approver's email. Then cancel it on the web.
+- Open My requests and My retirements.
+- Enter one wrong PIN, then the right one. Dial from a phone that isn't registered.
+- Try it on MTN, Telecel and AT, and on a basic phone. Check that no screen is cut off.
+- Wait on a screen to see how long the network allows. If it's over three minutes, ours ends first.
+- Check that the callback URL, the PIN and the full phone number are in none of nginx's log, Laravel's log and Sentry.
+- Compare the session count with Arkesel's.
+
+**During the pilot**, look weekly at lockouts, refused addresses, errors in Sentry, sessions that end without finishing, and Arkesel's bill against our count.
+
+**To stop it:** turn off the code, or the tenant's flag. Either takes effect on the next screen.
+
 ### Ask Arkesel
 
 1. Is `66.94.111.151`, which the simulator calls from, also used for live sessions? Is a live code's `userID` always the same?
@@ -511,6 +547,13 @@ Pest, mostly feature tests through the simulator:
   PINs. That's acceptable here because a request still needs independent approval and disbursement. It's the reason
   approvals stay out.
 - **Shared phones.** Two people in one organisation can't share a number on USSD.
+- **Leavers.** Removing someone at the identity provider doesn't stop USSD, as nothing tells us. Deleting their user, clearing
+  their staff number or a sys-admin's forced sign-out does. The guide says so.
+- **A stranger's number on a shared code.** A tenant with its own code can fake activating any number, so its name could
+  appear in that person's organisation menu on a shared code. It gets no PIN or data from this. Before shared codes are
+  offered widely, consider listing only accounts activated through a shared code.
+- **Calls sent again.** A repeated first or last call is recognised, but not one in the middle: a resent wrong PIN counts
+  twice. Decide once Arkesel answers question 3.
 - **Session timeouts.** Slow networks drop sessions. Nothing is saved until the final confirmation, so the user
   starts again.
 
@@ -525,6 +568,7 @@ Pest, mostly feature tests through the simulator:
 6. Tenants can set a maximum amount for a USSD advance. It's off by default.
 7. No SMS in the pilot. People dial in to check, and the existing emails still go out. Add SMS later if it's needed.
 8. No pilot tenant is chosen in advance. Any tenant that comes forward can have it, through the feature flag.
+   There's no hurry to get a live code: the feature is off by default, so the real dial and the pilot wait until a tenant asks.
 9. A tenant can have several codes, from one or more providers. So can Flow Ledger for the shared codes. Each new
    provider still has to be built before its codes can be added.
 10. Sys-admins fix malformed staff numbers on a page in the console, not with an Artisan command.

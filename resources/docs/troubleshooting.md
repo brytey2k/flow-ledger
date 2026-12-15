@@ -54,6 +54,10 @@ If you asked for it, sign in with your password and set two-step verification up
 
 Your organization requires two-step verification, and your last sign-in didn't include a code. Enter the code from your authenticator app there, or set it up if your provider asks you to; you then return to the page you were on. Flow Ledger itself never asks you for a second code when you sign in with SSO. See [Single sign-on](/docs/two-step-verification/#single-sign-on).
 
+## USSD isn't working {#ussd}
+
+See [When something goes wrong](/docs/ussd/#problems) in the USSD chapter for what each message means.
+
 ## Contact support {#support}
 
 If you're still stuck, reach out with a description of what you were trying to do, any error message shown, and — for a request issue — the request number.

@@ -198,7 +198,9 @@ test('user admin unlocks suspended users, resends invites and forces logout', fu
     Bus::assertDispatched(InviteUserToIamJob::class, fn($job) => $job->userId === $invited->id);
 
     $this->mock(SessionInvalidatorInterface::class)->shouldReceive('invalidate')->once()->with($invited->id);
+    $dialsIn = App\Models\Landlord\PhoneAccount::factory()->create(['tenant_id' => $this->tenant->id, 'user_id' => $invited->id]);
     app(TenantUserAdminService::class)->forceLogout($this->tenant, $invited->id);
+    $this->assertModelMissing($dialsIn);
 
     expect(collect($service->list($this->tenant, $invited->email))->pluck('id')->all())->toBe([$invited->id]);
 });

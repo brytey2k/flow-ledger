@@ -97,6 +97,8 @@ return [
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
+            // Keeps phone numbers and other personal details out of logs and Sentry when a query fails.
+            'mask_bindings_in_exception_messages' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],

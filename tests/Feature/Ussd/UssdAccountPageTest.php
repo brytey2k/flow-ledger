@@ -31,7 +31,7 @@ test('someone sets a pin, sees the code, and the page shows ussd on once it is d
         ->where('status', 'off')->where('problem', null)->where('phone', '+233244123456')
         ->where('codes.0.serviceCode', '*928*700#')->where('activationCode', null));
 
-    $this->post(route('ussd.store'), ['pin' => '2580', 'pin_confirmation' => '2580'])->assertRedirect(route('ussd.show'));
+    $this->post(route('ussd.store'), ['pin' => '7391', 'pin_confirmation' => '7391'])->assertRedirect(route('ussd.show'));
 
     $code = null;
     $this->get(route('ussd.show'))->assertInertia(function (Assert $page) use (&$code) {
@@ -55,6 +55,13 @@ test('the code is not shown in another session', function () {
     $this->get(route('ussd.show'))->assertInertia(fn(Assert $page) => $page->where('status', 'pending')->where('activationCode', null));
 });
 
+test('the end of their own number is refused as a pin', function () {
+    $this->staff->update(['phone' => '+233244127391']);
+
+    $this->post(route('ussd.store'), ['pin' => '7391', 'pin_confirmation' => '7391'])->assertSessionHasErrors('pin');
+    $this->post(route('ussd.store'), ['pin' => '7319', 'pin_confirmation' => '7319'])->assertSessionHasNoErrors();
+});
+
 test('weak or mismatched pins are refused and never kept in the session', function (string $pin, string $confirmation) {
     $this->from(route('ussd.show'))->post(route('ussd.store'), ['pin' => $pin, 'pin_confirmation' => $confirmation])
         ->assertRedirect(route('ussd.show'))
@@ -64,6 +71,8 @@ test('weak or mismatched pins are refused and never kept in the session', functi
         ->and(session()->getOldInput())->not->toHaveKeys(['pin', 'pin_confirmation']);
 })->with([
     'repeated' => ['0000', '0000'],
+    'a repeated pair' => ['1212', '1212'],
+    'down the keypad' => ['2580', '2580'],
     'in order' => ['1234', '1234'],
     'in order to zero' => ['7890', '7890'],
     'backwards' => ['4321', '4321'],
@@ -71,7 +80,7 @@ test('weak or mismatched pins are refused and never kept in the session', functi
     'too long' => ['25801', '25801'],
     'not digits' => ['25a0', '25a0'],
     'empty' => ['', ''],
-    'not the same' => ['2580', '2581'],
+    'not the same' => ['7391', '7392'],
 ]);
 
 test('it says what has to be corrected first, and refuses a pin until then', function (Closure $change, UssdSetupProblem $problem) {
@@ -79,7 +88,7 @@ test('it says what has to be corrected first, and refuses a pin until then', fun
     $this->user->unsetRelation('staffProfile');
 
     $this->get(route('ussd.show'))->assertOk()->assertInertia(fn(Assert $page) => $page->where('problem', $problem->message()));
-    $this->post(route('ussd.store'), ['pin' => '2580', 'pin_confirmation' => '2580'])->assertSessionHasErrors(['pin' => $problem->message()]);
+    $this->post(route('ussd.store'), ['pin' => '7391', 'pin_confirmation' => '7391'])->assertSessionHasErrors(['pin' => $problem->message()]);
 
     expect(PhoneAccount::query()->count())->toBe(0);
 })->with([
@@ -120,7 +129,7 @@ test('a sys-admin acting as the user cannot use the page', function () {
     $this->withSession(['impersonated' => true]);
 
     $this->get(route('ussd.show'))->assertForbidden();
-    $this->post(route('ussd.store'), ['pin' => '2580', 'pin_confirmation' => '2580'])->assertForbidden();
+    $this->post(route('ussd.store'), ['pin' => '7391', 'pin_confirmation' => '7391'])->assertForbidden();
     $this->delete(route('ussd.destroy'))->assertForbidden();
 });
 
@@ -128,7 +137,7 @@ test('the page does not exist while ussd is off for the organisation', function 
     Feature::for($this->tenant)->deactivate(Ussd::class);
 
     $this->get(route('ussd.show'))->assertNotFound();
-    $this->post(route('ussd.store'), ['pin' => '2580', 'pin_confirmation' => '2580'])->assertNotFound();
+    $this->post(route('ussd.store'), ['pin' => '7391', 'pin_confirmation' => '7391'])->assertNotFound();
 });
 
 test('submitted forms are left out of error reports', function () {

@@ -23,7 +23,9 @@ use App\Notifications\StageReadyForApprovalNotification;
 use App\Services\SettingsService;
 use App\Services\Ussd\UssdSession;
 use App\Services\WorkflowEngineService;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
@@ -69,7 +71,7 @@ function callMenu(string $text, string $sessionId = 'menu-1'): Illuminate\Testin
 function answerMenu(string ...$answers): string
 {
     static $sessions = 0;
-    RateLimiter::clear('ussd-phone:' . hash('sha256', MENU_PHONE));
+    RateLimiter::clear('ussd-phone:' . test()->channel->id . ':' . hash('sha256', MENU_PHONE));
     $sessionId = 'answers-' . ++$sessions;
     callMenu('', $sessionId);
     $message = '';
@@ -334,6 +336,29 @@ test('access taken away during a session ends it', function (Closure $change, st
     'the account was turned off' => [fn() => PhoneAccount::query()->delete(), 'not_registered'],
     'the account was locked' => [fn() => PhoneAccount::query()->update(['locked_at' => now()]), 'locked'],
 ]);
+
+test('a new pin ends a session that began with the old one', function () {
+    callMenu('');
+    callMenu('2580');
+    PhoneAccount::query()->update(['activated_at' => now()->addMinute()]);
+
+    callMenu('1')->assertJson(['message' => __('ussd.dial.expired'), 'continueSession' => false]);
+});
+
+test('wrong pins before the right one are mentioned once', function (string $locale) {
+    $this->user->update(['locale' => $locale]);
+    PhoneAccount::query()->update(['failed_pin_attempts' => 4]);
+
+    expect(answerMenu())->toStartWith(trans_choice('ussd.dial.wrong_pins_before', 4, locale: $locale) . "\n1. ")
+        ->and(answerMenu())->toStartWith('1. ');
+})->with(['en', 'fr']);
+
+test('a failed query does not put phone numbers in the error message', function () {
+    config(['database.connections.masked' => ['database' => config('database.connections.testing_pgsql.database')] + config('database.connections.pgsql')]);
+
+    expect(fn() => DB::connection('masked')->select('select * from missing_table where phone = ?', [MENU_PHONE]))
+        ->toThrow(fn(QueryException $e) => expect($e->getMessage())->not->toContain(MENU_PHONE));
+});
 
 test('approvers and the requester see that a request came by ussd', function (bool $byUssd) {
     $approver = App\Models\Tenant\User::factory()->create(['branch_id' => $this->branch->id, 'operational_branch_id' => $this->branch->id]);

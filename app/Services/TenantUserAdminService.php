@@ -18,6 +18,7 @@ class TenantUserAdminService
     public function __construct(
         private readonly SessionInvalidatorInterface $sessions,
         private readonly MfaService $mfa,
+        private readonly PhoneAccountService $phoneAccounts,
     ) {}
 
     /** @return list<array{id: int, name: string, email: string, status: string, sso_linked: bool, is_oidc_user: bool, two_step: bool}> */
@@ -46,10 +47,13 @@ class TenantUserAdminService
         return $users;
     }
 
+    /** Also turns off USSD, which needs no web session: they set it up again once they can sign in. */
     public function forceLogout(Tenant $tenant, int $userId): void
     {
         $tenant->run(function () use ($userId): void {
-            $this->sessions->invalidate(User::findOrFail($userId)->id);
+            $user = User::findOrFail($userId);
+            $this->sessions->invalidate($user->id);
+            $this->phoneAccounts->forgetUser($user->id);
         });
     }
 

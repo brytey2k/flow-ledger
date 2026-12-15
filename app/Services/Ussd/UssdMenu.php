@@ -197,8 +197,11 @@ class UssdMenu
         }
 
         if ($this->accounts->verifyPin($account, $text)) {
+            $session->activatedAt = $account->activated_at?->getTimestamp();
+            $wrongPinsBefore = $account->failed_pin_attempts - 1;
+
             /** @var UssdReply $reply */
-            $reply = $account->tenant->run(fn(): UssdReply => $this->mainMenu->open($session, $user));
+            $reply = $account->tenant->run(fn(): UssdReply => $this->mainMenu->open($session, $user, $wrongPinsBefore));
 
             return $reply;
         }
@@ -224,6 +227,11 @@ class UssdMenu
 
         if ($account->isLocked()) {
             return $this->locked();
+        }
+
+        // Activated again since, with a new PIN that this caller hasn't entered.
+        if ($account->activated_at?->getTimestamp() !== $session->activatedAt) {
+            return UssdReply::end($this->say('expired'));
         }
 
         /** @var UssdReply $reply */

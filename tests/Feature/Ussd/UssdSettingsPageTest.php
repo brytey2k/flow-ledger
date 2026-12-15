@@ -70,19 +70,26 @@ test('a code is completed and turned on', function () {
 });
 
 test('codes that cannot work are refused', function (array $details, string $field) {
-    UssdChannel::factory()->create(['service_code' => '*928*1#']);
-
     $this->post(route('ussd-settings.codes.store'), codeDetails($details))->assertSessionHasErrors($field);
     expect(UssdChannel::query()->where('tenant_id', $this->tenant->id)->exists())->toBeFalse();
 })->with([
     'no name' => [['name' => ''], 'name'],
     'not a ussd code' => [['service_code' => '928'], 'service_code'],
-    'a code someone has already' => [['service_code' => '*928*1#'], 'service_code'],
     'every ipv4 address' => [['allowed_ips' => '0.0.0.0/0'], 'allowed_ips'],
     'every ipv6 address' => [['allowed_ips' => '::/0'], 'allowed_ips'],
     'a range that is too long' => [['allowed_ips' => '203.0.113.0/33'], 'allowed_ips'],
     'a host name' => [['allowed_ips' => "203.0.113.7\narkesel.com"], 'allowed_ips'],
 ]);
+
+test('an owner adds a code once, whoever else has added it', function () {
+    $other = new Tenant(['id' => 'ussd-' . Str::lower(Str::random(10)), 'name' => 'Beta']);
+    $other->saveQuietly();
+    UssdChannel::factory()->create(['service_code' => '*928*1#', 'tenant_id' => $other->id]);
+    UssdChannel::factory()->create(['service_code' => '*928*1#', 'tenant_id' => null]);
+
+    $this->post(route('ussd-settings.codes.store'), codeDetails(['service_code' => '*928*1#']))->assertSessionHasNoErrors();
+    $this->post(route('ussd-settings.codes.store'), codeDetails(['service_code' => '*928*1#']))->assertSessionHasErrors('service_code');
+});
 
 test('replacing the url stops the old one at once', function () {
     $code = UssdChannel::factory()->create(['tenant_id' => $this->tenant->id, 'token_hash' => UssdChannel::hashToken('old')]);

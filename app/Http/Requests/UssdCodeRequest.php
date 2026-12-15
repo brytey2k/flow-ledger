@@ -6,19 +6,22 @@ namespace App\Http\Requests;
 
 use App\Enums\UssdProvider;
 use App\Models\Landlord\UssdChannel;
+use App\Models\Tenant;
 use App\Rules\IpAddressList;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
  * A USSD code being added or changed, by a tenant administrator for their own or a sys-admin for a shared one. The
- * routes decide who may send it.
+ * routes decide who may send it. A code need only be new to its owner: saying it's taken would reveal someone else's.
  */
 class UssdCodeRequest extends FormRequest
 {
     /** @return array<string, mixed> */
     public function rules(): array
     {
+        $tenant = tenant();
+
         return [
             'name' => ['required', 'string', 'max:100'],
             'service_code' => [
@@ -27,7 +30,10 @@ class UssdCodeRequest extends FormRequest
                 'string',
                 'max:30',
                 'regex:/^\*[0-9]+(\*[0-9]+)*#$/D',
-                Rule::unique(UssdChannel::class, 'service_code')->where('provider', UssdProvider::Arkesel->value)->ignore($this->route('code')),
+                Rule::unique(UssdChannel::class, 'service_code')
+                    ->where('provider', UssdProvider::Arkesel->value)
+                    ->where('tenant_id', $tenant instanceof Tenant ? $tenant->tenantId() : null)
+                    ->ignore($this->route('code')),
             ],
             'provider_user_id' => ['nullable', 'string', 'max:100'],
             'allowed_ips' => ['nullable', 'string', 'max:2000', new IpAddressList()],

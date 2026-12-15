@@ -76,7 +76,7 @@ return [
         'saved' => 'Code enregistré.',
         'url_replaced' => 'L\'ancienne URL de rappel ne fonctionne plus. Copiez la nouvelle ci-dessous.',
         'bad_code' => 'Saisissez un code comme *928# ou *928*624#.',
-        'code_taken' => 'Ce code a déjà été ajouté.',
+        'code_taken' => 'Vous avez déjà ajouté ce code.',
         'needed_to_turn_on' => 'Ceci est nécessaire avant de pouvoir activer le code.',
         'bad_ip' => ':address n\'est pas une adresse ou une plage IP utilisable.',
         'also_shared' => 'Votre personnel peut aussi composer ces codes Flow Ledger :',
@@ -106,7 +106,7 @@ return [
     ],
     'validation' => [
         'four_digits' => 'Saisissez un code PIN de 4 chiffres.',
-        'too_easy' => 'Ce code PIN est trop facile à deviner. Ne répétez pas un seul chiffre et n\'utilisez pas de chiffres qui se suivent.',
+        'too_easy' => 'Ce code PIN est trop facile à deviner. N\'utilisez pas de chiffres répétés ou qui se suivent, une ligne du clavier, ni la fin de votre numéro.',
         'not_the_same' => 'Les deux codes PIN ne sont pas identiques.',
     ],
 
@@ -124,6 +124,7 @@ return [
         'enter_pin' => 'Saisissez votre code PIN',
         'four_digits' => 'Le code PIN a 4 chiffres.',
         'wrong_pin' => 'Code PIN incorrect. :count essai restant.|Code PIN incorrect. :count essais restants.',
+        'wrong_pins_before' => ':count PIN erroné depuis votre dernier accès. Pas vous ? Prévenez votre administrateur.|:count PIN erronés depuis votre dernier accès. Pas vous ? Prévenez votre administrateur.',
         'locked' => 'USSD bloqué. Connectez-vous à Flow Ledger sur le web et définissez un nouveau code PIN.',
         'not_registered' => 'Ce numéro n\'est pas enregistré pour l\'USSD.',
         'request_advance' => 'Demander une avance',

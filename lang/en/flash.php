@@ -168,7 +168,7 @@ return [
         'failed_job_retried' => 'Failed job pushed back onto the queue.',
         'failed_job_discarded' => 'Failed job discarded.',
         'storage_cleaned' => ':count orphaned file(s) deleted.',
-        'user_logged_out' => 'User signed out of all sessions.',
+        'user_logged_out' => 'User signed out of all sessions, and USSD turned off for them.',
         'user_invite_resent' => 'Invitation re-sent.',
         'user_unlocked' => 'User reactivated.',
         'user_two_step_reset' => 'Two-step verification turned off. The user sets it up again at their next sign-in if the workspace requires it.',

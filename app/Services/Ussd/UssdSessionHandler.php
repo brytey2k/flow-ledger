@@ -27,7 +27,8 @@ class UssdSessionHandler
 
     public function handle(UssdChannel $channel, string $sessionId, string $phone, bool $isNew, #[SensitiveParameter] string $text): UssdReply
     {
-        if (RateLimiter::increment('ussd-phone:' . hash('sha256', $phone)) > self::CALLS_PER_PHONE_PER_MINUTE) {
+        // Counted for each code: a tenant could fake calls from any number on its own code, and block it elsewhere.
+        if (RateLimiter::increment("ussd-phone:{$channel->id}:" . hash('sha256', $phone)) > self::CALLS_PER_PHONE_PER_MINUTE) {
             return UssdReply::end(__('ussd.dial.too_many', locale: UssdMenu::LOCALE_BEFORE_PIN));
         }
 

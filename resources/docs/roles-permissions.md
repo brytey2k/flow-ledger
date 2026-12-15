@@ -20,6 +20,8 @@ Under **Settings → Roles**, click to create a new role, give it a name, and ti
 
 Two permissions cover the [Accounting Integration](/docs/accounting-integration/): **Manage accounting integration** for its settings and account choices, and **View ledger postings** for the [Ledger Postings](/docs/accounting-integration/#ledger-postings) page. Keep the first to the few people who look after your books.
 
+**Manage ussd** covers your organization's [USSD codes](/docs/ussd/#for-administrators) and settings. Where you can, keep it away from people who approve or disburse advances; see [Keeping your code safe](/docs/ussd/#keeping-it-safe).
+
 To start a new role from an existing one, use **Clone role** on the Roles list: the copy gets the same permissions under a new name (users are not copied). Clone is only offered for roles whose every permission you hold yourself — see [the permission escalation guard](#escalation-guard).
 
 The **Manage user permissions** permission also covers [two-step verification](/docs/two-step-verification/): requiring it for everyone, and resetting it for someone who has lost their phone.

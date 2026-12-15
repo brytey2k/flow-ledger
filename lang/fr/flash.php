@@ -167,7 +167,7 @@ return [
         'failed_job_retried' => "Tache echouee remise en file d'attente.",
         'failed_job_discarded' => 'Tache echouee supprimee.',
         'storage_cleaned' => ':count fichier(s) orphelin(s) supprime(s).',
-        'user_logged_out' => 'Utilisateur deconnecte de toutes ses sessions.',
+        'user_logged_out' => 'Utilisateur déconnecté de toutes ses sessions, et USSD désactivé pour lui.',
         'user_invite_resent' => 'Invitation renvoyee.',
         'user_unlocked' => 'Utilisateur reactive.',
         'user_two_step_reset' => "Vérification en deux étapes désactivée. L'utilisateur la configurera de nouveau à sa prochaine connexion si l'espace de travail l'exige.",

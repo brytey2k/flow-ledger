@@ -317,6 +317,10 @@ test('too many calls for one number are turned away', function () {
     }
 
     dial('own', '', ['sessionID' => 'last'])->assertJson(['message' => __('ussd.dial.too_many'), 'continueSession' => false]);
+
+    // A tenant could fake the calls on its own code, so they don't count on anyone else's.
+    ussdCode('other', ussdTenant('Beta')->id);
+    dial('other')->assertJson(['message' => __('ussd.dial.not_registered')]);
 });
 
 test('a failure ends the call with a sentence, not an error page', function () {
@@ -365,7 +369,10 @@ test('the callback token is taken out of error reports', function () {
 
 test('every fixed screen fits in 160 characters in both languages', function (string $locale) {
     foreach (Arr::dot(trans('ussd.dial', locale: $locale)) as $text) {
-        expect(mb_strlen($text))->toBeLessThan(110);
+        // A caller sees the singular or the plural, never both.
+        foreach (explode('|', $text) as $form) {
+            expect(mb_strlen($form))->toBeLessThan(110);
+        }
     }
 })->with(['en', 'fr']);
 

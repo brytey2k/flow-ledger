@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Tenant;
 
+use App\Models\Tenant\User;
 use App\Rules\UssdPin;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -18,8 +19,10 @@ class UssdPinRequest extends FormRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
+        $user = $this->user();
+
         return [
-            'pin' => ['bail', 'required', 'string', new UssdPin(), 'confirmed'],
+            'pin' => ['bail', 'required', 'string', new UssdPin($user instanceof User ? $user->staffProfile?->phone : null), 'confirmed'],
         ];
     }
 

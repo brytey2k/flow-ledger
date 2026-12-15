@@ -40,11 +40,17 @@ class UssdMainMenu
         private readonly RetirementRequestRepository $retirements,
     ) {}
 
-    public function open(UssdSession $session, User $user): UssdReply
+    /**
+     * @param UssdSession $session
+     * @param User $user
+     * @param int $wrongPinsBefore how many wrong PINs came before the right one, so guesses by someone else don't pass unseen
+     */
+    public function open(UssdSession $session, User $user, int $wrongPinsBefore = 0): UssdReply
     {
         $session->step = UssdStep::MainMenu;
 
         return $this->ask(
+            $wrongPinsBefore > 0 ? trans_choice('ussd.dial.wrong_pins_before', $wrongPinsBefore, locale: $user->preferredLocale()) : '',
             '1. ' . $this->say($user, 'request_advance'),
             '2. ' . $this->say($user, 'my_requests'),
             '3. ' . $this->say($user, 'my_retirements'),

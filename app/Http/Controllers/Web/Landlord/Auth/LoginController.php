@@ -34,6 +34,9 @@ class LoginController extends Controller
 
     public function create(Request $request): Response
     {
+        // Pages seen before signing out or timing out can't be read again with the Back button.
+        Inertia::clearHistory();
+
         return Inertia::render('Auth/Landlord/Login', new LandlordLoginProps(
             ssoUrl: route('sso.redirect', ['return_to' => route('landlord.login')]),
             errorMessages: SessionErrors::for('*'),

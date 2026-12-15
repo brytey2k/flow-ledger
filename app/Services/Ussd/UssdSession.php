@@ -27,6 +27,7 @@ final class UssdSession
      * @param list<int> $accountIds the accounts in the organisation menu, in order
      * @param int $page the organisation menu's page, from 0
      * @param int|null $accountId the account chosen; the session stays with it
+     * @param int|null $activatedAt when the account was activated, once the PIN passed: a new PIN ends the session
      * @param string|null $tenantId its organisation, once known, for counting usage
      * @param string|null $amount the advance being requested, as a two-place decimal string
      * @param string|null $purpose what it is for
@@ -42,6 +43,7 @@ final class UssdSession
         public array $accountIds = [],
         public int $page = 0,
         public int|null $accountId = null,
+        public int|null $activatedAt = null,
         public string|null $tenantId = null,
         public string|null $amount = null,
         public string|null $purpose = null,
@@ -64,7 +66,7 @@ final class UssdSession
 
     public static function find(string $key): self|null
     {
-        /** @var array{phone: string, logId: int|null, step: string|null, accountIds: list<int>, page: int, accountId: int|null, tenantId: string|null, amount: string|null, purpose: string|null, itemIds: list<int>, lastMessage: string|null, isFinished: bool}|null $stored */
+        /** @var array{phone: string, logId: int|null, step: string|null, accountIds: list<int>, page: int, accountId: int|null, activatedAt: int|null, tenantId: string|null, amount: string|null, purpose: string|null, itemIds: list<int>, lastMessage: string|null, isFinished: bool}|null $stored */
         $stored = Cache::get($key);
 
         return $stored === null ? null : new self(
@@ -75,6 +77,7 @@ final class UssdSession
             accountIds: $stored['accountIds'],
             page: $stored['page'],
             accountId: $stored['accountId'],
+            activatedAt: $stored['activatedAt'],
             tenantId: $stored['tenantId'],
             amount: $stored['amount'],
             purpose: $stored['purpose'],
@@ -93,6 +96,7 @@ final class UssdSession
             'accountIds' => $this->accountIds,
             'page' => $this->page,
             'accountId' => $this->accountId,
+            'activatedAt' => $this->activatedAt,
             'tenantId' => $this->tenantId,
             'amount' => $this->amount,
             'purpose' => $this->purpose,

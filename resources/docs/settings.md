@@ -28,6 +28,10 @@ Administrators can also require two-step verification for everyone, including pe
 
 Under **Settings → Accounting Integration**, connect Flow Ledger to your general ledger in Business and pick the account each cash movement posts to. See [Accounting Integration](/docs/accounting-integration/) for what is posted and how to set it up.
 
+## USSD {#ussd}
+
+Under **Settings → USSD**, add the codes your staff dial to request advances and check their requests without internet, and set the most one advance can be for. It's there only if USSD is turned on for your organization. See [Setting it up for your organization](/docs/ussd/#for-administrators).
+
 ## Activity log {#activity-log}
 
 Under **Settings → Activity Log**, every meaningful action across the system — requests created, approved, sent back, or disbursed; cashbook entries; cash counts; changes to users, roles, branches, currencies, and settings — is recorded as an audit trail entry. Filter by **Subject Type**, **Event**, or **Performed By**, and open any entry to see exactly what changed. Entries cannot be edited or deleted from within Flow Ledger, and they are kept for seven years.

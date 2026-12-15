@@ -20,14 +20,14 @@ Items in `[ brackets ]` are details to fill in before sharing.
 | Encrypted offsite backups | In place: every 6 hours, tested by restore |
 | Recovery objectives | RPO 6 hours; RTO target 4 hours (to be proven by a rebuild drill) |
 | Field-level encryption of sensitive data | Planned |
-| MFA | Enforced by the identity provider; not built into local sign-in |
+| MFA | In place: by the identity provider for single sign-on, by Flow Ledger for local sign-in. Each customer decides whether to require it |
 | Independent penetration test | Planned |
 | Ghana data protection registration and agreements | See section 8 |
 
 ## 2. Architecture and data separation
 
 - Each customer has its **own database**. Queries for one customer cannot read another's tables.
-- A central database holds only the list of customers, their domains, platform administrator accounts, and backup records.
+- A central database holds the list of customers, their domains, platform administrator accounts, and backup records. For customers who use USSD, it also holds the phone numbers of staff who set it up (section 3).
 - Each customer is reached on its own web address. The application resolves the customer from the address and refuses access to the platform area from a customer address, and the reverse.
 - Hosting: `[ provider, region, server size ]`, Linode virtual private server. Database: PostgreSQL installed on the server. Uploaded files: `[ local disk / DigitalOcean Spaces, region ]`.
 
@@ -43,12 +43,27 @@ Items in `[ brackets ]` are details to fill in before sharing.
   - A live checklist on the password screens shows each rule as the user types.
   - Users never receive a password from an administrator. A new user is invited by email and sets their own password through a one-time link.
   - Sign-in attempts are limited to 5 per minute per IP address. An account is locked for 15 minutes after 10 failed attempts from any source; the user is emailed and the event is logged. A successful password reset lifts the lock.
+- **Two-step verification for local sign-in:** users can add a 6-digit code from an authenticator app, with one-time recovery codes. A customer can require it for everyone. A code works once, wrong codes count towards the account lockout, and the user is emailed if an administrator or support resets it. Platform administrators must always use it in production.
 - **Sessions:** an idle session ends after 60 minutes. Two minutes before that, the user sees a warning with the choice to stay signed in or sign out. In production, session data is encrypted and cookies are marked secure and HTTP-only.
 - **CSRF protection** is on for all forms. Administrators can force a user to sign out.
 
+**USSD** (only for customers who have it turned on)
+
+Staff can dial a code from their own phone to request an advance and to see their own requests and retirements. They can't approve, pay, edit or see anyone else's records by USSD.
+
+- **Setting up** takes a web sign-in, with two-step verification where the customer requires it. The person chooses a 4-digit PIN, then proves they hold the phone by dialling a 6-digit code from it, valid for 10 minutes and five tries. Easily guessed PINs are refused. A platform administrator acting as a user can't do this for them.
+- **PINs** are stored hashed, and the hash is encrypted. Five wrong PINs in a row lock USSD for that person until they set a new one on the web, and after a right PIN they are told of any wrong ones before it. Nothing resets a PIN by phone.
+- **On every call** the app checks again that the person is active and that their staff record still has that number. Deleting their user or staff record, or changing their number, stops it at once, and so does a forced sign-out by a platform administrator. Disabling someone only at the identity provider does not: the customer must also do one of these.
+- **Calls from the provider (Arkesel)** arrive at an address holding a long random secret, stored only as a hash. Each code can be limited to listed IP addresses, and the number of calls is limited. A customer's own code only reaches that customer.
+- **Records:** activation, lockouts, PIN changes and turning it off go in the activity log, and the person is emailed. A request made by USSD is labelled for its approvers. Monthly usage counts hold no phone numbers.
+- **Limits, stated plainly:**
+  - USSD is not encrypted from end to end. The phone network and Arkesel carry what people type, PINs included.
+  - Arkesel doesn't sign its USSD calls yet, so the app relies on the secret address and the IP list. Someone with both could pose as any phone number, but would still need that person's PIN.
+  - Dialling in takes the phone and a PIN, not the customer's two-step verification.
+  - For these reasons USSD can only *request* money. Independent approval and payment on the web are still needed, and customers are advised to keep people who manage the code apart from those who approve and pay.
+
 **Not in place**
 
-- MFA for local sign-in (the app does not generate or check one-time codes itself).
 - A device-recognition alert ("new sign-in from an unknown device").
 
 ## 4. Access control
@@ -78,13 +93,15 @@ Items in `[ brackets ]` are details to fill in before sharing.
 **At rest.**
 - Database and server disks: `[ confirm provider disk encryption, or state that it is not enabled ]`.
 - Backups are encrypted **before they leave the server**.
-- Fields such as phone numbers and bank or mobile-money numbers are not individually encrypted yet. **Planned.**
+- Fields such as phone numbers and bank or mobile-money numbers are not individually encrypted yet. **Planned.** This includes the USSD phone numbers in the central database.
 
 **To the general ledger.** A customer who also uses the Business accounting app can have each cash movement posted to its Business ledger. This is off unless the platform team offers it and the customer switches it on.
 - **What is sent:** one journal per movement, holding amounts, dates, currency, the Business account each line posts to, request or receipt references, and cost code names. Staff names and personal details are not sent.
 - **How it is authorised:** each request carries a short-lived client-credentials token from the identity provider. The token is scoped to that customer's Business organisation, so it cannot post to another.
 - **Where it can go:** the token is sent only to Business hosts the platform team has listed (`ACCOUNTING_ALLOWED_HOSTS`), only over HTTPS, and never to a host that resolves to a private or reserved address. Redirects are not followed.
 - **Integrity:** every journal is frozen before it is first sent and re-sent unchanged. Business's receipt must echo the journal's fingerprint before flow-ledger trusts it. Every posting, its status in Business and any error are kept with the customer's data.
+
+**To the USSD provider.** For customers who use USSD, Arkesel receives the phone number, what the person types, and the screens they are shown: amounts, purposes, request numbers, statuses and approval stage names. How long Arkesel keeps this: `[ ask Arkesel ]`. A customer with its own code has its own agreement with Arkesel; for a shared code, the agreement is ours: `[ status ]`.
 
 **Uploads.** File type and size are checked on upload. Files are only served to signed-in users with access to the record.
 
@@ -121,6 +138,7 @@ Additional points:
 - **Registration.** Data controllers must register with the **Data Protection Commission**. Registration status: `[ yours and, if applicable, the customer's ]`.
 - **Breach notification.** A security compromise must be reported to the Commission and the people affected. Our process is in section 9.
 - **Cross-border transfer.** Hosting and backups are outside Ghana: `[ Linode region ]`, `[ bucket provider and region ]`. Record the legal basis and safeguards for this, and tell customers. `[ to confirm with counsel ]`
+- **USSD.** The phone numbers of staff who set up USSD are copied to the central database, so that a call can be matched to a customer. Each is removed when the person turns USSD off, their number changes, their user or staff record is deleted, or the customer is deleted or reset. Numbers of people who never set it up are not copied. Using USSD is each person's choice; customers should mention it, and Arkesel's part in it, in their staff privacy notice.
 - **Retention and deletion.** Activity log: 7 years, then removable (section 5). Backups: 30 days daily and 12 months monthly (section 7), so deleted data can remain in backups for up to 12 months. Other data types: `[ define per data type ]`. Deleting a person's data does not remove their activity log entries within the 7 years, as these are kept as the audit record of financial approvals; state this lawful basis in the privacy notice. An offboarding process that deletes a customer's data and its backups after the agreed period is `[ to write ]`.
 
 ### Cybersecurity Act, 2020 (Act 1038)
@@ -169,12 +187,12 @@ A written, rehearsed version of this plan is `[ planned ]`.
 | Penetration test | Commission an external test | `[ ]` |
 | Field-level encryption of sensitive fields | Encrypt phone, bank and mobile-money numbers | `[ ]` |
 | Point-in-time recovery | WAL archiving to the backup bucket | `[ ]` |
-| Local-sign-in MFA | One-time codes | `[ ]` |
 | Uploads on Spaces with replication | Code change plus bucket replication | `[ ]` |
 | Mobile Money and bank integrations, GRA tax features | Scope with customer | `[ ]` |
 | API documentation | Generate an OpenAPI specification | `[ ]` |
 | Written policies: retention, incident response, DPA, privacy notice | Draft and adopt | `[ ]` |
 | Database-level block on editing or deleting audit entries; tamper-evident hash chain | Trigger on the audit tables, then chaining with a verify command | `[ ]` |
+| USSD calls not signed by the provider | Require Arkesel's signature once it offers one | `[ depends on Arkesel ]` |
 | Content-Security-Policy for scripts | Remove inline scripts, then restrict script sources | `[ ]` |
 
 ## 13. Questions you may be asked, and honest answers
@@ -182,7 +200,8 @@ A written, rehearsed version of this plan is `[ planned ]`.
 - **"Where is our data?"** In a PostgreSQL database for your organisation only, on `[ provider/region ]`. Encrypted backups are in `[ bucket provider/region ]`.
 - **"Can you read our backups?"** Not from the server. They are encrypted with a key held offline.
 - **"What if the server burns down?"** We rebuild from the latest backup, with up to 6 hours of data lost, in about `[ measured time ]`. The procedure is written and tested.
-- **"Do you support MFA?"** Through your identity provider, yes. Local sign-in does not have it yet.
+- **"Do you support MFA?"** Yes: through your identity provider for single sign-on, and with an authenticator app for local sign-in. You can require it for everyone.
+- **"Is USSD safe?"** It can request money but never approve or pay it. It takes the person's phone and PIN, locks after five wrong PINs, and shows only their own records. The phone network and the USSD provider can see what is typed.
 - **"Who can see what?"** Only roles and permissions you assign; every sensitive action is logged.
 - **"Can the audit log be changed or wiped?"** Not through the application: entries can only be added, and the only clean-up tool removes entries older than 7 years and is itself logged. Direct database access is the remaining gap, listed in section 12.
 - **"How long do you keep the audit trail?"** 7 years.

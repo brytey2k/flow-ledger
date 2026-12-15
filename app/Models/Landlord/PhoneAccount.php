@@ -13,7 +13,7 @@ use Stancl\Tenancy\Database\Concerns\CentralConnection;
 
 /**
  * A phone number linked to a tenant's user, with the PIN they enter when they dial in. The tenant's staff list stays the
- * source of the number (see App\Services\PhoneAccountService::isCurrent()).
+ * source of the number (see App\Services\PhoneAccountService::currentUser()).
  *
  * An activated number is not proof of identity anywhere else: whoever controls a tenant's USSD code could fake it.
  *
