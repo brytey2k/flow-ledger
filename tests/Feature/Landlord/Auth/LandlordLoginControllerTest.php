@@ -116,3 +116,15 @@ test('signed in landlord pages include the session timeout warning with the land
                 'logoutUrl' => route('landlord.logout'),
             ]));
 });
+
+test('the sign-in limit cannot be avoided by changing the forwarded address', function () {
+    foreach (range(1, 5) as $attempt) {
+        $this->withHeader('X-Forwarded-For', "1.2.3.{$attempt}")
+            ->post(route('landlord.do-login'), ['email' => "nobody{$attempt}@example.com", 'password' => 'wrong'])
+            ->assertRedirect();
+    }
+
+    $this->withHeader('X-Forwarded-For', '1.2.3.6')
+        ->post(route('landlord.do-login'), ['email' => 'nobody6@example.com', 'password' => 'wrong'])
+        ->assertTooManyRequests();
+});

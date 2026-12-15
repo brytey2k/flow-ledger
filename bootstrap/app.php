@@ -29,8 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // nginx never sets X-Forwarded-Host, so it's excluded here: trusting it would let a
         // client spoof Request::getHost(), which both URL generation and
         // InitializeTenancyByDomain rely on to resolve the tenant.
+        // Which proxies are trusted comes from config/trustedproxy.php (TRUSTED_PROXIES).
         $middleware->trustProxies(
-            at: '*',
             headers: Request::HEADER_X_FORWARDED_FOR
                 | Request::HEADER_X_FORWARDED_PORT
                 | Request::HEADER_X_FORWARDED_PROTO,
