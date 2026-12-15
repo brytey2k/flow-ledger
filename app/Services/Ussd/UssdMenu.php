@@ -14,8 +14,8 @@ use Illuminate\Support\Str;
 use SensitiveParameter;
 
 /**
- * Moves a caller from one screen to the next: activation, choosing an organisation on a shared code, then the PIN.
- * Screens stay within 160 characters. It holds no business rules.
+ * Takes a caller as far as the right PIN: activation, choosing an organisation on a shared code, then the PIN itself.
+ * UssdMainMenu takes over from there. Screens stay within 160 characters. It holds no business rules.
  */
 class UssdMenu
 {
@@ -33,6 +33,7 @@ class UssdMenu
     public function __construct(
         private readonly UssdDirectory $directory,
         private readonly PhoneAccountService $accounts,
+        private readonly UssdMainMenu $mainMenu,
     ) {}
 
     public function start(UssdChannel $channel, UssdSession $session): UssdReply
@@ -53,6 +54,7 @@ class UssdMenu
             UssdStep::ChooseOrganisation => $this->pickOrganisation($channel, $session, $text),
             UssdStep::Pin => $this->checkPin($channel, $session, $text),
             null => $this->notRegistered(),
+            default => $this->answerMainMenu($channel, $session, $text),
         };
     }
 
@@ -195,8 +197,10 @@ class UssdMenu
         }
 
         if ($this->accounts->verifyPin($account, $text)) {
-            // The menu itself comes with the first feature it can offer.
-            return UssdReply::end($this->say('nothing_yet', locale: $user->preferredLocale()));
+            /** @var UssdReply $reply */
+            $reply = $account->tenant->run(fn(): UssdReply => $this->mainMenu->open($session, $user));
+
+            return $reply;
         }
 
         $account->refresh();
@@ -206,6 +210,26 @@ class UssdMenu
             ! $account->isActivated() => $this->notRegistered(),
             default => UssdReply::ask(trans_choice('ussd.dial.wrong_pin', PhoneAccount::MAX_PIN_ATTEMPTS - $account->failed_pin_attempts, locale: self::LOCALE_BEFORE_PIN) . "\n" . $this->pinScreen($account)),
         };
+    }
+
+    /** The account is looked up again on every call, so access taken away during a session ends it. */
+    private function answerMainMenu(UssdChannel $channel, UssdSession $session, string $text): UssdReply
+    {
+        $account = PhoneAccount::query()->with('tenant')->find($session->accountId);
+        $user = $account === null || ! $account->isActivated() ? null : $this->directory->userFor($channel, $account);
+
+        if ($account === null || $user === null) {
+            return $this->notRegistered();
+        }
+
+        if ($account->isLocked()) {
+            return $this->locked();
+        }
+
+        /** @var UssdReply $reply */
+        $reply = $account->tenant->run(fn(): UssdReply => $this->mainMenu->answer($session, $user, $text));
+
+        return $reply;
     }
 
     private function pinScreen(PhoneAccount $account): string

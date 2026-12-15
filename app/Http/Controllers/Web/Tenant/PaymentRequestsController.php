@@ -365,6 +365,7 @@ class PaymentRequestsController extends Controller
             disbursedAt: $paymentRequest->disbursed_at?->toImmutable(),
             disbursementMethod: $paymentRequest->disbursement_method?->value,
             disbursementReference: $paymentRequest->disbursement_reference,
+            requestedByUssd: $paymentRequest->wasRequestedByUssd(),
         );
     }
 

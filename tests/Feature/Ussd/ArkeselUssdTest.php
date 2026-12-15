@@ -16,6 +16,7 @@ use App\Models\Tenant\Staff;
 use App\Services\PhoneAccountService;
 use App\Services\Ussd\UssdDirectory;
 use App\Support\SentryScrubber;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -93,7 +94,7 @@ test('a caller activates their phone, dials again and enters their pin', functio
     dial('own', $code)->assertJson(['message' => "USSD is now active for Acme Ltd.\nDial again to start.", 'continueSession' => false]);
 
     dial('own', '', ['sessionID' => 'session-2'])->assertJson(['message' => "Acme Ltd\nEnter your PIN", 'continueSession' => true]);
-    dial('own', '2580', ['sessionID' => 'session-2'])->assertJson(['message' => __('ussd.dial.nothing_yet'), 'continueSession' => false]);
+    dial('own', '2580', ['sessionID' => 'session-2'])->assertJson(['message' => "1. Request advance\n2. My requests\n3. My retirements", 'continueSession' => true]);
 });
 
 test('wrong activation codes use up the attempts, slips do not', function () {
@@ -259,7 +260,7 @@ test('numbers sent as json numbers and flags sent as words are understood', func
     ussdAccount($this);
 
     dial('own', '', ['msisdn' => 233244123456, 'sessionID' => 2005, 'newSession' => 'true'])->assertJson(['continueSession' => true]);
-    dial('own', '', ['msisdn' => 233244123456, 'sessionID' => 2005, 'newSession' => 'false', 'userData' => 2580])->assertJson(['message' => __('ussd.dial.nothing_yet')]);
+    dial('own', '', ['msisdn' => 233244123456, 'sessionID' => 2005, 'newSession' => 'false', 'userData' => 2580])->assertJson(['message' => "1. Request advance\n2. My requests\n3. My retirements"]);
 });
 
 test('a call sent again repeats the answer instead of acting twice', function () {
@@ -269,7 +270,7 @@ test('a call sent again repeats the answer instead of acting twice', function ()
     $asked = dial('own')->json('message');
     dial('own')->assertJson(['message' => $asked, 'continueSession' => true]);
     $done = dial('own', '2580')->json('message');
-    dial('own', '2580')->assertJson(['message' => $done, 'continueSession' => false]);
+    dial('own', '2580')->assertJson(['message' => $done, 'continueSession' => true]);
 
     expect(UssdSessionLog::query()->count())->toBe(1)->and($account->refresh()->failed_pin_attempts)->toBe(0);
 });
@@ -352,7 +353,7 @@ test('the callback token is taken out of error reports', function () {
 });
 
 test('every fixed screen fits in 160 characters in both languages', function (string $locale) {
-    foreach (trans('ussd.dial', locale: $locale) as $text) {
+    foreach (Arr::dot(trans('ussd.dial', locale: $locale)) as $text) {
         expect(mb_strlen($text))->toBeLessThan(110);
     }
 })->with(['en', 'fr']);

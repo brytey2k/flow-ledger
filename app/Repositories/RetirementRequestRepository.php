@@ -130,4 +130,23 @@ class RetirementRequestRepository
             ->orderByDesc('retirement_requests.approved_at')
             ->get();
     }
+
+    /** @return EloquentCollection<int, RetirementRequest> the person's own, newest first */
+    public function latestOfStaff(int $staffId, int $limit): EloquentCollection
+    {
+        return RetirementRequest::query()
+            ->whereHas('paymentRequest', fn(EloquentBuilder $query) => $query->where('staff_id', $staffId))
+            ->latest()
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function findOfStaff(int $id, int $staffId): RetirementRequest|null
+    {
+        return RetirementRequest::query()
+            ->with(['paymentRequest.currency', 'activeWorkflowInstance.instanceStages.stage'])
+            ->whereHas('paymentRequest', fn(EloquentBuilder $query) => $query->where('staff_id', $staffId))
+            ->find($id);
+    }
 }

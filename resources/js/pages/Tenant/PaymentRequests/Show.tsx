@@ -141,7 +141,7 @@ export default function Show({
             <div className="sgh-container-fixed">
                 <div className="flex flex-wrap items-center justify-between gap-5 pb-7.5 lg:items-end">
                     <div className="flex flex-col justify-center gap-2">
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                             <h1 className="text-xl font-medium leading-none text-mono">{title}</h1>
                             <Badge size="sm" tone={TYPE_TONES[request.type]}>
                                 {typeLabel(t, request.type)}
@@ -149,6 +149,11 @@ export default function Show({
                             <Badge size="sm" tone={STATUS_TONES[request.status]}>
                                 {statusLabel(t, request.status)}
                             </Badge>
+                            {request.requestedByUssd && (
+                                <Badge size="sm" outline>
+                                    {t('ussd.requested_by_ussd')}
+                                </Badge>
+                            )}
                             {request.workflowVersion !== null && (
                                 <Badge size="sm" outline>
                                     {t('payment_requests.show.workflow_version', { version: request.workflowVersion })}

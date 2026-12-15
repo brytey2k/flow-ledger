@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Models\Tenant;
 
+use App\Enums\Tenant\WorkflowSetupProblem;
 use App\Enums\Tenant\WorkflowTemplateStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
@@ -94,5 +96,23 @@ class WorkflowTemplate extends Model
         }
 
         return self::where('type', $type)->whereNull('branch_id')->where('is_current', true)->firstOrFail();
+    }
+
+    /**
+     * What stops a request of this type from being submitted in this branch, or null if nothing does. It looks at
+     * the template submitting would use, so a draft or superseded version never counts.
+     *
+     * @param string $type
+     * @param int|null $branchId
+     */
+    public static function setupProblem(string $type, int|null $branchId): WorkflowSetupProblem|null
+    {
+        try {
+            $template = self::resolveForBranch($type, $branchId);
+        } catch (ModelNotFoundException) {
+            return WorkflowSetupProblem::NoTemplate;
+        }
+
+        return $template->stages()->exists() ? null : WorkflowSetupProblem::NoStages;
     }
 }

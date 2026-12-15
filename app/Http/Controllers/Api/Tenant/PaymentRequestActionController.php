@@ -10,7 +10,6 @@ use App\Services\BranchScopeService;
 use App\Services\PaymentRequestService;
 use App\Services\SettingsService;
 use App\Services\WorkflowEngineService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 
 class PaymentRequestActionController extends BaseApiController
@@ -36,13 +35,7 @@ class PaymentRequestActionController extends BaseApiController
             return response()->json(['message' => 'Source documents are required for expense requests.'], 422);
         }
 
-        try {
-            $template = WorkflowTemplate::resolveForBranch($paymentRequest->type, $paymentRequest->branch_id);
-        } catch (ModelNotFoundException) {
-            return response()->json(['message' => 'No workflow template is configured for this request type and branch.'], 422);
-        }
-
-        if (! $template->stages()->exists()) {
+        if (WorkflowTemplate::setupProblem($paymentRequest->type, $paymentRequest->branch_id) !== null) {
             return response()->json(['message' => 'No workflow template is configured for this request type and branch.'], 422);
         }
 

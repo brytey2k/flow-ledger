@@ -49,6 +49,7 @@ class PaymentRequestService
                 'notes' => $dto->notes,
                 'total_amount' => $totalAmount,
                 'status' => PaymentRequestStatus::Draft->value,
+                'ussd_session_id' => $dto->ussdSessionId,
             ]);
 
             $defaultAdvanceCostCodeId = $dto->type === PaymentRequestType::Advance->value

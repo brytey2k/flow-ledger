@@ -32,6 +32,7 @@ final class ApprovalRequestData extends Data
      * @param string|null $notes
      * @param ApprovalRetiredRequestData|null $retiredRequest
      * @param list<ApprovalRequestItemData> $items
+     * @param bool $requestedByUssd
      */
     public function __construct(
         public int $id,
@@ -50,6 +51,8 @@ final class ApprovalRequestData extends Data
         /** For a retirement, the advance it accounts for. */
         public ApprovalRetiredRequestData|null $retiredRequest,
         public array $items,
+        /** True for a payment request made by dialling a USSD code. */
+        public bool $requestedByUssd,
     ) {}
 
     public static function fromModel(PaymentRequest|RetirementRequest $request): self
@@ -79,6 +82,7 @@ final class ApprovalRequestData extends Data
             items: array_values($request->items
                 ->map(fn(PaymentRequestItem|RetirementRequestItem $item): ApprovalRequestItemData => ApprovalRequestItemData::fromModel($item))
                 ->all()),
+            requestedByUssd: $request instanceof PaymentRequest && $request->wasRequestedByUssd(),
         );
     }
 }

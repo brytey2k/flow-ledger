@@ -7,6 +7,7 @@ namespace App\Services\Ussd;
 use App\Enums\UssdStep;
 use App\Models\Landlord\UssdChannel;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 /**
  * Where a caller is in a USSD session. Kept in the cache between calls and only ever read and written outside a
@@ -15,6 +16,8 @@ use Illuminate\Support\Facades\Cache;
 final class UssdSession
 {
     public const int LIFETIME_SECONDS = 180;
+
+    private const string KEY_PREFIX = 'ussd-session:';
 
     /**
      * @param string $key
@@ -25,6 +28,9 @@ final class UssdSession
      * @param int $page the organisation menu's page, from 0
      * @param int|null $accountId the account chosen; the session stays with it
      * @param string|null $tenantId its organisation, once known, for counting usage
+     * @param string|null $amount the advance being requested, as a two-place decimal string
+     * @param string|null $purpose what it is for
+     * @param list<int> $itemIds the requests or retirements in the list on screen, in order
      * @param string|null $lastMessage
      * @param bool $isFinished
      */
@@ -37,6 +43,9 @@ final class UssdSession
         public int $page = 0,
         public int|null $accountId = null,
         public string|null $tenantId = null,
+        public string|null $amount = null,
+        public string|null $purpose = null,
+        public array $itemIds = [],
         public string|null $lastMessage = null,
         public bool $isFinished = false,
     ) {}
@@ -44,12 +53,18 @@ final class UssdSession
     /** The provider's session ids are its own, so they are only unique within one of our codes. */
     public static function keyFor(UssdChannel $channel, string $sessionId): string
     {
-        return "ussd-session:{$channel->id}:" . hash('sha256', $sessionId);
+        return self::KEY_PREFIX . "{$channel->id}:" . hash('sha256', $sessionId);
+    }
+
+    /** What a request made in this session is stored under: the code's id and the provider's session, hashed. */
+    public function id(): string
+    {
+        return Str::after($this->key, self::KEY_PREFIX);
     }
 
     public static function find(string $key): self|null
     {
-        /** @var array{phone: string, logId: int|null, step: string|null, accountIds: list<int>, page: int, accountId: int|null, tenantId: string|null, lastMessage: string|null, isFinished: bool}|null $stored */
+        /** @var array{phone: string, logId: int|null, step: string|null, accountIds: list<int>, page: int, accountId: int|null, tenantId: string|null, amount: string|null, purpose: string|null, itemIds: list<int>, lastMessage: string|null, isFinished: bool}|null $stored */
         $stored = Cache::get($key);
 
         return $stored === null ? null : new self(
@@ -61,6 +76,9 @@ final class UssdSession
             page: $stored['page'],
             accountId: $stored['accountId'],
             tenantId: $stored['tenantId'],
+            amount: $stored['amount'],
+            purpose: $stored['purpose'],
+            itemIds: $stored['itemIds'],
             lastMessage: $stored['lastMessage'],
             isFinished: $stored['isFinished'],
         );
@@ -76,6 +94,9 @@ final class UssdSession
             'page' => $this->page,
             'accountId' => $this->accountId,
             'tenantId' => $this->tenantId,
+            'amount' => $this->amount,
+            'purpose' => $this->purpose,
+            'itemIds' => $this->itemIds,
             'lastMessage' => $this->lastMessage,
             'isFinished' => $this->isFinished,
         ], self::LIFETIME_SECONDS);

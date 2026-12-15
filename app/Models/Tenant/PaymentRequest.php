@@ -40,6 +40,7 @@ class PaymentRequest extends Model
         'disbursed_by_user_id',
         'disbursement_method',
         'disbursement_reference',
+        'ussd_session_id',
     ];
 
     protected function casts(): array
@@ -155,6 +156,11 @@ class PaymentRequest extends Model
     public function isExpense(): bool
     {
         return $this->type === \App\Enums\Tenant\PaymentRequestType::Expense->value;
+    }
+
+    public function wasRequestedByUssd(): bool
+    {
+        return $this->ussd_session_id !== null;
     }
 
     public function isDraft(): bool

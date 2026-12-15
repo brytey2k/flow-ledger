@@ -36,5 +36,7 @@ final class PaymentRequestDetailData extends Data
         /** cash, bank_transfer, mobile_money or cheque */
         public string|null $disbursementMethod,
         public string|null $disbursementReference,
+        /** True for a request made by dialling a USSD code. */
+        public bool $requestedByUssd,
     ) {}
 }

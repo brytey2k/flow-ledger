@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Tenant;
 
 use App\Enums\Tenant\PaymentRequestType;
+use App\Enums\Tenant\WorkflowSetupProblem;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\WorkflowTemplate;
 use App\Services\BranchScopeService;
 use App\Services\PaymentRequestService;
 use App\Services\SettingsService;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 
 class PaymentRequestSubmitController extends Controller
@@ -47,18 +47,14 @@ class PaymentRequestSubmitController extends Controller
                 ->with('error', __('flash.requests.source_documents_required'));
         }
 
-        // Resolve the template exactly as PaymentRequestService::submit() will: the branch's current version
-        // first, then the master's. A draft or superseded version never counts.
-        try {
-            $template = WorkflowTemplate::resolveForBranch($paymentRequest->type, $paymentRequest->branch_id);
-        } catch (ModelNotFoundException) {
-            return redirect()->route('payment-requests.show', $paymentRequest)
-                ->with('error', __('flash.requests.missing_workflow_template'));
-        }
+        $problem = WorkflowTemplate::setupProblem($paymentRequest->type, $paymentRequest->branch_id);
 
-        if (! $template->stages()->exists()) {
+        if ($problem !== null) {
             return redirect()->route('payment-requests.show', $paymentRequest)
-                ->with('error', __('flash.requests.no_workflow_stages'));
+                ->with('error', match ($problem) {
+                    WorkflowSetupProblem::NoTemplate => __('flash.requests.missing_workflow_template'),
+                    WorkflowSetupProblem::NoStages => __('flash.requests.no_workflow_stages'),
+                });
         }
 
         $this->service->submit($paymentRequest, $user);

@@ -89,11 +89,16 @@ export default function Show({ request, stage, actions, progress, documentReques
             <div className="sgh-container-fixed">
                 <div className="flex flex-wrap items-center justify-between gap-5 pb-7.5 lg:items-end">
                     <div className="flex flex-col justify-center gap-2">
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                             <h1 className="text-xl font-medium leading-none text-mono">{t('approvals.show.title', { id: request.id })}</h1>
                             <Badge size="sm" tone={TYPE_TONES[request.type]}>
                                 {typeLabel(request.type, t)}
                             </Badge>
+                            {request.requestedByUssd && (
+                                <Badge size="sm" outline>
+                                    {t('ussd.requested_by_ussd')}
+                                </Badge>
+                            )}
                         </div>
                         <div className="flex items-center gap-2 text-sm text-secondary-foreground">
                             <span>

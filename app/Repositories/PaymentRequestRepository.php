@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Enums\Tenant\PaymentRequestStatus;
+use App\Enums\Tenant\PaymentRequestType;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -603,5 +605,51 @@ class PaymentRequestRepository
             ->orderByDesc($dateField)
             ->paginate($perPage)
             ->withQueryString();
+    }
+
+    /** @return EloquentCollection<int, PaymentRequest> the person's own, newest first */
+    public function latestOfStaff(int $staffId, int $limit): EloquentCollection
+    {
+        return PaymentRequest::query()
+            ->with('currency')
+            ->where('staff_id', $staffId)
+            ->latest()
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function findOfStaff(int $id, int $staffId): PaymentRequest|null
+    {
+        return PaymentRequest::query()
+            ->with(['currency', 'activeWorkflowInstance.instanceStages.stage'])
+            ->where('staff_id', $staffId)
+            ->find($id);
+    }
+
+    public function countAdvancesToRetire(int $staffId): int
+    {
+        return $this->advancesToRetire($staffId)->count();
+    }
+
+    /** @return EloquentCollection<int, PaymentRequest> the last paid first */
+    public function latestAdvancesToRetire(int $staffId, int $limit): EloquentCollection
+    {
+        return $this->advancesToRetire($staffId)
+            ->with('currency')
+            ->orderByDesc('disbursed_at')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    /** @return EloquentBuilder<PaymentRequest> the person's paid advances with no retirement, or only cancelled ones */
+    private function advancesToRetire(int $staffId): EloquentBuilder
+    {
+        return PaymentRequest::query()
+            ->where('staff_id', $staffId)
+            ->where('type', PaymentRequestType::Advance->value)
+            ->where('status', PaymentRequestStatus::Disbursed->value)
+            ->whereDoesntHave('retirementRequests', fn(EloquentBuilder $query) => $query->where('status', '!=', 'cancelled'));
     }
 }
