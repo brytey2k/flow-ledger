@@ -275,7 +275,7 @@ function TenantActions({ tenant, onReset, onDelete }: { tenant: TenantRowData; o
             button={<IconDotsVerticalFilled className="text-lg" aria-hidden />}
             buttonLabel={t('landlord.tenants.actions_menu', { tenant: tenant.id })}
             buttonClassName="sgh-btn sgh-btn-sm sgh-btn-icon sgh-btn-ghost"
-            panelClassName="w-full max-w-[200px] text-start"
+            panelClassName="w-56 text-start"
         >
             <DropdownLink href={featureFlags(tenant.id)}>
                 <IconFlagFilled aria-hidden />
