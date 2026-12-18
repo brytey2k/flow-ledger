@@ -181,6 +181,8 @@ return [
     'feature_flags' => [
         'updated' => 'Drapeaux de fonctionnalite mis a jour.',
         'bulk_updated' => 'Mise a jour en masse des drapeaux appliquee.',
+        'billing_managed_on' => 'La facturation Eazi gère désormais ce locataire.',
+        'billing_managed_off' => 'Ce locataire garde ses propres drapeaux ; les droits de la facturation sont seulement comparés.',
     ],
     'settings' => [
         'updated' => 'Parametres enregistres avec succes.',

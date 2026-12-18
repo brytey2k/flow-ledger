@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use App\Console\Commands\CheckBackups;
 use App\Console\Commands\CheckHeartbeat;
+use App\Console\Commands\PullBillingEntitlements;
 use App\Console\Commands\ReconcileLedgerPostings;
 use App\Console\Commands\RecordHeartbeat;
 use App\Console\Commands\RecoverLedgerPostings;
 use App\Console\Commands\RefreshTenantHealth;
+use App\Console\Commands\ReportBillingCounts;
 use App\Console\Commands\RunBackups;
 use App\Console\Commands\SendRetirementReminders;
 use App\Console\Commands\SyncLedgerPostings;
@@ -25,6 +27,9 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__ . '/../routes/api.php',
         commands: __DIR__ . '/../routes/console.php',
         health: '/up',
+        then: static function (): void {
+            Illuminate\Support\Facades\Route::middleware('api')->group(base_path('routes/webhooks.php'));
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // nginx never sets X-Forwarded-Host, so it's excluded here: trusting it would let a
@@ -54,6 +59,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // Marks a route whose page is React (Inertia); see HandleInertiaRequests::handle()
             App\Http\Middleware\InertiaPage::ALIAS => App\Http\Middleware\InertiaPage::class,
             App\Http\Middleware\ResolveUssdChannel::ALIAS => App\Http\Middleware\ResolveUssdChannel::class,
+            App\Http\Middleware\VerifyBillingSignature::ALIAS => App\Http\Middleware\VerifyBillingSignature::class,
+            App\Http\Middleware\EnsureTenantIsWritable::ALIAS => App\Http\Middleware\EnsureTenantIsWritable::class,
             'tenant.active' => App\Http\Middleware\EnsureTenantIsActive::class,
             'tenant.maintenance' => App\Http\Middleware\EnsureTenantIsNotInMaintenance::class,
             'check.force.logout' => App\Http\Middleware\CheckForceLogout::class,
@@ -72,6 +79,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command(SyncLedgerPostings::class)->everyFiveMinutes()->withoutOverlapping(30);
         $schedule->call(static fn() => UssdSessionLog::markDropped())->name('ussd:mark-dropped')->everyTenMinutes();
         $schedule->command(ReconcileLedgerPostings::class)->dailyAt('02:30')->withoutOverlapping(60);
+        // Both do nothing while BILLING_ENABLED is off.
+        $schedule->command(PullBillingEntitlements::class)->dailyAt('03:15')->withoutOverlapping(60);
+        $schedule->command(ReportBillingCounts::class)->dailyAt('03:45')->withoutOverlapping(60);
     })
     ->withExceptions(static function (Exceptions $exceptions): void {
         Integration::handles($exceptions);

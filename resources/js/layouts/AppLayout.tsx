@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { IconPhoneFilled, IconShieldLockFilled } from '@tabler/icons-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Announcement } from '@/components/shell/Announcement';
+import { BillingNotice } from '@/components/shell/BillingNotice';
 import { AppsMenu } from '@/components/shell/AppsMenu';
 import { FlashMessages } from '@/components/shell/FlashMessages';
 import { Footer } from '@/components/shell/Footer';
@@ -109,6 +110,7 @@ function SignedInLayout({ shell, children }: { shell: Shell; children: ReactNode
                 <main className="grow pt-5" id="content" data-page-transition>
                     {isTenant && <ImpersonationBanner />}
                     <Announcement announcement={shell.announcement} />
+                    <BillingNotice notice={shell.billing} />
                     <FlashMessages />
                     {children}
                 </main>

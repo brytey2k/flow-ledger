@@ -7,6 +7,7 @@ uses(Tests\TenantAppTestCase::class);
 use App\Enums\Tenant\PaymentRequestStatus;
 use App\Enums\Tenant\SettingKey;
 use App\Features\Ussd;
+use App\Features\UssdOwnCodes;
 use App\Models\Landlord\PhoneAccount;
 use App\Models\Landlord\UssdChannel;
 use App\Models\Tenant\Branch;
@@ -41,6 +42,7 @@ beforeEach(function () {
     Notification::fake();
     Cache::flush();
     Feature::for($this->tenant)->activate(Ussd::class);
+    Feature::for($this->tenant)->activate(UssdOwnCodes::class);
 
     $this->currency = Currency::factory()->create(['short_name' => 'GHS']);
     $this->branch->update(['currency_id' => $this->currency->id]);
@@ -53,6 +55,14 @@ beforeEach(function () {
     $this->stage = WorkflowStage::factory()->for($this->template, 'template')->create(['name' => 'Branch Manager', 'display_order' => 1]);
     $this->stage->roles()->attach($this->role->id);
 });
+
+/** Eazi billing manages the tenant and has it suspended. */
+function holdInBilling(App\Models\Tenant $tenant): void
+{
+    config(['billing.enabled' => true]);
+    Feature::for($tenant)->activate(App\Features\BillingManaged::class);
+    App\Models\Landlord\TenantEntitlement::factory()->suspended()->create(['tenant_id' => $tenant->id]);
+}
 
 /** One call of a session: an empty text starts it. */
 function callMenu(string $text, string $sessionId = 'menu-1'): Illuminate\Testing\TestResponse
@@ -164,6 +174,7 @@ test('an advance that cannot be requested is refused in plain words, before aski
     'no currency' => [fn($test) => $test->branch->update(['currency_id' => null]), 'no_currency'],
     'no workflow' => [fn($test) => $test->template->delete(), 'no_workflow'],
     'a workflow without stages' => [fn($test) => $test->stage->delete(), 'no_workflow'],
+    'an organisation on hold in billing' => [fn($test) => holdInBilling($test->tenant), 'on_hold'],
 ]);
 
 test('a check that fails between the first screen and submitting leaves no draft', function () {

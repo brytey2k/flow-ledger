@@ -12,7 +12,7 @@ import type { UssdSettingsProps } from '@/generated/data';
 
 const CODE_ACTIONS = { store: storeCode, update: updateCode, replaceUrl };
 
-export default function Settings({ codes, sharedCodes, callback, defaultIps, maximumAmount, usage }: UssdSettingsProps) {
+export default function Settings({ codes, sharedCodes, callback, defaultIps, maximumAmount, usage, ownCodesIncluded }: UssdSettingsProps) {
     const { t } = useTranslation();
 
     return (
@@ -20,7 +20,12 @@ export default function Settings({ codes, sharedCodes, callback, defaultIps, max
             <Head title={t('ussd.settings.title')} />
             <PageHeader title={t('ussd.settings.title')} subtitle={t('ussd.settings.subtitle')} />
             <PageBody>
-                <UssdCodes codes={codes} callback={callback} defaultIps={defaultIps} actions={CODE_ACTIONS} />
+                {!ownCodesIncluded && (
+                    <div className="sgh-alert sgh-alert-info" role="status">
+                        {t(codes.length > 0 ? 'ussd.codes.add_on_lapsed' : 'ussd.codes.add_on_needed')}
+                    </div>
+                )}
+                {(ownCodesIncluded || codes.length > 0) && <UssdCodes codes={codes} callback={callback} defaultIps={defaultIps} actions={CODE_ACTIONS} />}
                 {sharedCodes.length > 0 && (
                     <p className="text-sm text-secondary-foreground">
                         {t('ussd.codes.also_shared')} <span className="font-mono text-foreground">{sharedCodes.map((code) => code.serviceCode).join(', ')}</span>

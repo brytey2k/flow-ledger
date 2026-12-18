@@ -69,7 +69,7 @@ You're emailed when USSD is activated, locked or turned off, and when its PIN is
 
 USSD needs a code. There are two kinds, and you can use both:
 
-- **Your own code**, which you get from Arkesel and pay them for. It only ever reaches your organization.
+- **Your own code**, which you get from Arkesel and pay them for. It only ever reaches your organization. It's an add-on to your Flow Ledger plan: without it, **Settings → USSD** tells you so instead of offering **Add a code**, and codes you added before can't be dialled.
 - **A Flow Ledger code**, shared with other organizations. [Contact support](/docs/troubleshooting/#support) to ask about it.
 
 To add your own, you need the **Manage ussd** permission:
@@ -106,5 +106,6 @@ Arkesel tells Flow Ledger which phone number is calling, and Flow Ledger has to 
 | *USSD is locked.* | Sign in on the web and set a new PIN. |
 | *This session has ended. Dial again.* | You took longer than three minutes, or the call was interrupted. Dial again. |
 | *Too many tries. Wait a minute and dial again.* | Wait a minute, then dial again. |
+| *Your organisation's account is on hold.* | Your organization's Flow Ledger subscription is suspended or cancelled. You can still check your requests. Your administrator can pay from the notice at the top of every page on the web. |
 | *Advances have no approval steps yet.* | Your administrator needs to set up a [workflow](/docs/approval-workflows/#configuring-workflow-templates) for advances. |
 | Nothing answers, or the network shows its own error | Your administrator should check that the code is on under **Settings → USSD**, and whether an address was refused there. |

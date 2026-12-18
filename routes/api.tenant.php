@@ -32,6 +32,7 @@ Route::prefix('api')
         'tenant.active',
         'tenant.maintenance',
         'auth:iam_jwt',
+        'tenant.writable',
     ])
     ->group(function (): void {
         // Profile & Dashboard

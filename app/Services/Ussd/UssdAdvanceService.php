@@ -9,9 +9,11 @@ use App\DTOs\Tenant\PaymentRequestItemDto;
 use App\Enums\Tenant\PaymentRequestType;
 use App\Enums\Tenant\PermissionKey;
 use App\Enums\UssdAdvanceProblem;
+use App\Models\Tenant;
 use App\Models\Tenant\PaymentRequest;
 use App\Models\Tenant\User;
 use App\Models\Tenant\WorkflowTemplate;
+use App\Services\BillingEntitlementService;
 use App\Services\BranchScopeService;
 use App\Services\PaymentRequestService;
 use App\Services\SettingsService;
@@ -27,6 +29,7 @@ class UssdAdvanceService
         private readonly PaymentRequestService $requests,
         private readonly BranchScopeService $branchScope,
         private readonly SettingsService $settings,
+        private readonly BillingEntitlementService $billing,
     ) {}
 
     /** @return numeric-string|null the most one advance may be for, or null for no maximum */
@@ -47,8 +50,10 @@ class UssdAdvanceService
     public function problem(User $user): UssdAdvanceProblem|null
     {
         $branch = $user->staffProfile?->branch;
+        $tenant = tenant();
 
         return match (true) {
+            $tenant instanceof Tenant && $this->billing->isReadOnly($tenant) => UssdAdvanceProblem::OnHold,
             ! $user->can(PermissionKey::CreatePaymentRequest->value) => UssdAdvanceProblem::NoPermission,
             $branch === null, ! in_array($branch->id, $this->branchScope->allowedBranchIds($user), true) => UssdAdvanceProblem::NoBranch,
             $branch->currency_id === null => UssdAdvanceProblem::NoCurrency,

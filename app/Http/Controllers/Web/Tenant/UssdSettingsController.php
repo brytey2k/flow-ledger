@@ -46,6 +46,7 @@ class UssdSettingsController extends Controller
             defaultIps: $this->channels->defaultIps(),
             maximumAmount: $this->settings->getUssdMaximumAmount(),
             usage: $usage->ofTenantCodes($own),
+            ownCodesIncluded: $this->channels->mayOwnCodesBeUsed($tenant),
         ));
     }
 
@@ -59,7 +60,10 @@ class UssdSettingsController extends Controller
 
     public function storeCode(UssdCodeRequest $request, #[CurrentUser] User $user): RedirectResponse
     {
-        ['channel' => $channel, 'url' => $url] = $this->channels->create($this->tenant(), $request->details());
+        $tenant = $this->tenant();
+        abort_unless($this->channels->mayOwnCodesBeUsed($tenant), 403, __('ussd.codes.add_on_needed'));
+
+        ['channel' => $channel, 'url' => $url] = $this->channels->create($tenant, $request->details());
         $this->log($user, $channel, 'ussd.code_added', 'USSD code added');
         UssdCallbackData::flash($request, $channel, $url);
 

@@ -80,6 +80,8 @@ return [
         'needed_to_turn_on' => 'Ceci est nécessaire avant de pouvoir activer le code.',
         'bad_ip' => ':address n\'est pas une adresse ou une plage IP utilisable.',
         'also_shared' => 'Votre personnel peut aussi composer ces codes Flow Ledger :',
+        'add_on_needed' => 'Un code USSD propre à votre organisation est une option. Demandez au propriétaire de votre organisation de l\'ajouter à votre offre.',
+        'add_on_lapsed' => 'Votre offre n\'inclut plus vos propres codes USSD : votre personnel ne peut pas les composer. Demandez au propriétaire de votre organisation de rajouter l\'option.',
     ],
     'settings' => [
         'title' => 'USSD',
@@ -146,6 +148,7 @@ return [
             'no_branch' => 'Vous ne pouvez pas demander d\'avance pour votre agence. Contactez votre administrateur.',
             'no_currency' => 'Votre agence n\'a pas encore de devise. Contactez votre administrateur.',
             'no_workflow' => 'Les avances n\'ont pas encore d\'étapes d\'approbation. Contactez votre administrateur.',
+            'on_hold' => 'Le compte de votre organisation est suspendu. Consultez vos demandes, sans en créer.',
         ],
         'no_requests' => 'Vous n\'avez pas encore de demandes.',
         'request_titles' => [

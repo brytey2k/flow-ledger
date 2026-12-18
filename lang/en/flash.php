@@ -182,6 +182,8 @@ return [
     'feature_flags' => [
         'updated' => 'Feature flags updated.',
         'bulk_updated' => 'Bulk feature flag update applied.',
+        'billing_managed_on' => 'Eazi billing now manages this tenant.',
+        'billing_managed_off' => 'This tenant keeps its own flags; billing\'s entitlements are only compared.',
     ],
     'landlord' => [
         'role_permissions_updated' => 'Role permissions updated successfully.',

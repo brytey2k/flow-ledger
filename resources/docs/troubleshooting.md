@@ -58,6 +58,14 @@ Your organization requires two-step verification, and your last sign-in didn't i
 
 See [When something goes wrong](/docs/ussd/#problems) in the USSD chapter for what each message means.
 
+## A notice about your subscription {#subscription}
+
+When Eazi billing looks after your organization's Flow Ledger subscription, a notice at the top of every page tells you when something needs doing:
+
+- **Your payment is overdue.** Administrators see this with a **Go to billing** button, which opens Eazi billing to pay. Everything keeps working.
+- **More active staff than your plan covers.** Administrators see how many staff records you have against your plan's limit, and **Go to billing** to upgrade. Nothing is blocked: add the staff you need and upgrade when you can.
+- **Your account is on hold.** Once a subscription is suspended or cancelled, everyone sees this. You can still sign in, look at records and export reports, but saving, submitting, approving or deleting anything is refused until it's paid. USSD still lets staff check their requests, but not request advances. Administrators pay from **Go to billing**; ask an owner or someone with billing access in your organization if billing won't let you pay.
+
 ## Contact support {#support}
 
 If you're still stuck, reach out with a description of what you were trying to do, any error message shown, and — for a request issue — the request number.

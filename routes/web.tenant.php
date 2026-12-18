@@ -89,7 +89,7 @@ Route::middleware([
 
     Route::get('/impersonate/{token}', [ImpersonationController::class, 'impersonate'])->name('impersonate');
 
-    Route::middleware(['auth', 'check.force.logout', 'mfa.tenant'])->group(function (): void {
+    Route::middleware(['auth', 'check.force.logout', 'mfa.tenant', 'tenant.writable'])->group(function (): void {
         Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
         Route::post('/logout/everywhere', [LoginController::class, 'logoutEverywhere'])->name('logout.everywhere');
 

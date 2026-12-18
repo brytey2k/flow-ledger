@@ -14,9 +14,11 @@ final class TenantFeatureFlagsProps extends Data
     /**
      * @param LandlordTenantData $tenant
      * @param list<FeatureFlagData> $flags every flag, with whether it is on for the tenant
+     * @param TenantBillingData $billing
      */
     public function __construct(
         public LandlordTenantData $tenant,
         public array $flags,
+        public TenantBillingData $billing,
     ) {}
 }

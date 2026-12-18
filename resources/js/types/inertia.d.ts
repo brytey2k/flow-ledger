@@ -44,6 +44,8 @@ export interface Shell {
     signedInWithIdp: boolean;
     /** The landlord's announcement to the tenant, above every page. */
     announcement: { message: string; level: 'info' | 'warning' } | null;
+    /** What Eazi billing needs the tenant to know (past due, on hold, over the staff limit); null when nothing. */
+    billing: { kind: 'past_due' | 'read_only' | 'over_limit'; message: string; payUrl: string | null } | null;
     /** When the session runs out, and where its warning dialog goes. */
     session: { lifetimeSeconds: number; warnSeconds: number; keepAliveUrl: string; loginUrl: string; logoutUrl: string };
 }

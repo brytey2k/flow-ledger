@@ -8,6 +8,7 @@ use App\Enums\PhoneAccountEvent;
 use App\Enums\PhoneAccountStatus;
 use App\Enums\Tenant\UserStatus;
 use App\Features\Ussd;
+use App\Features\UssdOwnCodes;
 use App\Models\Landlord\PhoneAccount;
 use App\Models\Landlord\UssdChannel;
 use App\Models\Tenant;
@@ -31,6 +32,7 @@ const USSD_PHONE = '+233244123456';
 beforeEach(function () {
     Notification::fake();
     Feature::for($this->tenant)->activate(Ussd::class);
+    Feature::for($this->tenant)->activate(UssdOwnCodes::class);
     UssdChannel::factory()->create(['tenant_id' => $this->tenant->id]);
 
     $this->staff = Staff::factory()->create(['user_id' => $this->user->id, 'branch_id' => $this->branch->id, 'phone' => USSD_PHONE]);

@@ -6,6 +6,7 @@ uses(Tests\TenantAppTestCase::class);
 
 use App\Enums\Tenant\PermissionKey;
 use App\Features\Ussd;
+use App\Features\UssdOwnCodes;
 use App\Features\UssdSharedCodes;
 use App\Models\Landlord\UssdChannel;
 use App\Models\Landlord\UssdSessionLog;
@@ -18,6 +19,7 @@ use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     Feature::for($this->tenant)->activate(Ussd::class);
+    Feature::for($this->tenant)->activate(UssdOwnCodes::class);
     $this->actingAs($this->user);
 });
 
@@ -129,6 +131,15 @@ test('the page needs the flag and the permission', function () {
     Feature::for($this->tenant)->deactivate(Ussd::class);
     $this->get(route('ussd-settings.edit'))->assertNotFound();
     $this->post(route('ussd-settings.codes.store'), codeDetails())->assertNotFound();
+    expect(UssdChannel::query()->where('tenant_id', $this->tenant->id)->exists())->toBeFalse();
+});
+
+test('without the own-codes add-on no code can be added, and the page says so', function () {
+    Feature::for($this->tenant)->deactivate(UssdOwnCodes::class);
+
+    $this->get(route('ussd-settings.edit'))->assertInertia(fn(Assert $page) => $page->where('ownCodesIncluded', false)->etc());
+    $this->post(route('ussd-settings.codes.store'), codeDetails())->assertForbidden();
+
     expect(UssdChannel::query()->where('tenant_id', $this->tenant->id)->exists())->toBeFalse();
 });
 

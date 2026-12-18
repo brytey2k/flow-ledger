@@ -21,6 +21,7 @@ final class UssdSettingsProps extends Data
      * @param string $defaultIps
      * @param string|null $maximumAmount
      * @param UssdUsageData $usage
+     * @param bool $ownCodesIncluded
      */
     public function __construct(
         public array $codes,
@@ -31,5 +32,7 @@ final class UssdSettingsProps extends Data
         public string $defaultIps,
         public string|null $maximumAmount,
         public UssdUsageData $usage,
+        /** Whether the tenant has the own-codes add-on: without it, its own codes can't be added or dialled. */
+        public bool $ownCodesIncluded,
     ) {}
 }
