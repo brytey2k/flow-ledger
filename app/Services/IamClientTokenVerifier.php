@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Tenant;
-use Illuminate\Support\Facades\Cache;
 use Lcobucci\JWT\Configuration;
 use Lcobucci\JWT\Signer\Key\InMemory;
 use Lcobucci\JWT\Signer\Rsa\Sha256;
@@ -96,7 +95,9 @@ class IamClientTokenVerifier
 
     /**
      * The token is only parsed, not verified, when its key id is looked up, so an unauthenticated caller can send any
-     * id. A failed lookup is remembered briefly so those requests do not each cost a call to IAM.
+     * id. SsoClientService fetches IAM's keys at most once per cooldown, whatever ids arrive, and an unknown id costs
+     * only cache reads in between. Nothing is remembered here about an id it could not find: a failed lookup during
+     * an IAM outage or a cooldown must not keep a key IAM has just published from being used.
      *
      * @param non-empty-string $kid
      *
@@ -104,19 +105,12 @@ class IamClientTokenVerifier
      */
     private function publicKey(string $kid): string
     {
-        $missing = 'iam-client-token:unknown-kid:' . hash('sha256', $kid);
-        if (Cache::has($missing)) {
-            throw new RuntimeException('IAM public key is unavailable.');
-        }
-
         try {
             $publicKey = $this->sso->getIdpPublicKeyPem($kid);
         } catch (Throwable) {
             $publicKey = '';
         }
         if ($publicKey === '') {
-            Cache::put($missing, true, config()->integer('eazi-hr.unknown_key_cache_seconds'));
-
             throw new RuntimeException('IAM public key is unavailable.');
         }
 

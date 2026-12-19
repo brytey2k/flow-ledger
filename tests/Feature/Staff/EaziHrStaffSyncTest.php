@@ -244,6 +244,16 @@ test('a request without a valid token for this organisation is refused before an
     'a user token' => [fn() => 'Bearer ' . eaziHrSyncToken(claims: ['tenant_id' => 'x'])],
 ]);
 
+test('a key lookup that fails once does not block that key afterwards', function () {
+    $this->mock(SsoClientService::class)->shouldReceive('getIdpPublicKeyPem')
+        ->andThrow(new RuntimeException('IAM is unreachable.'))->once()
+        ->shouldReceive('getIdpPublicKeyPem')->andReturn(eaziHrSyncKeys()['public']);
+
+    sendEaziHrRecord(eaziHrSyncRecord(), eaziHrSyncToken(forged: true))->assertUnauthorized();
+
+    sendEaziHrRecord(eaziHrSyncRecord())->assertOk()->assertJsonPath('applied', true);
+});
+
 test('another client is refused', function () {
     sendEaziHrRecord(eaziHrSyncRecord(), eaziHrSyncToken(client: 'some-other-app'))->assertForbidden();
 

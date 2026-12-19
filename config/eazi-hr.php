@@ -13,7 +13,4 @@ return [
 
     // Requests a minute from one address, before the token is checked.
     'ip_requests_per_minute' => (int) env('EAZI_HR_IP_REQUESTS_PER_MINUTE', 240),
-
-    // How long an unknown signing key id is remembered, so forged tokens do not each cost a call to IAM.
-    'unknown_key_cache_seconds' => 60,
 ];
