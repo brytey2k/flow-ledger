@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\Tenant\EaziHrSyncState;
 use App\Enums\Tenant\SettingKey;
 use App\Models\Tenant\CostCode;
 use App\Repositories\SettingsRepository;
@@ -318,20 +319,53 @@ class SettingsService
     }
 
     /** Whether this organisation takes its staff records from Eazi HR. */
-    public function isEaziHrStaffSyncEnabled(): bool
+    /**
+     * The organisation's link to Eazi HR: its own switch (`enabled`, its consent) and the state Eazi HR set, with when.
+     *
+     * @return array{enabled: bool, state: EaziHrSyncState, changed_at: string|null}
+     */
+    public function getEaziHrStaffSync(): array
     {
-        $setting = $this->repository->get(SettingKey::EaziHrStaffSync);
+        $setting = $this->repository->get(SettingKey::EaziHrStaffSync) ?? [];
+        $state = is_string($setting['state'] ?? null) ? EaziHrSyncState::tryFrom($setting['state']) : null;
 
-        return (bool) ($setting['enabled'] ?? false);
+        return [
+            'enabled' => (bool) ($setting['enabled'] ?? false),
+            'state' => $state ?? EaziHrSyncState::Off,
+            'changed_at' => is_string($setting['changed_at'] ?? null) ? $setting['changed_at'] : null,
+        ];
     }
 
+    public function isEaziHrStaffSyncEnabled(): bool
+    {
+        return $this->getEaziHrStaffSync()['enabled'];
+    }
+
+    /** Switching the link off and on again keeps the state Eazi HR set. */
     public function setEaziHrStaffSyncEnabled(bool $enabled): void
     {
-        $old = $this->isEaziHrStaffSyncEnabled();
+        $current = $this->getEaziHrStaffSync();
 
-        $this->repository->set(SettingKey::EaziHrStaffSync, ['enabled' => $enabled]);
+        $this->repository->set(SettingKey::EaziHrStaffSync, [
+            'enabled' => $enabled,
+            'state' => $current['state']->value,
+            'changed_at' => $current['changed_at'],
+        ]);
 
-        $this->logSettingChange(SettingKey::EaziHrStaffSync, $old, $enabled);
+        $this->logSettingChange(SettingKey::EaziHrStaffSync, $current['enabled'], $enabled);
+    }
+
+    public function setEaziHrSyncState(EaziHrSyncState $state, string $changedAt): void
+    {
+        $current = $this->getEaziHrStaffSync();
+
+        $this->repository->set(SettingKey::EaziHrStaffSync, [
+            'enabled' => $current['enabled'],
+            'state' => $state->value,
+            'changed_at' => $changedAt,
+        ]);
+
+        $this->logSettingChange(SettingKey::EaziHrStaffSync, $current['state']->value, $state->value);
     }
 
     /**

@@ -28,6 +28,10 @@ Administrators can also require two-step verification for everyone, including pe
 
 Under **Settings → Accounting Integration**, connect Flow Ledger to your general ledger in Business and pick the account each cash movement posts to. See [Accounting Integration](/docs/accounting-integration/) for what is posted and how to set it up.
 
+## Eazi HR {#eazi-hr}
+
+Under **Settings → Eazi HR**, tick **Take staff records from Eazi HR** to let Eazi HR bring in your staff and then keep them. The card shows how far the connection has come and how many staff are linked. See [Eazi HR Integration](/docs/eazi-hr-integration/).
+
 ## USSD {#ussd}
 
 Under **Settings → USSD**, add the codes your staff dial to request advances and check their requests without internet, and set the most one advance can be for. It's there only if USSD is turned on for your organization. See [Setting it up for your organization](/docs/ussd/#for-administrators).

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\UssdProvider;
 use App\Http\Controllers\Api\ArkeselUssdController;
 use App\Http\Controllers\Api\EaziHr\EaziHrEmployeeController;
+use App\Http\Controllers\Api\EaziHr\EaziHrSyncStateController;
 use App\Http\Controllers\Api\IdpTenantProvisionController;
 use App\Http\Middleware\AuthenticateEaziHrClient;
 use App\Http\Middleware\InitializeTenancyByIamClientToken;
@@ -43,8 +44,10 @@ foreach (config()->array('tenancy.central_domains') as $domain) {
             AuthenticateEaziHrClient::class,
         ])
         ->group(static function (): void {
+            Route::get('/state', [EaziHrSyncStateController::class, 'show'])->name('state.show');
+            Route::put('/state', [EaziHrSyncStateController::class, 'update'])->name('state.update');
             Route::put('/employees/{externalId}', EaziHrEmployeeController::class)
-                ->where('externalId', '[0-9A-Za-z]{26}')
+                ->whereUuid('externalId')
                 ->name('employees.upsert');
         });
 }

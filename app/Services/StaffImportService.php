@@ -11,6 +11,7 @@ use App\Models\Tenant\Department;
 use App\Models\Tenant\Position;
 use App\Models\Tenant\Staff;
 use App\Models\Tenant\User;
+use App\Services\EaziHr\EaziHrConnection;
 use App\Support\PhoneNumberFormatter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -22,10 +23,15 @@ class StaffImportService
     public function __construct(
         private readonly UserService $userService,
         private readonly BranchScopeService $branchScope,
+        private readonly EaziHrConnection $eaziHr,
     ) {}
 
     public function import(UploadedFile $file, User $actor): StaffImportResult
     {
+        if ($this->eaziHr->hiresInEaziHr()) {
+            return new StaffImportResult(imported: 0, skipped: 0, errors: [__('eazi_hr.errors.hire_in_eazi_hr')]);
+        }
+
         $path = $file->getRealPath();
 
         if ($path === false) {

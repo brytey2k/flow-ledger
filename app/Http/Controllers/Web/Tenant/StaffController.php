@@ -26,6 +26,7 @@ use App\Repositories\PositionRepository;
 use App\Repositories\RoleRepository;
 use App\Repositories\StaffRepository;
 use App\Services\BranchScopeService;
+use App\Services\EaziHr\EaziHrConnection;
 use App\Services\PermissionEscalationGuard;
 use App\Services\StaffService;
 use Illuminate\Container\Attributes\CurrentUser;
@@ -47,6 +48,7 @@ class StaffController extends Controller
         private readonly RoleRepository $roleRepository,
         private readonly BranchScopeService $branchScope,
         private readonly PermissionEscalationGuard $permissionEscalationGuard,
+        private readonly EaziHrConnection $eaziHr,
     ) {}
 
     public function index(IndexFilterRequest $request, #[CurrentUser] User $user): Response
@@ -68,11 +70,16 @@ class StaffController extends Controller
             positions: $this->namedOptions($this->positionRepository->allOrderedByName()),
             branches: array_values($branches->map(static fn(string $name, int $id): OptionData => new OptionData((string) $id, $name))->all()),
             can: StaffAbilities::for($user),
+            hiresInEaziHr: $this->eaziHr->hiresInEaziHr(),
         ));
     }
 
-    public function create(#[CurrentUser] User $user): Response
+    public function create(#[CurrentUser] User $user): RedirectResponse|Response
     {
+        if ($this->eaziHr->hiresInEaziHr()) {
+            return redirect()->route('staff.index')->with('error', __('eazi_hr.errors.hire_in_eazi_hr'));
+        }
+
         return Inertia::render('Tenant/Staff/Create', new StaffCreateProps(
             options: $this->formOptions($user, $this->repository->unlinkedUsers()),
         ));
