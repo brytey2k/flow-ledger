@@ -53,7 +53,6 @@ class AccountingIntegrationSettingsController extends Controller
 
         return Inertia::render('Tenant/Accounting/Settings', new AccountingSettingsProps(
             enabled: $settings['enabled'],
-            baseUrl: $settings['base_url'],
             liveFrom: $settings['live_from'],
             resource: $resource->current(),
             organisationAccounts: array_map(
@@ -103,7 +102,7 @@ class AccountingIntegrationSettingsController extends Controller
         abort_unless($this->integration->isOffered(), 404);
 
         try {
-            return response()->json(['data' => $catalog->search($request->string('base_url')->toString(), $request->string('search')->toString())]);
+            return response()->json(['data' => $catalog->search($request->string('search')->toString())]);
         } catch (RuntimeException) {
             return response()->json(['message' => __('accounting.settings.lookup_failed')], 503);
         }
@@ -114,13 +113,9 @@ class AccountingIntegrationSettingsController extends Controller
         abort_unless($this->integration->isOffered(), 404);
 
         $back = redirect()->route('accounting-integration.edit');
-        $baseUrl = $this->settings->getAccountingIntegrationSettings()['base_url'];
-        if ($baseUrl === null) {
-            return $back->with('error', __('accounting.settings.test_needs_url'));
-        }
 
         try {
-            $catalog->check($baseUrl);
+            $catalog->check();
         } catch (RuntimeException $exception) {
             return $back->with('error', __('accounting.settings.test_failed', ['reason' => $exception->getMessage()]));
         }

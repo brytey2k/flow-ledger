@@ -1,6 +1,6 @@
 import { Form, Head, Link } from '@inertiajs/react';
 import { IconCheckFilled, IconInfoSquareRoundedFilled, IconListDetails, IconPlugConnected } from '@tabler/icons-react';
-import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useState } from 'react';
 import { Card } from '@/components/ui/Card';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { RemotePicker } from '@/components/ui/RemotePicker';
@@ -27,7 +27,6 @@ const fieldId = (key: string): string => key.replace('.', '-');
 
 export default function Settings({
     enabled,
-    baseUrl,
     liveFrom,
     resource,
     organisationAccounts,
@@ -37,9 +36,6 @@ export default function Settings({
     canViewPostings,
 }: AccountingSettingsProps) {
     const { t, tChoice } = useTranslation();
-    const baseUrlInput = useRef<HTMLInputElement>(null);
-    /** Bumped when the Business address changes, so answers to searches made for the old address are dropped. */
-    const generation = useRef(0);
     const [status, setStatus] = useState('');
     const [picks, setPicks] = useState<Picks>(() => ({
         ...Object.fromEntries(organisationAccounts.map((item) => [`accounts.${item.role}`, item.account])),
@@ -49,8 +45,7 @@ export default function Settings({
 
     const search = useCallback(
         async (query: string, signal: AbortSignal): Promise<BusinessAccountData[]> => {
-            const asked = generation.current;
-            const url = accounts.url({ query: { base_url: baseUrlInput.current?.value ?? '', search: query } });
+            const url = accounts.url({ query: { search: query } });
 
             try {
                 const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal });
@@ -61,14 +56,11 @@ export default function Settings({
                 if (!Array.isArray(result.data)) {
                     throw new Error('Unexpected account list');
                 }
-                if (asked !== generation.current) {
-                    return [];
-                }
                 setStatus('');
 
                 return result.data.map((account) => ({ id: account.id, text: `${account.code} — ${account.name}` }));
             } catch (error) {
-                if (!signal.aborted && asked === generation.current) {
+                if (!signal.aborted) {
                     setStatus(t('accounting.settings.lookup_failed'));
                 }
                 throw error;
@@ -76,20 +68,6 @@ export default function Settings({
         },
         [t],
     );
-
-    /** The Business address the picks belong to. */
-    const pickedFor = useRef(baseUrl ?? '');
-
-    /** Account ids belong to one Business organisation, so a new address clears every pick (once the field is left). */
-    const destinationChanged = (address: string) => {
-        if (address === pickedFor.current) {
-            return;
-        }
-        pickedFor.current = address;
-        generation.current += 1;
-        setPicks((current) => Object.fromEntries(Object.keys(current).map((key) => [key, null])));
-        setStatus(t('accounting.settings.destination_changed'));
-    };
 
     return (
         <>
@@ -167,29 +145,6 @@ export default function Settings({
 
                                     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                                         <div>
-                                            <label className="sgh-form-label mb-2 block" htmlFor="base_url">
-                                                {t('accounting.settings.base_url')}
-                                            </label>
-                                            <input
-                                                ref={baseUrlInput}
-                                                id="base_url"
-                                                name="base_url"
-                                                type="url"
-                                                maxLength={2000}
-                                                className="sgh-input w-full"
-                                                defaultValue={baseUrl ?? ''}
-                                                placeholder="https://acme.business.example.com"
-                                                aria-describedby="base_url_hint"
-                                                aria-invalid={errors.base_url ? true : false}
-                                                onBlur={(event) => destinationChanged(event.target.value)}
-                                            />
-                                            <div id="base_url_hint" className="mt-1 text-xs text-muted-foreground">
-                                                {t('accounting.settings.base_url_hint')}
-                                            </div>
-                                            {errors.base_url && <p className="mt-1 text-sm text-destructive">{errors.base_url}</p>}
-                                        </div>
-
-                                        <div>
                                             <label className="sgh-form-label mb-2 block" htmlFor="resource">
                                                 {t('accounting.settings.resource')}
                                             </label>
@@ -217,6 +172,8 @@ export default function Settings({
                                             </div>
                                             {errors.live_from && <p className="mt-1 text-sm text-destructive">{errors.live_from}</p>}
                                         </div>
+
+                                        {errors.business && <p className="text-sm text-destructive lg:col-span-2">{errors.business}</p>}
                                     </div>
                                 </Card>
 

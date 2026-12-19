@@ -93,9 +93,6 @@ class DemoDataService
     /** A made-up IAM organisation, so the demo can show the accounting integration switched on. */
     private const string IDP_TENANT_ID = '5a7e4c1d-9b2f-4e8a-b6d3-0c1f2e3d4a5b';
 
-    /** A made-up Business address that is never on the allowed hosts, so no journal leaves the demo. */
-    private const string BUSINESS_URL = 'https://books.savanna-relief.example';
-
     /** The cost code left without a Business account, so some demo journals wait for one. */
     private const string UNMAPPED_COST_CODE = 'TRN-001';
 
@@ -682,8 +679,8 @@ class DemoDataService
 
     /**
      * Switch the accounting integration on and pick a Business account for every role, so each cash movement
-     * after the go-live day records its journal. The organisation id and the Business address are made up, and
-     * the address is never on the allowed hosts, so nothing is ever sent. Cost code TRN-001 is left without an
+     * after the go-live day records its journal. The organisation id is made up, and Business has no address for
+     * the demo organisation, so nothing is ever sent. Cost code TRN-001 is left without an
      * account, to show a journal waiting for one. Settings a demo user has changed are kept.
      */
     private function seedAccountingIntegration(): void
@@ -694,10 +691,9 @@ class DemoDataService
         }
 
         $settings = app(SettingsService::class);
-        if ($settings->getAccountingIntegrationSettings()['base_url'] === null) {
+        if ($settings->getAccountingIntegrationSettings()['live_from'] === null) {
             $settings->setAccountingIntegrationSettings([
                 'enabled' => true,
-                'base_url' => self::BUSINESS_URL,
                 'live_from' => $this->realNow->copy()->subDays(90)->toDateString(),
             ]);
         }

@@ -95,12 +95,15 @@ class LedgerDeliveryService
 
         DB::transaction(function () use ($postingId): void {
             $posting = LedgerPosting::query()->lockForUpdate()->findOrFail($postingId);
-            if ($posting->receipt_id !== null || $posting->payload === null || $posting->destination === null) {
+            $payload = $posting->payload;
+            if ($posting->receipt_id !== null || $payload === null || $posting->destination === null) {
                 return;
             }
+            $destination = $this->onBusinessUrl($posting->destination);
+            $posting->destination = $destination;
 
             try {
-                $this->recordResponse($posting, $this->client->request($posting->destination, 'POST', self::JOURNALS_PATH, $posting->payload));
+                $this->recordResponse($posting, $this->client->request($destination, 'POST', self::JOURNALS_PATH, $payload));
             } catch (ConnectionException) {
                 $this->retryLater($posting, 'Business or IAM could not be reached; the same journal will be sent again.', $this->backoffSeconds($posting));
             } catch (RuntimeException $exception) {
@@ -109,6 +112,24 @@ class LedgerDeliveryService
 
             $posting->save();
         });
+    }
+
+    /**
+     * Postings frozen when each tenant had its own Business address move to the central one. The frozen resource
+     * still names the same Business organisation, so the journal lands in the same ledger.
+     *
+     * @param Destination $destination
+     *
+     * @return Destination
+     */
+    private function onBusinessUrl(array $destination): array
+    {
+        $businessUrl = $this->client->businessUrl();
+        if ($businessUrl !== null && $destination['base_url'] !== $businessUrl) {
+            $destination['base_url'] = $businessUrl;
+        }
+
+        return $destination;
     }
 
     /**
@@ -183,7 +204,7 @@ class LedgerDeliveryService
 
         $destination = $this->integration->destination();
         if ($destination === null) {
-            $this->defer($posting, 'The Business URL is not set or not allowed, the organisation is not linked to IAM, or the IAM client is not configured.');
+            $this->defer($posting, 'The Business address is not configured, the organisation is not linked to IAM, or the IAM client is not configured.');
 
             return false;
         }
