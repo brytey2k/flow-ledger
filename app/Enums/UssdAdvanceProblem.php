@@ -9,6 +9,7 @@ enum UssdAdvanceProblem: string
 {
     case NoPermission = 'no_permission';
     case NoBranch = 'no_branch';
+    case NotActive = 'not_active';
     case NoCurrency = 'no_currency';
     case NoWorkflow = 'no_workflow';
 }

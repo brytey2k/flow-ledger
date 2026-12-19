@@ -20,6 +20,9 @@ export default function Index({
     branches,
     ssoDefaultBranchId,
     ssoStaffRoleName,
+    eaziHrStaffSync,
+    eaziHrConfigured,
+    eaziHrLinkedStaff,
 }: SettingsIndexProps) {
     const { t } = useTranslation();
 
@@ -213,6 +216,21 @@ export default function Index({
                                         />
                                         <Hint>{t('settings.fields.sso_staff_role_name_hint')}</Hint>
                                         <FieldError message={errors.sso_staff_role_name} />
+                                    </div>
+                                </div>
+                            </Card>
+
+                            <Card title={t('eazi_hr.settings.card')}>
+                                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                                    <div>
+                                        <Toggle
+                                            name="eazi_hr_staff_sync"
+                                            checked={eaziHrStaffSync}
+                                            label={t('eazi_hr.settings.staff_sync')}
+                                            hint={t('eazi_hr.settings.staff_sync_hint')}
+                                        />
+                                        {!eaziHrConfigured && <p className="mt-2 text-sm text-destructive">{t('eazi_hr.settings.not_configured')}</p>}
+                                        {eaziHrLinkedStaff > 0 && <Hint>{t('eazi_hr.settings.linked_staff', { count: eaziHrLinkedStaff })}</Hint>}
                                     </div>
                                 </div>
                             </Card>

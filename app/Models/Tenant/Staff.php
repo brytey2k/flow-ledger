@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Tenant;
 
+use App\Enums\Tenant\EmploymentStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,6 +20,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int $position_id
  * @property int|null $user_id
  * @property int|null $branch_id
+ * @property string|null $eazi_hr_id Eazi HR's id for this staff member, once Eazi HR sends their record
+ * @property int|null $eazi_hr_version
+ * @property EmploymentStatus $employment_status
  * @property \Illuminate\Support\Carbon|null $deleted_at
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
@@ -34,7 +38,19 @@ class Staff extends Model
     use SoftDeletes;
 
     /** @var list<string> */
-    protected $fillable = ['first_name', 'last_name', 'email', 'phone', 'department_id', 'position_id', 'user_id', 'branch_id'];
+    protected $fillable = [
+        'first_name', 'last_name', 'email', 'phone', 'department_id', 'position_id', 'user_id', 'branch_id',
+        'eazi_hr_id', 'eazi_hr_version', 'employment_status',
+    ];
+
+    /** @var array<string, mixed> */
+    protected $attributes = ['employment_status' => 'active'];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['eazi_hr_version' => 'integer', 'employment_status' => EmploymentStatus::class];
+    }
 
     /** @return BelongsTo<Department, $this> */
     public function department(): BelongsTo
@@ -58,6 +74,17 @@ class Staff extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** Whether Eazi HR keeps this staff member's details, which are then only changed there. */
+    public function isManagedByEaziHr(): bool
+    {
+        return $this->eazi_hr_id !== null;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->employment_status === EmploymentStatus::Active;
     }
 
     public function getFullNameAttribute(): string

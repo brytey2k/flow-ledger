@@ -23,6 +23,9 @@ final class SettingsIndexProps extends Data
      * @param list<OptionData> $branches every branch, by name
      * @param int|null $ssoDefaultBranchId
      * @param string|null $ssoStaffRoleName
+     * @param bool $eaziHrStaffSync
+     * @param bool $eaziHrConfigured
+     * @param int $eaziHrLinkedStaff
      */
     public function __construct(
         public SettingsLogosData $logos,
@@ -38,5 +41,11 @@ final class SettingsIndexProps extends Data
         public int|null $ssoDefaultBranchId,
         /** The IAM role that marks a single sign-on user as staff. */
         public string|null $ssoStaffRoleName,
+        /** Whether this organisation takes its staff records from Eazi HR. */
+        public bool $eaziHrStaffSync,
+        /** Whether the server knows Eazi HR's IAM client, without which no staff record can arrive. */
+        public bool $eaziHrConfigured,
+        /** How many staff members Eazi HR has sent. */
+        public int $eaziHrLinkedStaff,
     ) {}
 }

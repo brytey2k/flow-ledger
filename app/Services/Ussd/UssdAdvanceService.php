@@ -50,6 +50,7 @@ class UssdAdvanceService
 
         return match (true) {
             ! $user->can(PermissionKey::CreatePaymentRequest->value) => UssdAdvanceProblem::NoPermission,
+            $user->staffProfile?->isActive() === false => UssdAdvanceProblem::NotActive,
             $branch === null, ! in_array($branch->id, $this->branchScope->allowedBranchIds($user), true) => UssdAdvanceProblem::NoBranch,
             $branch->currency_id === null => UssdAdvanceProblem::NoCurrency,
             WorkflowTemplate::setupProblem(PaymentRequestType::Advance->value, $branch->id) !== null => UssdAdvanceProblem::NoWorkflow,

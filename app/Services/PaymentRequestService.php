@@ -11,8 +11,10 @@ use App\Enums\Tenant\PaymentMethod;
 use App\Enums\Tenant\PaymentRequestStatus;
 use App\Enums\Tenant\PaymentRequestType;
 use App\Exceptions\BranchCurrencyNotConfiguredException;
+use App\Exceptions\StaffNotActiveException;
 use App\Models\Tenant\Branch;
 use App\Models\Tenant\PaymentRequest;
+use App\Models\Tenant\Staff;
 use App\Models\Tenant\User;
 use App\Models\Tenant\WorkflowTemplate;
 use App\Support\Money;
@@ -30,8 +32,13 @@ class PaymentRequestService
         private readonly WorkflowApproverResolver $approvers,
     ) {}
 
+    /** @throws StaffNotActiveException when the requester is no longer an active staff member */
     public function createDraft(CreatePaymentRequestDto $dto, User|null $user = null): PaymentRequest
     {
+        if (! Staff::query()->findOrFail($dto->staffId)->isActive()) {
+            throw new StaffNotActiveException();
+        }
+
         return DB::transaction(function () use ($dto, $user): PaymentRequest {
             $branch = Branch::findOrFail($dto->branchId);
 
@@ -76,8 +83,13 @@ class PaymentRequestService
         });
     }
 
+    /** @throws StaffNotActiveException when the requester is no longer an active staff member */
     public function submit(PaymentRequest $request, User|null $user = null): void
     {
+        if ($request->staff()->withTrashed()->first()?->isActive() === false) {
+            throw new StaffNotActiveException();
+        }
+
         DB::transaction(function () use ($request, $user): void {
             $template = WorkflowTemplate::resolveForBranch($request->type, $request->branch_id);
 

@@ -145,6 +145,7 @@ return [
             'no_permission' => 'Vous n\'avez pas l\'autorisation de demander une avance. Contactez votre administrateur.',
             'no_branch' => 'Vous ne pouvez pas demander d\'avance pour votre agence. Contactez votre administrateur.',
             'no_currency' => 'Votre agence n\'a pas encore de devise. Contactez votre administrateur.',
+            'not_active' => 'Votre dossier est suspendu ou clos : vous ne pouvez pas demander d\'avance.',
             'no_workflow' => 'Les avances n\'ont pas encore d\'étapes d\'approbation. Contactez votre administrateur.',
         ],
         'no_requests' => 'Vous n\'avez pas encore de demandes.',

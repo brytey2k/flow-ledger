@@ -60,6 +60,13 @@ class StaffUpdateRequest extends FormRequest
             'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
         ];
 
+        // What Eazi HR manages is shown but not sent, and the staff member's own values are kept (StaffService::update).
+        if ($staff instanceof Staff && $staff->isManagedByEaziHr()) {
+            foreach (['first_name', 'last_name', 'email', 'phone', 'phone_country', 'phone_number', 'department_id', 'position_id'] as $managed) {
+                unset($rules[$managed]);
+            }
+        }
+
         if (! $hasLinkedUser) {
             if ($userAction === 'link') {
                 $rules['user_id'] = ['required', 'integer', 'exists:users,id', Rule::unique('staff', 'user_id')];
@@ -95,15 +102,30 @@ class StaffUpdateRequest extends FormRequest
                     ? $this->integer('branch_id')
                     : $actor->operational_branch_id;
 
+                $managed = $staff instanceof Staff && $staff->isManagedByEaziHr();
                 $newUser = new CreateUserDto(
-                    firstName: $this->string('first_name')->toString(),
-                    lastName: $this->string('last_name')->toString(),
+                    firstName: $managed ? $staff->first_name : $this->string('first_name')->toString(),
+                    lastName: $managed ? $staff->last_name : $this->string('last_name')->toString(),
                     email: $this->string('user_email')->toString(),
                     branchId: $branchId,
                     operationalBranchId: $branchId,
                     roles: array_map(fn(int|string $v): int => (int) $v, $rawRoles),
                 );
             }
+        }
+
+        if ($staff instanceof Staff && $staff->isManagedByEaziHr()) {
+            return new \App\DTOs\Tenant\StaffDto(
+                firstName: $staff->first_name,
+                lastName: $staff->last_name,
+                email: $staff->email,
+                phone: $staff->phone,
+                departmentId: $staff->department_id,
+                positionId: $staff->position_id,
+                userId: $userId,
+                branchId: $this->filled('branch_id') ? $this->integer('branch_id') : null,
+                newUser: $newUser,
+            );
         }
 
         return new \App\DTOs\Tenant\StaffDto(
