@@ -19,6 +19,7 @@ final class StaffIndexProps extends Data
      * @param list<OptionData> $positions
      * @param list<OptionData> $branches only the branches the user may see
      * @param StaffAbilities $can
+     * @param bool $hiresInEaziHr
      */
     public function __construct(
         public array $staff,
@@ -27,5 +28,7 @@ final class StaffIndexProps extends Data
         public array $positions,
         public array $branches,
         public StaffAbilities $can,
+        /** Whether staff are hired in Eazi HR, so they cannot be added or imported here. */
+        public bool $hiresInEaziHr,
     ) {}
 }

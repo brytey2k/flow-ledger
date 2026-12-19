@@ -6,8 +6,10 @@ namespace App\Services;
 
 use App\DTOs\Tenant\StaffDto;
 use App\Enums\Tenant\PermissionKey;
+use App\Exceptions\StaffHiredInEaziHrException;
 use App\Models\Tenant\Staff;
 use App\Models\Tenant\User;
+use App\Services\EaziHr\EaziHrConnection;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -18,11 +20,23 @@ class StaffService
         private readonly UserService $userService,
         private readonly BranchScopeService $branchScope,
         private readonly PhoneAccountService $phoneAccounts,
+        private readonly EaziHrConnection $eaziHr,
     ) {}
 
-    /** @throws AuthorizationException */
-    public function create(StaffDto $dto, Model|null $actor = null): Staff
+    /**
+     * @param StaffDto $dto
+     * @param Model|null $actor
+     * @param bool $fromEaziHr whether the staff member is one Eazi HR sent
+     *
+     * @throws AuthorizationException
+     * @throws StaffHiredInEaziHrException while the organisation hires in Eazi HR
+     */
+    public function create(StaffDto $dto, Model|null $actor = null, bool $fromEaziHr = false): Staff
     {
+        if (! $fromEaziHr && $this->eaziHr->hiresInEaziHr()) {
+            throw new StaffHiredInEaziHrException();
+        }
+
         $this->authorizeBranch($dto, $actor);
         $this->authorizeLoginCreation($dto, $actor);
 

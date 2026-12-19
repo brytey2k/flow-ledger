@@ -10,6 +10,7 @@ use App\Http\Requests\Tenant\StaffImportRequest;
 use App\Repositories\BranchRepository;
 use App\Repositories\DepartmentRepository;
 use App\Repositories\PositionRepository;
+use App\Services\EaziHr\EaziHrConnection;
 use App\Services\StaffImportService;
 use App\Support\PhoneNumberFormatter;
 use Illuminate\Http\RedirectResponse;
@@ -31,10 +32,15 @@ class StaffImportController extends Controller
         private readonly BranchRepository $branchRepository,
         private readonly DepartmentRepository $departmentRepository,
         private readonly PositionRepository $positionRepository,
+        private readonly EaziHrConnection $eaziHr,
     ) {}
 
-    public function importForm(Request $request): InertiaResponse
+    public function importForm(Request $request): InertiaResponse|RedirectResponse
     {
+        if ($this->eaziHr->hiresInEaziHr()) {
+            return redirect()->route('staff.index')->with('error', __('eazi_hr.errors.hire_in_eazi_hr'));
+        }
+
         $importErrors = $request->session()->get('import_errors', []);
 
         return Inertia::render('Tenant/Staff/Import', new StaffImportProps(

@@ -26,6 +26,8 @@ final class SettingsIndexProps extends Data
      * @param bool $eaziHrStaffSync
      * @param bool $eaziHrConfigured
      * @param int $eaziHrLinkedStaff
+     * @param string $eaziHrState
+     * @param int $eaziHrUnlinkedStaff
      */
     public function __construct(
         public SettingsLogosData $logos,
@@ -47,5 +49,9 @@ final class SettingsIndexProps extends Data
         public bool $eaziHrConfigured,
         /** How many staff members Eazi HR has sent. */
         public int $eaziHrLinkedStaff,
+        /** `off`, `adopting` or `syncing`: how far Eazi HR has taken the link. */
+        public string $eaziHrState,
+        /** Current staff Eazi HR has neither linked nor left out, which keep the link from syncing. */
+        public int $eaziHrUnlinkedStaff,
     ) {}
 }

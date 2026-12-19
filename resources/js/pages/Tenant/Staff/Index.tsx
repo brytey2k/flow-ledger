@@ -1,6 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { IconFileArrowLeft, IconPencilFilled, IconPlusFilled, IconUserSquareRounded } from '@tabler/icons-react';
 import { EaziHrBadges } from '@/components/staff/EaziHrBadges';
+import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -12,8 +13,10 @@ import { useTranslation } from '@/lib/i18n';
 import { create, edit, importMethod, index, show } from '@/routes/staff';
 import type { OptionData, StaffIndexProps } from '@/generated/data';
 
-export default function Index({ staff, filters, departments, positions, branches, can }: StaffIndexProps) {
+export default function Index({ staff, filters, departments, positions, branches, can, hiresInEaziHr }: StaffIndexProps) {
     const { t, tChoice } = useTranslation();
+    // While the organisation hires in Eazi HR, staff arrive from there and are not added here.
+    const canAddStaff = can.create && !hiresInEaziHr;
     const { date } = useFormatters();
 
     return (
@@ -23,7 +26,7 @@ export default function Index({ staff, filters, departments, positions, branches
                 title={t('staff.title')}
                 subtitle={t('staff.subtitle')}
                 actions={
-                    can.create && (
+                    canAddStaff && (
                         <>
                             <Link className="sgh-btn sgh-btn-outline" href={importMethod()}>
                                 <IconFileArrowLeft aria-hidden />
@@ -39,11 +42,14 @@ export default function Index({ staff, filters, departments, positions, branches
             />
             <PageBody
                 top={
-                    <IndexFilters action={index.url()} query={filters.query} searchPlaceholder={t('staff.search_placeholder')}>
-                        <FilterSelect name="department_id" label={t('common.columns.department')} options={departments} selected={filters.departmentId} />
-                        <FilterSelect name="position_id" label={t('common.columns.position')} options={positions} selected={filters.positionId} />
-                        <FilterSelect name="branch_id" label={t('common.columns.branch')} options={branches} selected={filters.branchId} />
-                    </IndexFilters>
+                    <>
+                        {hiresInEaziHr && <Alert className="mb-5">{t('eazi_hr.hire_in_eazi_hr_notice')}</Alert>}
+                        <IndexFilters action={index.url()} query={filters.query} searchPlaceholder={t('staff.search_placeholder')}>
+                            <FilterSelect name="department_id" label={t('common.columns.department')} options={departments} selected={filters.departmentId} />
+                            <FilterSelect name="position_id" label={t('common.columns.position')} options={positions} selected={filters.positionId} />
+                            <FilterSelect name="branch_id" label={t('common.columns.branch')} options={branches} selected={filters.branchId} />
+                        </IndexFilters>
+                    </>
                 }
             >
                 <Card
@@ -61,7 +67,7 @@ export default function Index({ staff, filters, departments, positions, branches
                             title={t('staff.empty.heading')}
                             subtitle={t('staff.empty.subtext')}
                             action={
-                                can.create && (
+                                canAddStaff && (
                                     <Link href={create()} className="sgh-btn sgh-btn-primary">
                                         <IconPlusFilled aria-hidden />
                                         {t('staff.buttons.add')}

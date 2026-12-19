@@ -23,6 +23,8 @@ export default function Index({
     eaziHrStaffSync,
     eaziHrConfigured,
     eaziHrLinkedStaff,
+    eaziHrState,
+    eaziHrUnlinkedStaff,
 }: SettingsIndexProps) {
     const { t } = useTranslation();
 
@@ -231,6 +233,14 @@ export default function Index({
                                         />
                                         {!eaziHrConfigured && <p className="mt-2 text-sm text-destructive">{t('eazi_hr.settings.not_configured')}</p>}
                                         {eaziHrLinkedStaff > 0 && <Hint>{t('eazi_hr.settings.linked_staff', { count: eaziHrLinkedStaff })}</Hint>}
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">{t('eazi_hr.settings.state_label')}</p>
+                                        <p className="mt-1 text-sm font-medium text-mono">{t(`eazi_hr.states.${eaziHrState}.label`)}</p>
+                                        <Hint>{t(`eazi_hr.states.${eaziHrState}.hint`)}</Hint>
+                                        {eaziHrState !== 'off' && eaziHrUnlinkedStaff > 0 && (
+                                            <Hint>{t('eazi_hr.settings.unlinked_staff', { count: eaziHrUnlinkedStaff })}</Hint>
+                                        )}
                                     </div>
                                 </div>
                             </Card>

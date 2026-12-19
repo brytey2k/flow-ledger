@@ -45,6 +45,8 @@ A user account can only ever be linked to one staff record.
 
 ![The Add Staff Member form with Grant login access ticked](images/branches-new-staff.webp "Grant login access reveals the login account options")
 
+> If your organisation keeps its staff in Eazi HR, new staff arrive from there, and their name, contact details, department and position are changed there. See [Eazi HR Integration](/docs/eazi-hr-integration/).
+
 For bulk setup, use the **Staff** import — an XLSX template with columns for name, contact details, department, position, branch, and whether to grant login access. Unlike the Departments/Positions import, this one is row-by-row: any row with a problem is skipped and reported individually, so the rest of the file still goes through. Granting login access during import creates the account with a random password and no roles assigned yet — assign roles afterward.
 
 Next, set up who can approve what in [Roles & Permissions](/docs/roles-permissions/), or jump straight to [Payment Requests](/docs/payment-requests/) if your organization's structure is already in place.

@@ -16,22 +16,27 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Applies the staff records Eazi HR sends (its docs/integrations/sibling-apps.md, section 2). Eazi HR keeps each staff
+ * Applies the staff records Eazi HR sends (its docs/integrations/sibling-apps.md, section 4). Eazi HR keeps each staff
  * member's name, contact details, department, position and employment status; Flow Ledger keeps their login and, when
  * Eazi HR names a branch Flow Ledger does not have, their branch: branches here carry a level, a parent, a currency
  * and a cashbook, so one is never made from a name.
  */
 class EaziHrStaffSyncService
 {
-    public function __construct(private readonly StaffService $staff) {}
+    public function __construct(
+        private readonly StaffService $staff,
+        private readonly EaziHrConnection $connection,
+    ) {}
 
     /**
-     * Links the record to the staff member Eazi HR already sent, or on first sight to the unlinked staff member with
-     * the same email, or adds one. A version no newer than the one applied changes nothing.
+     * Applies a staff record from Eazi HR (its docs/integrations/sibling-apps.md, section 4), linked only by id: to the
+     * staff member Eazi HR already sent, else to the row Eazi HR names by Flow Ledger's own id (`local_id`), else to a
+     * new staff member. A version no newer than the one applied changes nothing.
      *
-     * @param string $eaziHrId Eazi HR's id for the staff member, a ULID (kept in upper case)
-     * @param array{version: int, first_name: string, last_name: string, email: string|null, phone: string|null,
-     *              department: string|null, position: string|null, branch: string|null, status: EmploymentStatus} $record
+     * @param string $eaziHrId Eazi HR's id for the staff member, a UUID
+     * @param array{version: int, local_id: int|null, first_name: string, last_name: string, email: string|null,
+     *              phone: string|null, department: string|null, position: string|null, branch: string|null,
+     *              status: EmploymentStatus} $record
      *
      * @throws EaziHrStaffConflictException
      * @throws ValidationException when a new staff member has no department or position
@@ -40,15 +45,20 @@ class EaziHrStaffSyncService
      */
     public function upsert(string $eaziHrId, array $record): array
     {
-        $eaziHrId = strtoupper($eaziHrId);
+        $this->ensureConnected();
+
+        $eaziHrId = strtolower($eaziHrId);
 
         return DB::transaction(function () use ($eaziHrId, $record): array {
             $staff = Staff::withTrashed()->where('eazi_hr_id', $eaziHrId)->lockForUpdate()->first();
+            if ($staff !== null && $record['local_id'] !== null && $staff->id !== $record['local_id']) {
+                throw new EaziHrStaffConflictException('local_id_mismatch', "Eazi HR's staff member is linked to staff {$staff->id} here, not {$record['local_id']}.");
+            }
             if ($staff !== null && $staff->eazi_hr_version !== null && $staff->eazi_hr_version >= $record['version']) {
                 return ['staff' => $staff, 'applied' => false];
             }
 
-            $staff ??= $this->unlinkedMatch($eaziHrId, $record['email']);
+            $staff ??= $record['local_id'] === null ? null : $this->localRow($record['local_id']);
             $this->assertEmailFree($record['email'], $staff);
 
             $dto = new StaffDto(
@@ -63,7 +73,7 @@ class EaziHrStaffSyncService
             );
 
             if ($staff === null) {
-                $staff = $this->staff->create($dto);
+                $staff = $this->staff->create($dto, fromEaziHr: true);
             } else {
                 if ($staff->trashed()) {
                     $staff->restore();
@@ -74,6 +84,7 @@ class EaziHrStaffSyncService
             $staff->forceFill([
                 'eazi_hr_id' => $staff->eazi_hr_id ?? $eaziHrId,
                 'eazi_hr_version' => $record['version'],
+                'eazi_hr_kept_out' => false,
                 'employment_status' => $record['status'],
             ])->save();
 
@@ -82,26 +93,59 @@ class EaziHrStaffSyncService
     }
 
     /**
-     * The staff member with this email that Eazi HR has not sent yet, removed ones included: one added in Flow Ledger
-     * before the organisation took its staff from Eazi HR.
+     * Keeps a staff member out of Eazi HR's import, or lets them back in (its docs/integrations/sibling-apps.md,
+     * section 3). A kept-out staff member stays here, editable, and does not block syncing.
      *
-     * @param string $eaziHrId
-     * @param string|null $email
+     * @param int $localId
+     * @param bool $keptOut
      *
-     * @throws EaziHrStaffConflictException when Eazi HR already sent that staff member under another id
+     * @throws EaziHrStaffConflictException `not_connected`, `local_record_missing`, or `already_linked` for a staff
+     *                                      member Eazi HR keeps
      */
-    private function unlinkedMatch(string $eaziHrId, string|null $email): Staff|null
+    public function keepOut(int $localId, bool $keptOut): Staff
     {
-        if ($email === null) {
-            return null;
+        $this->ensureConnected();
+
+        return DB::transaction(function () use ($localId, $keptOut): Staff {
+            $staff = $this->localRow($localId);
+            if ($staff->eazi_hr_kept_out !== $keptOut) {
+                $staff->forceFill(['eazi_hr_kept_out' => $keptOut])->save();
+            }
+
+            return $staff;
+        });
+    }
+
+    /**
+     * Eazi HR writes and reads the staff list only while the organisation is adopting or syncing.
+     *
+     * @throws EaziHrStaffConflictException `not_connected`
+     */
+    public function ensureConnected(): void
+    {
+        if (! $this->connection->managesLinkedStaff()) {
+            throw new EaziHrStaffConflictException('not_connected', 'This organisation is not adopting or syncing with Eazi HR.');
+        }
+    }
+
+    /**
+     * The row Eazi HR names by Flow Ledger's own id, removed ones included, when Eazi HR has not linked it yet.
+     *
+     * @param int $localId
+     *
+     * @throws EaziHrStaffConflictException `local_record_missing`, or `already_linked` to another Eazi HR id
+     */
+    private function localRow(int $localId): Staff
+    {
+        $staff = Staff::withTrashed()->whereKey($localId)->lockForUpdate()->first();
+        if ($staff === null) {
+            throw new EaziHrStaffConflictException('local_record_missing', "Flow Ledger has no staff {$localId}.");
+        }
+        if ($staff->eazi_hr_id !== null) {
+            throw new EaziHrStaffConflictException('already_linked', "Staff {$localId} is already linked to another Eazi HR record.");
         }
 
-        $match = Staff::withTrashed()->whereRaw('lower(email) = ?', [mb_strtolower($email)])->lockForUpdate()->first();
-        if ($match?->eazi_hr_id !== null && $match->eazi_hr_id !== $eaziHrId) {
-            throw new EaziHrStaffConflictException('already_linked', "The staff member with {$email} is already linked to another Eazi HR record.");
-        }
-
-        return $match;
+        return $staff;
     }
 
     /**
@@ -116,11 +160,11 @@ class EaziHrStaffSyncService
             return;
         }
 
-        $taken = Staff::withTrashed()->whereRaw('lower(email) = ?', [mb_strtolower($email)])
+        $holder = Staff::withTrashed()->whereRaw('lower(email) = ?', [mb_strtolower($email)])
             ->when($staff !== null, static fn($query) => $query->whereKeyNot($staff?->id))
-            ->exists();
-        if ($taken) {
-            throw new EaziHrStaffConflictException('email_taken', "Another staff member in Flow Ledger already has {$email}.");
+            ->value('id');
+        if (is_int($holder)) {
+            throw new EaziHrStaffConflictException('email_taken', "Staff {$holder} in Flow Ledger already has {$email}.");
         }
     }
 

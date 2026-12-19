@@ -18,6 +18,7 @@ use App\Models\Tenant\Staff;
 use App\Repositories\BranchRepository;
 use App\Repositories\CostCodeRepository;
 use App\Repositories\RoleRepository;
+use App\Services\EaziHr\EaziHrConnection;
 use App\Services\SettingsService;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -30,6 +31,7 @@ class SettingsController extends Controller
         private readonly CostCodeRepository $costCodeRepository,
         private readonly RoleRepository $roleRepository,
         private readonly BranchRepository $branchRepository,
+        private readonly EaziHrConnection $eaziHr,
     ) {}
 
     public function index(): Response
@@ -65,6 +67,8 @@ class SettingsController extends Controller
             eaziHrStaffSync: $this->settingsService->isEaziHrStaffSyncEnabled(),
             eaziHrConfigured: config()->string('eazi-hr.client_id') !== '',
             eaziHrLinkedStaff: Staff::query()->whereNotNull('eazi_hr_id')->count(),
+            eaziHrState: $this->eaziHr->state()->value,
+            eaziHrUnlinkedStaff: $this->eaziHr->unlinkedStaffCount(),
         ));
     }
 
