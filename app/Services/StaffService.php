@@ -56,9 +56,33 @@ class StaffService
         });
     }
 
-    /** @throws AuthorizationException */
-    public function update(Staff $staff, StaffDto $dto, Model|null $actor = null): void
+    /**
+     * The details Eazi HR keeps for a staff member it manages are only changed by Eazi HR's own records: from the form
+     * they stay as they are.
+     *
+     * @param Staff $staff
+     * @param StaffDto $dto
+     * @param Model|null $actor
+     * @param bool $fromEaziHr whether the change is a record Eazi HR sent
+     *
+     * @throws AuthorizationException
+     */
+    public function update(Staff $staff, StaffDto $dto, Model|null $actor = null, bool $fromEaziHr = false): void
     {
+        if ($staff->isManagedByEaziHr() && ! $fromEaziHr) {
+            $dto = new StaffDto(
+                firstName: $staff->first_name,
+                lastName: $staff->last_name,
+                email: $staff->email,
+                phone: $staff->phone,
+                departmentId: $staff->department_id,
+                positionId: $staff->position_id,
+                userId: $dto->userId,
+                branchId: $dto->branchId,
+                newUser: $dto->newUser,
+            );
+        }
+
         if ($staff->branch_id !== $dto->branchId) {
             $this->authorizeBranch($dto, $actor);
 
@@ -127,8 +151,13 @@ class StaffService
         $this->forgetChangedPhone($staff);
     }
 
+    /** @throws AuthorizationException for a staff member Eazi HR manages, who leaves by being terminated there */
     public function delete(Staff $staff, Model|null $actor = null): void
     {
+        if ($staff->isManagedByEaziHr()) {
+            throw new AuthorizationException(__('eazi_hr.errors.cannot_delete_managed_staff'));
+        }
+
         DB::transaction(function () use ($staff, $actor): void {
             activity()
                 ->performedOn($staff)

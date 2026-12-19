@@ -133,6 +133,11 @@ class PaymentRequestsController extends Controller
                 ->with('error', __('flash.requests.branch_currency_not_configured'));
         }
 
+        if (! $staffProfile->isActive()) {
+            return redirect()->route('payment-requests.index')
+                ->with('error', __('flash.requests.staff_not_active'));
+        }
+
         return Inertia::render('Tenant/PaymentRequests/Create', new PaymentRequestCreateProps(
             requester: PaymentRequestRequesterData::fromModel($staffProfile),
             currency: $this->currencyLabel($staffProfile->branch->currency),

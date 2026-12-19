@@ -145,6 +145,7 @@ return [
             'no_permission' => 'You don\'t have permission to request an advance. Ask your administrator.',
             'no_branch' => 'You can\'t request an advance for your branch. Ask your administrator.',
             'no_currency' => 'Your branch has no currency yet. Ask your administrator to set one.',
+            'not_active' => 'Your staff record is suspended or ended, so you cannot request an advance.',
             'no_workflow' => 'Advances have no approval steps yet. Ask your administrator to set them up.',
         ],
         'no_requests' => 'You have no requests yet.',

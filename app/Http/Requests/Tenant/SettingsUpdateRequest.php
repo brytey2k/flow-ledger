@@ -28,6 +28,7 @@ class SettingsUpdateRequest extends FormRequest
             'remove_logo_small' => ['sometimes', 'boolean'],
             'default_advance_cost_code_id' => ['nullable', 'integer', 'exists:cost_codes,id'],
             'require_expense_source_documents' => ['sometimes', 'boolean'],
+            'eazi_hr_staff_sync' => ['sometimes', 'boolean'],
             'require_retirement_source_documents' => ['sometimes', 'boolean'],
             'retirement_reminder_grace_period_days' => ['sometimes', 'integer', 'min:1'],
             'retirement_reminder_frequency_days' => ['sometimes', 'integer', 'min:1'],

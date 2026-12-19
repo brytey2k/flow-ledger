@@ -173,6 +173,8 @@ test('index sends each staff member as a row', function () {
         'email' => 'rowan@example.com',
         'phone' => '+233246227810',
         'createdAt' => '2026-03-01T14:30:00+00:00',
+        'managedByEaziHr' => false,
+        'employmentStatus' => 'active',
     ]);
 });
 test('index lists staff who are in no branch', function () {

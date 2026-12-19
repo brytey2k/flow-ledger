@@ -33,6 +33,10 @@ final class StaffData extends Data
         public string|null $branchName,
         public StaffLinkedUserData|null $user,
         public CarbonImmutable|null $createdAt,
+        /** Whether Eazi HR keeps this staff member's details, which are then read-only here. */
+        public bool $managedByEaziHr,
+        /** `active`, `suspended` or `terminated`. */
+        public string $employmentStatus,
     ) {}
 
     /**
@@ -60,6 +64,8 @@ final class StaffData extends Data
             branchName: $staff->branch?->name,
             user: $staff->user !== null ? StaffLinkedUserData::fromModel($staff->user) : null,
             createdAt: $staff->created_at?->toImmutable(),
+            managedByEaziHr: $staff->isManagedByEaziHr(),
+            employmentStatus: $staff->employment_status->value,
         );
     }
 }

@@ -14,6 +14,7 @@ use App\Models\Role;
 use App\Models\Tenant\Branch;
 use App\Models\Tenant\CostCode;
 use App\Models\Tenant\Department;
+use App\Models\Tenant\Staff;
 use App\Repositories\BranchRepository;
 use App\Repositories\CostCodeRepository;
 use App\Repositories\RoleRepository;
@@ -61,6 +62,9 @@ class SettingsController extends Controller
             )->all()),
             ssoDefaultBranchId: $this->settingsService->getSsoDefaultBranchId(),
             ssoStaffRoleName: $this->settingsService->getSsoStaffRoleName(),
+            eaziHrStaffSync: $this->settingsService->isEaziHrStaffSyncEnabled(),
+            eaziHrConfigured: config()->string('eazi-hr.client_id') !== '',
+            eaziHrLinkedStaff: Staff::query()->whereNotNull('eazi_hr_id')->count(),
         ));
     }
 
@@ -108,6 +112,10 @@ class SettingsController extends Controller
         if ($request->has('sso_staff_role_name')) {
             $roleName = $request->string('sso_staff_role_name')->trim()->toString();
             $this->settingsService->setSsoStaffRoleName($roleName ?: null);
+        }
+
+        if ($request->has('eazi_hr_staff_sync')) {
+            $this->settingsService->setEaziHrStaffSyncEnabled($request->boolean('eazi_hr_staff_sync'));
         }
 
         return redirect()->route('settings.index')->with('success', __('flash.settings.updated'));

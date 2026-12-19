@@ -19,4 +19,5 @@ enum SettingKey: string
     case AccountingChangesCursor = 'accounting_changes_cursor';
     case RequireTwoStep = 'require_two_step';
     case UssdMaximumAmount = 'ussd_maximum_amount';
+    case EaziHrStaffSync = 'eazi_hr_staff_sync';
 }

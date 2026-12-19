@@ -317,6 +317,23 @@ class SettingsService
         $this->logSettingChange(SettingKey::AccountingIntegration, $oldSettings, $this->getAccountingIntegrationSettings());
     }
 
+    /** Whether this organisation takes its staff records from Eazi HR. */
+    public function isEaziHrStaffSyncEnabled(): bool
+    {
+        $setting = $this->repository->get(SettingKey::EaziHrStaffSync);
+
+        return (bool) ($setting['enabled'] ?? false);
+    }
+
+    public function setEaziHrStaffSyncEnabled(bool $enabled): void
+    {
+        $old = $this->isEaziHrStaffSyncEnabled();
+
+        $this->repository->set(SettingKey::EaziHrStaffSync, ['enabled' => $enabled]);
+
+        $this->logSettingChange(SettingKey::EaziHrStaffSync, $old, $enabled);
+    }
+
     /**
      * How far this tenant has read Business's change feed, and for which Business destination: a cursor means
      * nothing to a different Business organisation.

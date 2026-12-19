@@ -99,6 +99,7 @@ return [
     'requests' => [
         'missing_staff_profile' => 'Votre compte n est pas lie a un profil de personnel avec une succursale. Veuillez contacter un administrateur.',
         'branch_currency_not_configured' => 'Votre succursale n a pas de devise configuree. Veuillez contacter un administrateur.',
+        'staff_not_active' => 'Votre dossier est suspendu ou clos : vous ne pouvez ni créer ni soumettre de demande de paiement.',
         'draft_saved' => 'Demande enregistree en brouillon.',
         'draft_delete_only' => 'Seules les demandes en brouillon peuvent etre supprimees.',
         'deleted' => 'Demande supprimee.',

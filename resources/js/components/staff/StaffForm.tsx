@@ -34,6 +34,8 @@ export function StaffForm({
 }) {
     const { t } = useTranslation();
     const withPlaceholder = (placeholder: string, list: OptionData[]): OptionData[] => [{ value: '', label: placeholder }, ...list];
+    // Eazi HR keeps these details for staff it sends; they are shown, not sent, and changed in Eazi HR.
+    const managed = staff?.managedByEaziHr ?? false;
 
     return (
         <div className="sgh-container-fixed">
@@ -45,15 +47,16 @@ export function StaffForm({
                                 <h3 className="sgh-card-title">{t('staff.details_card')}</h3>
                             </div>
                             <div className="sgh-card-content">
+                                {managed && <p className="mb-5 text-sm text-muted-foreground">{t('eazi_hr.managed_notice')}</p>}
                                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                                     <Field className="col-span-1" label={t('staff.fields.first_name')} error={errors.first_name} required>
-                                        <Input id="first_name" name="first_name" defaultValue={staff?.firstName ?? ''} placeholder={t('staff.placeholders.first_name')} required />
+                                        <Input id="first_name" name="first_name" defaultValue={staff?.firstName ?? ''} placeholder={t('staff.placeholders.first_name')} required disabled={managed} />
                                     </Field>
                                     <Field className="col-span-1" label={t('staff.fields.last_name')} error={errors.last_name} required>
-                                        <Input id="last_name" name="last_name" defaultValue={staff?.lastName ?? ''} placeholder={t('staff.placeholders.last_name')} required />
+                                        <Input id="last_name" name="last_name" defaultValue={staff?.lastName ?? ''} placeholder={t('staff.placeholders.last_name')} required disabled={managed} />
                                     </Field>
                                     <Field className="col-span-1" label={t('staff.fields.email')} error={errors.email}>
-                                        <Input id="email" name="email" type="email" defaultValue={staff?.email ?? ''} placeholder={t('staff.placeholders.email')} />
+                                        <Input id="email" name="email" type="email" defaultValue={staff?.email ?? ''} placeholder={t('staff.placeholders.email')} disabled={managed} />
                                     </Field>
                                     <div className="col-span-1">
                                         <PhoneInput
@@ -62,6 +65,7 @@ export function StaffForm({
                                             defaultCountry={staff?.phoneCountry ?? 'GH'}
                                             defaultNumber={staff?.phoneNumber ?? ''}
                                             errors={errors}
+                                            disabled={managed}
                                         />
                                     </div>
                                     <Field className="col-span-1" label={t('staff.fields.department')} error={errors.department_id} required>
@@ -71,6 +75,7 @@ export function StaffForm({
                                             defaultValue={staff ? String(staff.departmentId) : ''}
                                             options={withPlaceholder(t('staff.fields.select_department'), options.departments)}
                                             required
+                                            disabled={managed}
                                         />
                                     </Field>
                                     <Field className="col-span-1" label={t('staff.fields.position')} error={errors.position_id} required>
@@ -80,6 +85,7 @@ export function StaffForm({
                                             defaultValue={staff ? String(staff.positionId) : ''}
                                             options={withPlaceholder(t('staff.fields.select_position'), options.positions)}
                                             required
+                                            disabled={managed}
                                         />
                                     </Field>
                                     <Field className="col-span-1" label={t('staff.fields.branch')} error={errors.branch_id}>

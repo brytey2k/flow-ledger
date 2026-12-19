@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { IconFileArrowLeft, IconPencilFilled, IconPlusFilled, IconUserSquareRounded } from '@tabler/icons-react';
+import { EaziHrBadges } from '@/components/staff/EaziHrBadges';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -91,9 +92,12 @@ export default function Index({ staff, filters, departments, positions, branches
                                             </Badge>
                                         </td>
                                         <td>
-                                            <Link href={show(member)} className="text-sm font-medium text-primary hover:underline">
-                                                {member.fullName}
-                                            </Link>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <Link href={show(member)} className="text-sm font-medium text-primary hover:underline">
+                                                    {member.fullName}
+                                                </Link>
+                                                <EaziHrBadges managedByEaziHr={member.managedByEaziHr} employmentStatus={member.employmentStatus} />
+                                            </div>
                                         </td>
                                         <td>
                                             <span className="text-sm text-foreground">{member.departmentName ?? ''}</span>

@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { IconPencilFilled, IconTrashFilled } from '@tabler/icons-react';
+import { EaziHrBadges } from '@/components/staff/EaziHrBadges';
 import { BackLink } from '@/components/ui/BackLink';
 import { ConfirmButton } from '@/components/ui/ConfirmDialog';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -37,7 +38,7 @@ export default function Show({ staff, can }: StaffShowProps) {
                                 {t('staff.edit_title')}
                             </Link>
                         )}
-                        {can.delete && (
+                        {can.delete && !staff.managedByEaziHr && (
                             <ConfirmButton action={destroy(staff)} message={t('staff.confirm_delete')} confirmLabel={t('staff.buttons.delete')} buttonClassName="sgh-btn sgh-btn-danger">
                                 <IconTrashFilled aria-hidden />
                                 {t('staff.buttons.delete')}
@@ -55,7 +56,11 @@ export default function Show({ staff, can }: StaffShowProps) {
                     <div className="sgh-card-content grid gap-4 p-5 lg:p-7.5">
                         <div>
                             <p className="text-sm text-muted-foreground">{t('staff.fields.name')}</p>
-                            <p className="text-lg font-medium text-mono">{staff.fullName}</p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-lg font-medium text-mono">{staff.fullName}</p>
+                                <EaziHrBadges managedByEaziHr={staff.managedByEaziHr} employmentStatus={staff.employmentStatus} />
+                            </div>
+                            {staff.managedByEaziHr && <p className="mt-1 text-xs text-muted-foreground">{t('eazi_hr.managed_notice')}</p>}
                         </div>
                         <Detail label={t('staff.fields.email')} value={staff.email} />
                         <Detail label={t('staff.fields.phone')} value={staff.phone} />

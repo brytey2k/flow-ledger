@@ -3,8 +3,8 @@
 declare(strict_types=1);
 use App\Enums\Tenant\SettingKey;
 
-test('cases returns thirteen keys', function () {
-    expect(SettingKey::cases())->toHaveCount(13);
+test('cases returns fourteen keys', function () {
+    expect(SettingKey::cases())->toHaveCount(14);
 });
 test('logo light value', function () {
     expect(SettingKey::LogoLight->value)->toBe('logo');
@@ -48,4 +48,7 @@ test('accounting changes cursor value', function () {
 });
 test('require two step value', function () {
     expect(SettingKey::RequireTwoStep->value)->toBe('require_two_step');
+});
+test('eazi hr staff sync value', function () {
+    expect(SettingKey::EaziHrStaffSync->value)->toBe('eazi_hr_staff_sync');
 });

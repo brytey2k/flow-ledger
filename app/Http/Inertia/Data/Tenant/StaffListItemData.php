@@ -22,6 +22,9 @@ final class StaffListItemData extends Data
         /** The number as stored, with its dial code (e.g. +233246227810). */
         public string|null $phone,
         public CarbonImmutable|null $createdAt,
+        public bool $managedByEaziHr,
+        /** `active`, `suspended` or `terminated`. */
+        public string $employmentStatus,
     ) {}
 
     /**
@@ -39,6 +42,8 @@ final class StaffListItemData extends Data
             email: $staff->email,
             phone: $staff->phone,
             createdAt: $staff->created_at?->toImmutable(),
+            managedByEaziHr: $staff->isManagedByEaziHr(),
+            employmentStatus: $staff->employment_status->value,
         );
     }
 }
