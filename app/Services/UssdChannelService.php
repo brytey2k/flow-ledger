@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Enums\UssdProvider;
 use App\Features\Ussd;
+use App\Features\UssdOwnCodes;
 use App\Features\UssdSharedCodes;
 use App\Models\Landlord\UssdChannel;
 use App\Models\Tenant;
@@ -29,6 +30,12 @@ class UssdChannelService
         return $this->isOffered($tenant) && Feature::for($tenant)->active(UssdSharedCodes::class);
     }
 
+    /** Whether the tenant's staff may dial its own codes: an add-on on top of USSD. */
+    public function mayOwnCodesBeUsed(Tenant $tenant): bool
+    {
+        return $this->isOffered($tenant) && Feature::for($tenant)->active(UssdOwnCodes::class);
+    }
+
     /** @return Collection<int, UssdChannel> the active codes: the tenant's own first, then the shared ones it may use */
     public function dialableBy(Tenant $tenant): Collection
     {
@@ -36,13 +43,15 @@ class UssdChannelService
             return new Collection();
         }
 
+        $withOwn = $this->mayOwnCodesBeUsed($tenant);
         $withShared = $this->maySharedCodesBeUsed($tenant);
 
         return UssdChannel::query()
             ->where('is_active', true)
             ->where(fn(Builder $query) => $query
-                ->where('tenant_id', $tenant->tenantId())
-                ->when($withShared, fn(Builder $query) => $query->orWhereNull('tenant_id')))
+                ->when($withOwn, fn(Builder $query) => $query->orWhere('tenant_id', $tenant->tenantId()))
+                ->when($withShared, fn(Builder $query) => $query->orWhereNull('tenant_id'))
+                ->when(! $withOwn && ! $withShared, fn(Builder $query) => $query->whereRaw('false')))
             ->orderByRaw('tenant_id IS NULL')
             ->orderBy('name')
             ->get();

@@ -6,6 +6,7 @@ uses(Tests\TenantAppTestCase::class);
 
 use App\Enums\UssdSetupProblem;
 use App\Features\Ussd;
+use App\Features\UssdOwnCodes;
 use App\Features\UssdSharedCodes;
 use App\Models\Landlord\PhoneAccount;
 use App\Models\Landlord\UssdChannel;
@@ -20,6 +21,7 @@ use Laravel\Pennant\Feature;
 beforeEach(function () {
     Notification::fake();
     Feature::for($this->tenant)->activate(Ussd::class);
+    Feature::for($this->tenant)->activate(UssdOwnCodes::class);
     $this->channel = UssdChannel::factory()->create(['tenant_id' => $this->tenant->id, 'service_code' => '*928*700#']);
     $this->staff = Staff::factory()->create(['user_id' => $this->user->id, 'branch_id' => $this->branch->id, 'phone' => '+233244123456']);
     $this->actingAs($this->user);

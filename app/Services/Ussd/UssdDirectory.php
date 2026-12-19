@@ -70,7 +70,7 @@ class UssdDirectory
     {
         $isOffered = $channel->isShared()
             ? $this->channels->maySharedCodesBeUsed($tenant)
-            : $channel->tenant_id === $tenant->tenantId() && $this->channels->isOffered($tenant);
+            : $channel->tenant_id === $tenant->tenantId() && $this->channels->mayOwnCodesBeUsed($tenant);
 
         return $isOffered && ! $tenant->isSuspended() && ! $this->announcements->get($tenant)['maintenance_mode'];
     }

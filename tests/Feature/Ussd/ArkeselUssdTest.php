@@ -7,6 +7,7 @@ uses(Tests\TenantAppTestCase::class);
 use App\Enums\Tenant\UserStatus;
 use App\Enums\UssdSessionOutcome;
 use App\Features\Ussd;
+use App\Features\UssdOwnCodes;
 use App\Features\UssdSharedCodes;
 use App\Models\Landlord\PhoneAccount;
 use App\Models\Landlord\UssdChannel;
@@ -30,6 +31,7 @@ beforeEach(function () {
     Notification::fake();
     Cache::flush();
     Feature::for($this->tenant)->activate(Ussd::class);
+    Feature::for($this->tenant)->activate(UssdOwnCodes::class);
     $this->tenant->setAttribute('name', 'Acme Ltd');
     $this->tenant->saveQuietly();
 
@@ -159,9 +161,18 @@ test('someone suspended during the session is stopped at the pin', function () {
     dial('own', '2580')->assertJson(['message' => 'This number is not registered for USSD.', 'continueSession' => false]);
 });
 
+test('an organisation\'s own code needs the own-codes add-on', function () {
+    Feature::for($this->tenant)->deactivate(UssdOwnCodes::class);
+    ussdCode('own', $this->tenant->id);
+    ussdAccount($this);
+
+    dial('own')->assertJson(['message' => 'This number is not registered for USSD.']);
+});
+
 test('an organisation\'s own code never reaches another organisation', function () {
     $other = ussdTenant('Beta');
     Feature::for($other)->activate(Ussd::class);
+    Feature::for($other)->activate(UssdOwnCodes::class);
     ussdCode('beta', $other->id);
     ussdAccount($this);
 

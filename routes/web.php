@@ -130,6 +130,7 @@ foreach (config('tenancy.central_domains') as $domain) {
             Route::get('landlord/sys-admin/feature-flags', [TenantFeatureFlagsController::class, 'overview'])->name('feature-flags.index')->middleware('inertia');
             Route::get('landlord/sys-admin/tenants/{tenant}/feature-flags', [TenantFeatureFlagsController::class, 'index'])->name('tenants.feature-flags.index')->middleware('inertia');
             Route::put('landlord/sys-admin/tenants/{tenant}/feature-flags', [TenantFeatureFlagsController::class, 'update'])->name('tenants.feature-flags.update');
+            Route::put('landlord/sys-admin/tenants/{tenant}/billing-managed', [TenantFeatureFlagsController::class, 'updateBillingManaged'])->name('tenants.billing-managed.update');
             Route::post('landlord/sys-admin/feature-flags/bulk', [TenantFeatureFlagsController::class, 'bulkUpdate'])->name('feature-flags.bulk-update');
 
             // Flow Ledger's own shared USSD codes

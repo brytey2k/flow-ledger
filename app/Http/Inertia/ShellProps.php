@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Inertia;
 
+use App\Enums\BillingStatus;
 use App\Models\Landlord\User as LandlordUser;
 use App\Models\Tenant;
+use App\Models\Tenant\Staff;
 use App\Models\Tenant\User as TenantUser;
 use App\Navigation\LandlordSidebarMenu;
 use App\Navigation\NavSection;
 use App\Navigation\TenantSidebarMenu;
+use App\Services\BillingEntitlementService;
 use App\Services\TenantAnnouncementService;
 use App\Support\Auth\IdpSignIn;
 use App\Support\TenantBranding;
@@ -32,6 +35,7 @@ use Illuminate\Http\Request;
  *     org: array{name: string, url: string},
  *     signedInWithIdp: bool,
  *     announcement: array{message: string, level: 'info'|'warning'}|null,
+ *     billing: array{kind: 'past_due'|'read_only'|'over_limit', message: string, payUrl: string|null}|null,
  *     session: array{lifetimeSeconds: int, warnSeconds: int, keepAliveUrl: string, loginUrl: string, logoutUrl: string},
  * }
  */
@@ -42,6 +46,7 @@ final readonly class ShellProps
         private LandlordSidebarMenu $landlordMenu,
         private TenantBranding $branding,
         private TenantAnnouncementService $announcements,
+        private BillingEntitlementService $billing,
     ) {}
 
     /**
@@ -62,6 +67,7 @@ final readonly class ShellProps
                 'logos' => $this->branding->logos(),
                 ...$this->common($request),
                 'announcement' => $this->announcement(),
+                'billing' => $this->billingNotice($user),
                 'session' => $this->session(route('session.keep-alive'), route('login'), route('logout')),
             ],
             $user instanceof LandlordUser => [
@@ -71,6 +77,7 @@ final readonly class ShellProps
                 'logos' => TenantBranding::flowLedger(),
                 ...$this->common($request),
                 'announcement' => null,
+                'billing' => null,
                 'session' => $this->session(route('landlord.session.keep-alive'), route('landlord.login'), route('landlord.logout')),
             ],
             default => null,
@@ -111,6 +118,48 @@ final readonly class ShellProps
         }
 
         return ['message' => $message, 'level' => $announcement['announcement_level'] === 'warning' ? 'warning' : 'info'];
+    }
+
+    /**
+     * What Eazi billing needs people to know, while it manages the tenant. On hold (suspended or cancelled) is shown to
+     * everyone; past due and passing the staff limit only to administrators, who are the ones who can pay or upgrade.
+     *
+     * @param TenantUser $user
+     *
+     * @return array{kind: 'past_due'|'read_only'|'over_limit', message: string, payUrl: string|null}|null
+     */
+    private function billingNotice(TenantUser $user): array|null
+    {
+        $tenant = tenant();
+        $entitlement = $tenant instanceof Tenant ? $this->billing->managedEntitlement($tenant) : null;
+
+        if ($entitlement === null) {
+            return null;
+        }
+
+        $isAdmin = $user->hasRole(config()->string('roles.system_admin_name'));
+        $payUrl = $isAdmin ? BillingEntitlementService::payUrl() : null;
+
+        if ($entitlement->read_only) {
+            return ['kind' => 'read_only', 'message' => __($isAdmin ? 'billing.read_only.admin_notice' : 'billing.read_only.notice'), 'payUrl' => $payUrl];
+        }
+
+        if (! $isAdmin) {
+            return null;
+        }
+
+        if ($entitlement->status === BillingStatus::PastDue) {
+            return ['kind' => 'past_due', 'message' => __('billing.past_due'), 'payUrl' => $payUrl];
+        }
+
+        $limit = $entitlement->staffLimit();
+        $staff = $limit === null ? 0 : Staff::query()->count();
+
+        if ($limit !== null && $staff > $limit) {
+            return ['kind' => 'over_limit', 'message' => __('billing.over_limit', ['count' => $staff, 'limit' => $limit]), 'payUrl' => $payUrl];
+        }
+
+        return null;
     }
 
     /**

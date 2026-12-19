@@ -71,3 +71,99 @@ test('bulk update disables flag for all tenants', function () {
         ->assertRedirect()
         ->assertSessionHas('success');
 });
+
+/** Billing switched on, with what it last sent for the test tenant. */
+function billingSentForLandlord(array $features): void
+{
+    config(['billing.enabled' => true, 'billing.url' => 'https://billing.test']);
+    test()->tenant->forceFill(['idp_tenant_id' => 'iam-landlord-test'])->saveQuietly();
+    App\Models\Landlord\TenantEntitlement::factory()->create(['tenant_id' => test()->tenant->id, 'version' => 3, 'features' => $features, 'limits' => ['staff' => 25]]);
+}
+
+test('index shows what billing sent and how it differs from the tenant\'s flags, without locking them', function () {
+    billingSentForLandlord(['multiCurrency' => true, 'ussd' => false]);
+    Laravel\Pennant\Feature::for($this->tenant)->deactivate(App\Features\MultiCurrency::class);
+    Laravel\Pennant\Feature::for($this->tenant)->deactivate(App\Features\Ussd::class);
+
+    $billing = $this->actingAs($this->landlordUser, 'landlord')
+        ->get(route('landlord.tenants.feature-flags.index', $this->tenant))
+        ->assertOk()
+        ->inertiaProps('billing');
+    $comparison = collect($billing['comparison'])->keyBy('value');
+
+    expect($billing['handedToBilling'])->toBeFalse()
+        ->and($billing['managed'])->toBeFalse()
+        ->and($billing['lockedFlags'])->toBe([])
+        ->and($billing['accountUrl'])->toBe('https://billing.test/accounts?q=iam-landlord-test')
+        ->and($billing['entitlement'])->toMatchArray(['version' => 3, 'status' => 'active', 'staffLimit' => 25])
+        ->and($comparison[FeatureFlag::MultiCurrency->value])->toMatchArray(['billing' => true, 'tenant' => false])
+        ->and($comparison[FeatureFlag::Ussd->value])->toMatchArray(['billing' => false, 'tenant' => false])
+        ->and($comparison[FeatureFlag::AccountingIntegration->value]['billing'])->toBeNull()
+        ->and($comparison->has(FeatureFlag::LocalAuth->value))->toBeFalse();
+});
+
+test('index shows nothing from billing before it has sent anything', function () {
+    $billing = $this->actingAs($this->landlordUser, 'landlord')
+        ->get(route('landlord.tenants.feature-flags.index', $this->tenant))
+        ->inertiaProps('billing');
+
+    expect($billing['entitlement'])->toBeNull()->and($billing['comparison'])->toBe([])->and($billing['enabled'])->toBeFalse();
+});
+
+test('handing a tenant to billing applies what billing sent and locks billing\'s flags', function () {
+    billingSentForLandlord(['multiCurrency' => true]);
+    Laravel\Pennant\Feature::for($this->tenant)->deactivate(App\Features\MultiCurrency::class);
+
+    $this->actingAs($this->landlordUser, 'landlord')
+        ->put(route('landlord.tenants.billing-managed.update', $this->tenant), ['billing_managed' => '1'])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(Laravel\Pennant\Feature::for($this->tenant)->active(App\Features\BillingManaged::class))->toBeTrue()
+        ->and(Laravel\Pennant\Feature::for($this->tenant)->active(App\Features\MultiCurrency::class))->toBeTrue();
+
+    $locked = $this->actingAs($this->landlordUser, 'landlord')
+        ->get(route('landlord.tenants.feature-flags.index', $this->tenant))
+        ->inertiaProps('billing.lockedFlags');
+
+    expect($locked)->toContain(FeatureFlag::MultiCurrency->value, FeatureFlag::UssdOwnCodes->value)
+        ->not->toContain(FeatureFlag::LocalAuth->value, FeatureFlag::VerifyLoginWithIdp->value, FeatureFlag::DelegateIdentityToIdp->value);
+});
+
+test('taking a tenant back from billing leaves its flags as they are', function () {
+    billingSentForLandlord(['multiCurrency' => true]);
+    Laravel\Pennant\Feature::for($this->tenant)->activate(App\Features\BillingManaged::class);
+    Laravel\Pennant\Feature::for($this->tenant)->deactivate(App\Features\MultiCurrency::class);
+
+    $this->actingAs($this->landlordUser, 'landlord')
+        ->put(route('landlord.tenants.billing-managed.update', $this->tenant), ['billing_managed' => '0'])
+        ->assertRedirect();
+
+    expect(Laravel\Pennant\Feature::for($this->tenant)->active(App\Features\BillingManaged::class))->toBeFalse()
+        ->and(Laravel\Pennant\Feature::for($this->tenant)->active(App\Features\MultiCurrency::class))->toBeFalse();
+});
+
+test('while billing manages a tenant, saving its flags changes only the sign-in ones', function () {
+    billingSentForLandlord(['multiCurrency' => true]);
+    Laravel\Pennant\Feature::for($this->tenant)->activate(App\Features\BillingManaged::class);
+    Laravel\Pennant\Feature::for($this->tenant)->activate(App\Features\MultiCurrency::class);
+    Laravel\Pennant\Feature::for($this->tenant)->deactivate(App\Features\LocalAuth::class);
+
+    $this->actingAs($this->landlordUser, 'landlord')
+        ->put(route('landlord.tenants.feature-flags.update', $this->tenant), ['flags' => [FeatureFlag::LocalAuth->value]])
+        ->assertRedirect();
+
+    expect(Laravel\Pennant\Feature::for($this->tenant)->active(App\Features\MultiCurrency::class))->toBeTrue()
+        ->and(Laravel\Pennant\Feature::for($this->tenant)->active(App\Features\LocalAuth::class))->toBeTrue();
+});
+
+test('a change for every tenant doesn\'t reach the flags billing sets for the tenants it manages', function () {
+    billingSentForLandlord(['multiCurrency' => true]);
+    Laravel\Pennant\Feature::for($this->tenant)->activate(App\Features\BillingManaged::class);
+
+    $this->actingAs($this->landlordUser, 'landlord')
+        ->post(route('landlord.feature-flags.bulk-update'), ['flag' => FeatureFlag::MultiCurrency->value, 'action' => 'disable'])
+        ->assertRedirect();
+
+    expect(Laravel\Pennant\Feature::for($this->tenant)->active(App\Features\MultiCurrency::class))->toBeTrue();
+});

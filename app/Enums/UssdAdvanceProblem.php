@@ -11,4 +11,6 @@ enum UssdAdvanceProblem: string
     case NoBranch = 'no_branch';
     case NoCurrency = 'no_currency';
     case NoWorkflow = 'no_workflow';
+    /** Eazi billing has the organisation suspended or cancelled: nothing new can be added. */
+    case OnHold = 'on_hold';
 }

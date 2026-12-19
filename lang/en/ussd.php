@@ -80,6 +80,8 @@ return [
         'needed_to_turn_on' => 'This is needed before the code can be turned on.',
         'bad_ip' => ':address isn\'t an IP address or range that can be used.',
         'also_shared' => 'Your staff can also dial these Flow Ledger codes:',
+        'add_on_needed' => 'A USSD code of your organisation\'s own is an add-on. Ask your organisation\'s owner to add it to your plan.',
+        'add_on_lapsed' => 'Your plan no longer includes your own USSD codes, so your staff can\'t dial them. Ask your organisation\'s owner to add the add-on again.',
     ],
     'settings' => [
         'title' => 'USSD',
@@ -146,6 +148,7 @@ return [
             'no_branch' => 'You can\'t request an advance for your branch. Ask your administrator.',
             'no_currency' => 'Your branch has no currency yet. Ask your administrator to set one.',
             'no_workflow' => 'Advances have no approval steps yet. Ask your administrator to set them up.',
+            'on_hold' => 'Your organisation\'s account is on hold. You can check requests but not make new ones.',
         ],
         'no_requests' => 'You have no requests yet.',
         'request_titles' => [
