@@ -45,9 +45,7 @@ class EaziHrStaffSyncService
      */
     public function upsert(string $eaziHrId, array $record): array
     {
-        if (! $this->connection->managesLinkedStaff()) {
-            throw new EaziHrStaffConflictException('not_connected', 'This organisation is not adopting or syncing with Eazi HR.');
-        }
+        $this->ensureConnected();
 
         $eaziHrId = strtolower($eaziHrId);
 
@@ -92,6 +90,42 @@ class EaziHrStaffSyncService
 
             return ['staff' => $staff, 'applied' => true];
         });
+    }
+
+    /**
+     * Keeps a staff member out of Eazi HR's import, or lets them back in (its docs/integrations/sibling-apps.md,
+     * section 3). A kept-out staff member stays here, editable, and does not block syncing.
+     *
+     * @param int $localId
+     * @param bool $keptOut
+     *
+     * @throws EaziHrStaffConflictException `not_connected`, `local_record_missing`, or `already_linked` for a staff
+     *                                      member Eazi HR keeps
+     */
+    public function keepOut(int $localId, bool $keptOut): Staff
+    {
+        $this->ensureConnected();
+
+        return DB::transaction(function () use ($localId, $keptOut): Staff {
+            $staff = $this->localRow($localId);
+            if ($staff->eazi_hr_kept_out !== $keptOut) {
+                $staff->forceFill(['eazi_hr_kept_out' => $keptOut])->save();
+            }
+
+            return $staff;
+        });
+    }
+
+    /**
+     * Eazi HR writes and reads the staff list only while the organisation is adopting or syncing.
+     *
+     * @throws EaziHrStaffConflictException `not_connected`
+     */
+    public function ensureConnected(): void
+    {
+        if (! $this->connection->managesLinkedStaff()) {
+            throw new EaziHrStaffConflictException('not_connected', 'This organisation is not adopting or syncing with Eazi HR.');
+        }
     }
 
     /**

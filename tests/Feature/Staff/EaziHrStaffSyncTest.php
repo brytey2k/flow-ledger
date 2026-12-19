@@ -513,3 +513,145 @@ test('the settings page shows the link\'s state and the staff not in Eazi HR yet
         ->where('eaziHrState', 'adopting')
         ->where('eaziHrUnlinkedStaff', Staff::query()->whereNull('eazi_hr_id')->count()));
 });
+
+// ── Staff list and kept-out (section 3) ──────────────────────────────────
+
+function eaziHrStaffListUrl(string|null $cursor = null): string
+{
+    return 'http://' . config('app.central_url') . '/api/v1/integrations/eazi-hr/employees' . ($cursor === null ? '' : '?cursor=' . urlencode($cursor));
+}
+
+function getEaziHrStaffList(string|null $cursor = null): Illuminate\Testing\TestResponse
+{
+    return test()->getJson(eaziHrStaffListUrl($cursor), ['Authorization' => 'Bearer ' . eaziHrSyncToken()]);
+}
+
+function putEaziHrKeptOut(int|string $localId, mixed $keptOut = true): Illuminate\Testing\TestResponse
+{
+    return test()->putJson('http://' . config('app.central_url') . "/api/v1/integrations/eazi-hr/employees/local/{$localId}/kept-out", ['kept_out' => $keptOut], ['Authorization' => 'Bearer ' . eaziHrSyncToken()]);
+}
+
+/**
+ * Every row of every page of the staff list.
+ *
+ * @return list<array<string, mixed>>
+ */
+function allEaziHrStaffRows(): array
+{
+    $rows = [];
+    $cursor = null;
+    do {
+        $page = getEaziHrStaffList($cursor)->assertOk()->json();
+        $rows = [...$rows, ...$page['data']];
+        $cursor = $page['next_cursor'];
+    } while ($cursor !== null);
+
+    return $rows;
+}
+
+test('the staff list shows every staff member with the contract fields, removed ones included', function () {
+    $department = Department::factory()->create(['name' => 'Finance']);
+    $position = Position::factory()->create(['name' => 'Accounts Officer']);
+    $local = Staff::factory()->create([
+        'first_name' => 'Ama', 'last_name' => 'Mensah', 'email' => 'ama.list@example.com', 'phone' => '+233244000000',
+        'department_id' => $department->id, 'position_id' => $position->id, 'branch_id' => null,
+    ]);
+    $linked = Staff::factory()->create(['eazi_hr_id' => EAZI_HR_OTHER_ID, 'eazi_hr_version' => 3, 'employment_status' => EmploymentStatus::Suspended]);
+    $removed = Staff::factory()->create();
+    $removed->delete();
+    $position->delete();
+
+    $rows = collect(allEaziHrStaffRows())->keyBy('local_id');
+
+    expect($rows[(string) $local->id])->toBe([
+        'local_id' => (string) $local->id,
+        'eazi_hr_id' => null,
+        'eazi_hr_version' => null,
+        'kept_out' => false,
+        'staff_number' => null,
+        'first_name' => 'Ama',
+        'last_name' => 'Mensah',
+        'email' => 'ama.list@example.com',
+        'phone' => '+233244000000',
+        'department' => 'Finance',
+        'position' => 'Accounts Officer',
+        'branch' => null,
+        'hired_on' => null,
+        'terminated_on' => null,
+        'status' => 'active',
+        'removed' => false,
+        'updated_at' => $local->updated_at->toIso8601String(),
+    ])
+        ->and($rows[(string) $linked->id])->toMatchArray(['eazi_hr_id' => EAZI_HR_OTHER_ID, 'eazi_hr_version' => 3, 'status' => 'suspended'])
+        ->and($rows[(string) $removed->id]['removed'])->toBeTrue()
+        ->and($rows->count())->toBe(Staff::withTrashed()->count());
+});
+
+test('the staff list is paged 200 at a time in local id order', function () {
+    Staff::factory()->count(App\Http\Controllers\Api\EaziHr\EaziHrStaffListController::PER_PAGE + 3)->create();
+
+    $first = getEaziHrStaffList()->assertOk();
+    $ids = array_map('intval', array_column(allEaziHrStaffRows(), 'local_id'));
+    $sorted = $ids;
+    sort($sorted);
+
+    expect($first->json('data'))->toHaveCount(App\Http\Controllers\Api\EaziHr\EaziHrStaffListController::PER_PAGE)
+        ->and($first->json('next_cursor'))->toBeString()
+        ->and($ids)->toBe($sorted)
+        ->and(count(array_unique($ids)))->toBe(Staff::withTrashed()->count());
+});
+
+test('the staff list answers while syncing and is refused while off', function () {
+    app(SettingsService::class)->setEaziHrSyncState(EaziHrSyncState::Syncing, now()->toIso8601String());
+    getEaziHrStaffList()->assertOk();
+
+    app(SettingsService::class)->setEaziHrSyncState(EaziHrSyncState::Off, now()->toIso8601String());
+    getEaziHrStaffList()->assertStatus(409)->assertJsonPath('code', 'not_connected');
+});
+
+test('the staff list needs Eazi HR\'s token', function () {
+    $this->getJson(eaziHrStaffListUrl())->assertUnauthorized();
+    $this->getJson(eaziHrStaffListUrl(), ['Authorization' => 'Bearer ' . eaziHrSyncToken(client: 'someone-else', audience: ['someone-else', 'flow-ledger|' . $this->tenant->idp_tenant_id])])->assertForbidden();
+});
+
+test('a staff member is kept out and let back in', function () {
+    $staff = Staff::factory()->create();
+
+    putEaziHrKeptOut($staff->id)->assertOk()->assertJsonPath('data.local_id', (string) $staff->id)->assertJsonPath('data.kept_out', true);
+    expect($staff->refresh()->eazi_hr_kept_out)->toBeTrue();
+
+    putEaziHrKeptOut($staff->id, false)->assertOk()->assertJsonPath('data.kept_out', false);
+    expect($staff->refresh()->eazi_hr_kept_out)->toBeFalse();
+});
+
+test('a removed staff member can be kept out, and one Eazi HR keeps cannot', function () {
+    $removed = Staff::factory()->create();
+    $removed->delete();
+    $linked = Staff::factory()->create(['eazi_hr_id' => EAZI_HR_OTHER_ID, 'eazi_hr_version' => 1]);
+
+    putEaziHrKeptOut($removed->id)->assertOk()->assertJsonPath('data.removed', true)->assertJsonPath('data.kept_out', true);
+    putEaziHrKeptOut($linked->id)->assertStatus(409)->assertJsonPath('code', 'already_linked');
+
+    expect($linked->refresh()->eazi_hr_kept_out)->toBeFalse();
+});
+
+test('kept-out refuses an unknown id, a bad value, and an organisation that is off', function () {
+    $staff = Staff::factory()->create();
+
+    putEaziHrKeptOut(999999)->assertStatus(409)->assertJsonPath('code', 'local_record_missing');
+    putEaziHrKeptOut('abc')->assertNotFound();
+    putEaziHrKeptOut($staff->id, 'perhaps')->assertUnprocessable()->assertJsonValidationErrors('kept_out');
+
+    app(SettingsService::class)->setEaziHrSyncState(EaziHrSyncState::Off, now()->toIso8601String());
+    putEaziHrKeptOut($staff->id)->assertStatus(409)->assertJsonPath('code', 'not_connected');
+    expect($staff->refresh()->eazi_hr_kept_out)->toBeFalse();
+});
+
+test('once every unlinked staff member is kept out, syncing can start', function () {
+    Staff::factory()->count(2)->create();
+    Staff::query()->whereNull('eazi_hr_id')->get()->each(fn(Staff $staff) => putEaziHrKeptOut($staff->id)->assertOk());
+
+    $this->putJson('http://' . config('app.central_url') . '/api/v1/integrations/eazi-hr/state', ['state' => 'syncing'], ['Authorization' => 'Bearer ' . eaziHrSyncToken()])
+        ->assertOk()
+        ->assertJsonPath('data.state', 'syncing');
+});

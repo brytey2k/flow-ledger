@@ -25,6 +25,8 @@ If the card says Eazi HR is not set up on this server yet, ask your platform adm
 - **Importing into Eazi HR** — Eazi HR is bringing in the staff you already have, so nobody is keyed in again. Each staff member it links shows a blue **Eazi HR** badge and becomes read-only. You can still add staff here until the import is finished. The card counts the staff not in Eazi HR yet.
 - **Kept in Eazi HR** — Eazi HR keeps your staff from now on. Eazi HR only gets here once every staff member is either linked or deliberately left out.
 
+Staff Eazi HR's import leaves out stay here as they are: you can still edit and delete them, and they don't hold up the move to **Kept in Eazi HR**.
+
 ## Working with staff Eazi HR keeps {#managed-staff}
 
 - **Changing details** — on a staff member with the **Eazi HR** badge, the name, contact details, department and position are shown but cannot be edited, with the note *Managed in Eazi HR*. Ask HR to change them in Eazi HR. You can still change their **branch** and their **login access**.
