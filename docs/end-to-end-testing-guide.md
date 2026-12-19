@@ -567,17 +567,15 @@ Optional: run this when a local Business and IAM are available. Every cash movem
 ```dotenv
 ACCOUNTING_CLIENT_ID=<the IAM client id>
 ACCOUNTING_CLIENT_SECRET=<its secret>
-ACCOUNTING_ALLOWED_HOSTS=<tenant>.business.test
-ACCOUNTING_ALLOW_INSECURE_HTTP=true
-ACCOUNTING_BLOCK_PRIVATE_ADDRESSES=false
+ACCOUNTING_BUSINESS_URL=http://business.test
 ```
 
-`ACCOUNTING_ALLOW_INSECURE_HTTP` and `ACCOUNTING_BLOCK_PRIVATE_ADDRESSES=false` are for local hosts only; production keeps HTTPS and public addresses. Set `MAIL_MAILER=smtp` (Flock's catcher on `127.0.0.1:2525`) before step 8 of Post and Check, so the reconciliation email is caught rather than delivered. Run `php artisan config:clear` and a queue worker (`php artisan queue:work`), since journals are sent from the queue.
+`ACCOUNTING_BUSINESS_URL` is Business's central address, not a tenant's. Business finds the organisation from the token. Production uses HTTPS. Set `MAIL_MAILER=smtp` (Flock's catcher on `127.0.0.1:2525`) before step 8 of Post and Check, so the reconciliation email is caught rather than delivered. Run `php artisan config:clear` and a queue worker (`php artisan queue:work`), since journals are sent from the queue.
 
 ### Connect
 
 1. Log in as a user with `ManageAccountingIntegration` and open **Settings → Accounting Integration**. **Business organisation** should show `biz-soft|<idp_tenant_id>`.
-2. Enter the **Business address**. Leave **Post movements from** empty, or set it to today.
+2. Leave **Post movements from** empty, or set it to today.
 3. Click **Test connection**. Expect *"Connected: Business answered…"*.
 4. Pick an account for Staff advances, Cash in transit, Uncoded expense, each branch and each cost code. The pickers search Business's `/accounts`. Leave one cost code unpicked for step 5 below.
 5. Tick **Post cash movements to Business** and click **Save**.

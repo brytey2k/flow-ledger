@@ -18,13 +18,9 @@ return [
     'client_secret' => env('ACCOUNTING_CLIENT_SECRET') ?: env('SSO_M2M_CLIENT_SECRET', ''),
     'scope' => env('ACCOUNTING_SCOPE', ''),
 
-    // The IAM token is sent to the Business URL a tenant enters, so only these hosts are accepted.
-    'allowed_hosts' => array_values(array_filter(array_map(
-        static fn(string $host): string => strtolower(trim($host)),
-        explode(',', (string) env('ACCOUNTING_ALLOWED_HOSTS', '')),
-    ))),
-    'allow_insecure_http' => (bool) env('ACCOUNTING_ALLOW_INSECURE_HTTP', false),
-    'block_private_addresses' => (bool) env('ACCOUNTING_BLOCK_PRIVATE_ADDRESSES', true),
+    // Business's central address. Every tenant's journals go there, and Business finds the tenant's organisation
+    // from the token resource. Set by the operator, never by a tenant; the IAM token is sent nowhere else.
+    'business_url' => rtrim((string) env('ACCOUNTING_BUSINESS_URL', ''), '/'),
 
     // Journals are sent by queue workers; a sync queue would make every disbursement wait on Business.
     'queue_connection' => env('ACCOUNTING_QUEUE_CONNECTION', env('QUEUE_CONNECTION', 'database')),

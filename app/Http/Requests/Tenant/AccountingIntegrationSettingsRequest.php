@@ -8,7 +8,6 @@ use App\Enums\Tenant\LedgerAccountRole;
 use App\Enums\Tenant\PermissionKey;
 use App\Models\Tenant\Branch;
 use App\Models\Tenant\CostCode;
-use App\Rules\Tenant\AccountingBaseUrl;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -29,7 +28,6 @@ class AccountingIntegrationSettingsRequest extends FormRequest
     {
         return [
             'enabled' => ['sometimes', 'boolean'],
-            'base_url' => ['nullable', 'required_if_accepted:enabled', 'string', 'max:2000', new AccountingBaseUrl()],
             'live_from' => ['nullable', 'date_format:Y-m-d'],
             'accounts' => ['sometimes', 'array'],
             'accounts.*' => ['nullable', 'integer', 'min:1'],
@@ -40,14 +38,11 @@ class AccountingIntegrationSettingsRequest extends FormRequest
         ];
     }
 
-    /** @return array{enabled: bool, base_url: string|null, live_from: string|null} */
+    /** @return array{enabled: bool, live_from: string|null} */
     public function settings(): array
     {
-        $baseUrl = $this->string('base_url')->trim()->toString();
-
         return [
             'enabled' => $this->boolean('enabled'),
-            'base_url' => $baseUrl === '' ? null : rtrim($baseUrl, '/'),
             'live_from' => $this->filled('live_from') ? $this->string('live_from')->toString() : null,
         ];
     }

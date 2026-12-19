@@ -18,7 +18,7 @@ use Laravel\Pennant\Feature;
 
 beforeEach(function () {
     $this->tenant->update(['idp_tenant_id' => (string) Str::uuid()]);
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => 'https://acme.business.example.com', 'live_from' => now()->startOfMonth()->subMonths(2)->toDateString()]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'live_from' => now()->startOfMonth()->subMonths(2)->toDateString()]);
 });
 afterEach(function () {
     Feature::for($this->tenant)->forget(AccountingIntegration::class);
@@ -191,7 +191,7 @@ test('reconcile now explains it runs nightly when there is no queue worker', fun
 test('reconcile now does nothing while the integration is off', function () {
     config(['accounting-integration.queue_connection' => 'redis']);
     Queue::fake();
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => 'https://acme.business.example.com', 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null]);
 
     $this->actingAs($this->user)
         ->post(route('ledger-postings.reconcile'))

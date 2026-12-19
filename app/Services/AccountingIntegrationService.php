@@ -21,7 +21,7 @@ class AccountingIntegrationService
     public function __construct(
         private readonly SettingsService $settings,
         private readonly AccountingTenantResource $resource,
-        private readonly AccountingEndpointGuard $guard,
+        private readonly AccountingBusinessClient $client,
     ) {}
 
     public function isActive(): bool
@@ -67,21 +67,21 @@ class AccountingIntegrationService
     }
 
     /**
-     * Where this tenant's journals go: its Business URL, its IAM resource and the IAM client. Null until all
-     * three are set and the URL passes the endpoint guard.
+     * Where this tenant's journals go: Business's central address, the tenant's IAM resource and the IAM client.
+     * Null until all three are set.
      *
      * @return Destination|null
      */
     public function destination(): array|null
     {
-        $url = $this->settings->getAccountingIntegrationSettings()['base_url'];
+        $url = $this->client->businessUrl();
         $resource = $this->resource->current();
         $clientId = config()->string('accounting-integration.client_id', '');
 
-        if ($url === null || $resource === null || $clientId === '' || ! $this->guard->isAllowed($url)) {
+        if ($url === null || $resource === null || $clientId === '') {
             return null;
         }
 
-        return ['base_url' => rtrim($url, '/'), 'resource' => $resource, 'client_id' => $clientId];
+        return ['base_url' => $url, 'resource' => $resource, 'client_id' => $clientId];
     }
 }

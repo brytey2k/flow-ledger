@@ -295,7 +295,7 @@ class SettingsService
      * first day it posts: movements dated before `live_from` were already in the ledger as opening balances
      * when the integration went live.
      *
-     * @return array{enabled: bool, base_url: string|null, live_from: string|null}
+     * @return array{enabled: bool, live_from: string|null}
      */
     public function getAccountingIntegrationSettings(): array
     {
@@ -303,12 +303,11 @@ class SettingsService
 
         return [
             'enabled' => (bool) ($setting['enabled'] ?? false),
-            'base_url' => isset($setting['base_url']) && is_string($setting['base_url']) ? $setting['base_url'] : null,
             'live_from' => isset($setting['live_from']) && is_string($setting['live_from']) ? $setting['live_from'] : null,
         ];
     }
 
-    /** @param array{enabled: bool, base_url: string|null, live_from: string|null} $data */
+    /** @param array{enabled: bool, live_from: string|null} $data A Business address saved per tenant before it was fixed is dropped. */
     public function setAccountingIntegrationSettings(array $data): void
     {
         $oldSettings = $this->getAccountingIntegrationSettings();

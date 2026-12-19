@@ -37,15 +37,14 @@ beforeEach(function () {
         'accounting-integration.token_url' => 'https://iam.example.com/oauth/token',
         'accounting-integration.client_id' => 'flow-ledger-journals',
         'accounting-integration.client_secret' => 'journals-secret',
-        'accounting-integration.allowed_hosts' => ['acme.business.example.com'],
-        'accounting-integration.block_private_addresses' => false,
+        'accounting-integration.business_url' => RECONCILIATION_BUSINESS_URL,
     ]);
     Http::preventStrayRequests();
     Notification::fake();
 
     $this->tenant->update(['idp_tenant_id' => (string) Str::uuid()]);
     Feature::for($this->tenant)->activate(AccountingIntegration::class);
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => RECONCILIATION_BUSINESS_URL, 'live_from' => now()->startOfMonth()->toDateString()]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'live_from' => now()->startOfMonth()->toDateString()]);
 });
 afterEach(function () {
     Feature::for($this->tenant)->forget(AccountingIntegration::class);
@@ -308,7 +307,7 @@ test('a cash movement since go-live with no journal is listed as never sent', fu
     $unsent = manualReceiptForReconciliationTest(today()->toDateString());
     $sent = manualReceiptForReconciliationTest(today()->toDateString());
     $posting = sentPostingForReconciliationTest(['sourceable_type' => $sent->getMorphClass(), 'sourceable_id' => $sent->id]);
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => RECONCILIATION_BUSINESS_URL, 'live_from' => today()->toDateString()]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'live_from' => today()->toDateString()]);
     manualReceiptForReconciliationTest(today()->subDay()->toDateString());
     fakeBusinessForReconciliationTest([businessRowForReconciliationTest($posting)], ['GHS' => '100.00']);
 
@@ -348,7 +347,7 @@ test('a Business that cannot be read leaves the month failed without throwing', 
     Notification::assertNothingSent();
 });
 test('nothing is reconciled or asked of Business while the integration is off', function () {
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => RECONCILIATION_BUSINESS_URL, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null]);
 
     expect(reconcileThisMonthForTest())->toBeNull()
         ->and(LedgerReconciliation::query()->count())->toBe(0);

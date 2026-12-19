@@ -31,7 +31,7 @@ class AccountingSettingsService
      * Switching the integration on with no go-live day makes today the go-live day, so reconciliation knows
      * which cash movements Business is owed, including any made while it is later switched off.
      *
-     * @param array{enabled: bool, base_url: string|null, live_from: string|null} $settings
+     * @param array{enabled: bool, live_from: string|null} $settings
      * @param list<AccountPick> $picks
      *
      * @throws ValidationException When a picked account can't be confirmed with Business
@@ -42,18 +42,17 @@ class AccountingSettingsService
             $settings['live_from'] = today()->toDateString();
         }
 
-        $sameDestination = $this->settings->getAccountingIntegrationSettings()['base_url'] === $settings['base_url'];
         $existing = AccountingAccountMapping::query()->get()->keyBy(fn(AccountingAccountMapping $mapping): string => $this->key($mapping->role->value, $mapping->mappable_type, $mapping->mappable_id));
 
         $toCheck = [];
         foreach ($picks as $pick) {
             $current = $existing->get($this->key($pick['role']->value, $pick['mappable_type'], $pick['mappable_id']));
-            if ($pick['account_id'] !== null && (! $sameDestination || $current?->business_account_id !== $pick['account_id'])) {
+            if ($pick['account_id'] !== null && $current?->business_account_id !== $pick['account_id']) {
                 $toCheck[$pick['field']] = $pick['account_id'];
             }
         }
 
-        $confirmed = $this->confirm($settings['base_url'], $toCheck);
+        $confirmed = $this->confirm($toCheck);
 
         DB::transaction(function () use ($settings, $picks, $existing, $confirmed): void {
             $this->settings->setAccountingIntegrationSettings($settings);
@@ -80,27 +79,22 @@ class AccountingSettingsService
     }
 
     /**
-     * @param string|null $baseUrl
      * @param array<string, int> $accountIdsByField
      *
      * @throws ValidationException
      *
      * @return array<int, array{id: int, code: string, name: string}>
      */
-    private function confirm(string|null $baseUrl, array $accountIdsByField): array
+    private function confirm(array $accountIdsByField): array
     {
         if ($accountIdsByField === []) {
             return [];
         }
 
-        if ($baseUrl === null) {
-            throw ValidationException::withMessages(['base_url' => __('accounting.settings.base_url_needed_for_accounts')]);
-        }
-
         try {
-            $found = $this->catalog->find($baseUrl, array_values($accountIdsByField));
+            $found = $this->catalog->find(array_values($accountIdsByField));
         } catch (RuntimeException $exception) {
-            throw ValidationException::withMessages(['base_url' => __('accounting.settings.accounts_unconfirmed', ['reason' => $exception->getMessage()])]);
+            throw ValidationException::withMessages(['business' => __('accounting.settings.accounts_unconfirmed', ['reason' => $exception->getMessage()])]);
         }
 
         $missing = array_filter($accountIdsByField, fn(int $accountId): bool => ! isset($found[$accountId]));

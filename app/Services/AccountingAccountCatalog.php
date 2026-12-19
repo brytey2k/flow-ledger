@@ -25,33 +25,31 @@ class AccountingAccountCatalog
     ) {}
 
     /**
-     * @param string $baseUrl
      * @param string $query
      *
      * @throws RuntimeException When Business can't be asked
      *
      * @return list<BusinessAccount>
      */
-    public function search(string $baseUrl, string $query): array
+    public function search(string $query): array
     {
-        return $this->fetch($this->destination($baseUrl), ['search' => $query, 'per_page' => 25]);
+        return $this->fetch($this->destination(), ['search' => $query, 'per_page' => 25]);
     }
 
     /**
      * The accounts among these ids that Business still offers, keyed by id.
      *
-     * @param string $baseUrl
      * @param list<int> $ids
      *
      * @throws RuntimeException When Business can't be asked
      *
      * @return array<int, BusinessAccount>
      */
-    public function find(string $baseUrl, array $ids): array
+    public function find(array $ids): array
     {
         $found = [];
         foreach (array_chunk(array_values(array_unique($ids)), 100) as $chunk) {
-            foreach ($this->fetch($this->destination($baseUrl), ['ids' => $chunk, 'per_page' => 100]) as $account) {
+            foreach ($this->fetch($this->destination(), ['ids' => $chunk, 'per_page' => 100]) as $account) {
                 if (in_array($account['id'], $chunk, true)) {
                     $found[$account['id']] = $account;
                 }
@@ -64,29 +62,27 @@ class AccountingAccountCatalog
     /**
      * Checks this tenant can reach Business and read its accounts.
      *
-     * @param string $baseUrl
-     *
      * @throws RuntimeException With the reason it can't
      */
-    public function check(string $baseUrl): void
+    public function check(): void
     {
-        $this->fetch($this->destination($baseUrl), ['per_page' => 1]);
+        $this->fetch($this->destination(), ['per_page' => 1]);
     }
 
-    /**
-     * @param string $baseUrl
-     *
-     * @return Destination
-     */
-    private function destination(string $baseUrl): array
+    /** @return Destination */
+    private function destination(): array
     {
+        $baseUrl = $this->client->businessUrl();
+        if ($baseUrl === null) {
+            throw new RuntimeException('Business is not set up on this server yet.');
+        }
         $resource = $this->resource->current();
         $clientId = config()->string('accounting-integration.client_id', '');
         if ($resource === null || $clientId === '') {
             throw new RuntimeException('Link this organisation to IAM and configure the accounting IAM client before choosing accounts.');
         }
 
-        return ['base_url' => rtrim($baseUrl, '/'), 'resource' => $resource, 'client_id' => $clientId];
+        return ['base_url' => $baseUrl, 'resource' => $resource, 'client_id' => $clientId];
     }
 
     /**

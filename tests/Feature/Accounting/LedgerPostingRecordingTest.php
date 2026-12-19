@@ -31,7 +31,7 @@ use Mockery\MockInterface;
 beforeEach(function () {
     $this->tenant->update(['idp_tenant_id' => (string) Str::uuid()]);
     Feature::for($this->tenant)->activate(AccountingIntegration::class);
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => null, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'live_from' => null]);
 });
 afterEach(function () {
     Feature::for($this->tenant)->forget(AccountingIntegration::class);
@@ -124,7 +124,7 @@ test('nothing is recorded once a landlord has withdrawn the integration', functi
     expect(LedgerPosting::query()->count())->toBe(0);
 });
 test('nothing is recorded while the tenant has the integration switched off', function () {
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => null, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null]);
     fundedCashbookForRecordingTest();
 
     disburseForRecordingTest(approvedAdvanceForRecordingTest());
@@ -162,7 +162,7 @@ test('cash movements go through untouched while the integration is off', functio
     Queue::assertNothingPushed();
     Http::assertNothingSent();
 })->with([
-    'switched off by the tenant' => [fn() => app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => 'https://acme.business.example.com', 'live_from' => null])],
+    'switched off by the tenant' => [fn() => app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null])],
     'withdrawn by a landlord' => [fn() => Feature::for(test()->tenant)->deactivate(AccountingIntegration::class)],
 ]);
 test('nothing is recorded for a tenant that is not linked to IAM', function () {
@@ -174,7 +174,7 @@ test('nothing is recorded for a tenant that is not linked to IAM', function () {
     expect(LedgerPosting::query()->count())->toBe(0);
 });
 test('movements dated before go-live are left to the opening balances', function () {
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => null, 'live_from' => today()->toDateString()]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'live_from' => today()->toDateString()]);
     fundedCashbookForRecordingTest();
 
     receiptForRecordingTest(today()->subDay()->toDateString());
@@ -205,14 +205,14 @@ test('deleting a receipt records a reversal of its journal', function () {
 test('a receipt deleted after the integration is switched off is still reversed', function () {
     fundedCashbookForRecordingTest();
     $entry = receiptForRecordingTest(today()->toDateString());
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => null, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null]);
 
     $this->actingAs($this->user)->delete(route('cashbook.destroy', [$this->branch, $entry]))->assertRedirect();
 
     expect(LedgerPosting::query()->where('kind', LedgerPostingKind::Reversal)->count())->toBe(1);
 });
 test('deleting a receipt from before go-live reverses nothing', function () {
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => null, 'live_from' => today()->toDateString()]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'live_from' => today()->toDateString()]);
     fundedCashbookForRecordingTest();
     $entry = receiptForRecordingTest(today()->subDay()->toDateString());
 
@@ -250,7 +250,7 @@ test('data tools that keep cash movements still run while the integration is on'
         ->toBeArray();
 });
 test('data tools that delete cash movements run once the integration is off', function () {
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => null, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null]);
 
     expect(app(TenantDataToolService::class)->preview($this->tenant, TenantDataTool::ClearCashbook, new TenantDataToolFilters()))
         ->toBeArray();

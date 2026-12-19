@@ -16,7 +16,7 @@ use Laravel\Pennant\Feature;
 
 beforeEach(function () {
     $this->tenant->update(['idp_tenant_id' => (string) Str::uuid()]);
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => 'https://acme.business.example.com', 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'live_from' => null]);
 });
 afterEach(function () {
     Feature::for($this->tenant)->forget(AccountingIntegration::class);
@@ -98,7 +98,7 @@ test('the page can be narrowed to one status', function () {
             ->where('postings', fn($postings) => collect($postings)->pluck('journalNumber')->all() === ['JE-000042']));
 });
 test('the page warns when the integration is switched off', function () {
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => null, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null]);
 
     $this->actingAs($this->user)
         ->get(route('ledger-postings.index'))

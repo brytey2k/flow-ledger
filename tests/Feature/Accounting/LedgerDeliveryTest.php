@@ -32,15 +32,14 @@ beforeEach(function () {
         'accounting-integration.token_url' => LEDGER_DELIVERY_TOKEN_URL,
         'accounting-integration.client_id' => 'flow-ledger-journals',
         'accounting-integration.client_secret' => 'journals-secret',
-        'accounting-integration.allowed_hosts' => ['acme.business.example.com'],
-        'accounting-integration.block_private_addresses' => false,
+        'accounting-integration.business_url' => LEDGER_DELIVERY_BUSINESS_URL,
     ]);
     Http::preventStrayRequests();
 
     $this->idpTenantId = (string) Str::uuid();
     $this->tenant->update(['idp_tenant_id' => $this->idpTenantId]);
     Feature::for($this->tenant)->activate(AccountingIntegration::class);
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => LEDGER_DELIVERY_BUSINESS_URL, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'live_from' => null]);
 
     AccountingAccountMapping::factory()->create(['role' => LedgerAccountRole::StaffAdvances, 'business_account_id' => 501]);
     AccountingAccountMapping::factory()->create([
@@ -276,7 +275,7 @@ test('a journal waits while any of its accounts has no Business account picked',
     Http::assertNothingSent();
 });
 test('nothing is sent while the integration is switched off', function () {
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => LEDGER_DELIVERY_BUSINESS_URL, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null]);
 
     $posting = sendForDeliveryTest(advancePostingForDeliveryTest());
 
@@ -284,13 +283,45 @@ test('nothing is sent while the integration is switched off', function () {
         ->and($posting->last_error)->toContain('switched off');
     Http::assertNothingSent();
 });
-test('no token is requested for a Business host that is not allowed', function () {
-    config(['accounting-integration.allowed_hosts' => ['other.example.com']]);
+test('no token is requested while no Business address is configured', function () {
+    config(['accounting-integration.business_url' => '']);
 
     $posting = sendForDeliveryTest(advancePostingForDeliveryTest());
 
     expect($posting->payload)->toBeNull()
-        ->and($posting->last_error)->toContain('not allowed');
+        ->and($posting->last_error)->toContain('not configured');
+    Http::assertNothingSent();
+});
+test('a journal frozen to a tenant\'s old Business address is sent to the central address for the same organisation', function () {
+    $reachable = false;
+    Http::fake([
+        ...fakeTokenForDeliveryTest(),
+        LEDGER_DELIVERY_JOURNALS_URL => function (Request $request) use (&$reachable) {
+            if (! $reachable) {
+                throw new ConnectionException('Business is down');
+            }
+
+            return Http::response(businessReceiptForDeliveryTest($request), 202);
+        },
+    ]);
+    $posting = sendForDeliveryTest(advancePostingForDeliveryTest());
+    $posting->forceFill(['destination' => array_replace($posting->destination, ['base_url' => 'https://acme-old.business.example.com']), 'next_attempt_at' => now()])->save();
+    $reachable = true;
+
+    $posting = sendForDeliveryTest($posting);
+
+    expect($posting->receipt_id)->not->toBeNull()
+        ->and($posting->destination['base_url'])->toBe(LEDGER_DELIVERY_BUSINESS_URL)
+        ->and($posting->destination['resource'])->toBe("biz-soft|{$this->idpTenantId}");
+    Http::assertNotSent(fn(Request $request): bool => str_contains($request->url(), 'acme-old'));
+});
+test('nothing leaves the demo organisation', function () {
+    $this->tenant->setAttribute('is_demo', true);
+    $this->tenant->save();
+
+    $posting = sendForDeliveryTest(advancePostingForDeliveryTest());
+
+    expect($posting->payload)->toBeNull();
     Http::assertNothingSent();
 });
 test('a reversal waits for its original to reach Business, then sends the original lines inverted', function () {

@@ -26,14 +26,13 @@ beforeEach(function () {
         'accounting-integration.token_url' => 'https://iam.example.com/oauth/token',
         'accounting-integration.client_id' => 'flow-ledger-journals',
         'accounting-integration.client_secret' => 'journals-secret',
-        'accounting-integration.allowed_hosts' => ['acme.business.example.com', 'other.business.example.com'],
-        'accounting-integration.block_private_addresses' => false,
+        'accounting-integration.business_url' => LEDGER_SYNC_BUSINESS_URL,
     ]);
     Http::preventStrayRequests();
 
     $this->tenant->update(['idp_tenant_id' => (string) Str::uuid()]);
     Feature::for($this->tenant)->activate(AccountingIntegration::class);
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => LEDGER_SYNC_BUSINESS_URL, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'live_from' => null]);
 });
 afterEach(function () {
     Feature::for($this->tenant)->forget(AccountingIntegration::class);
@@ -105,11 +104,15 @@ test('a cursor saved for another Business organisation is not reused', function 
         '*/api/v1/external-journals/changes*' => Http::response(['data' => [], 'next_cursor' => 9, 'through' => 9, 'has_more' => false]),
     ]);
     app(LedgerStatusSyncService::class)->sync();
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => true, 'base_url' => 'https://other.business.example.com', 'live_from' => null]);
+    $this->tenant->update(['idp_tenant_id' => (string) Str::uuid()]);
+    Http::fake([
+        ...tokenForSyncTest(),
+        '*/api/v1/external-journals/changes*' => Http::response(['data' => [], 'next_cursor' => 3, 'through' => 3, 'has_more' => false]),
+    ]);
 
     app(LedgerStatusSyncService::class)->sync();
 
-    Http::assertSent(fn(Request $request): bool => str_starts_with($request->url(), 'https://other.business.example.com') && queryOfSyncTest($request)['after'] === '0');
+    Http::assertSent(fn(Request $request): bool => str_starts_with($request->url(), LEDGER_SYNC_CHANGES_URL) && queryOfSyncTest($request)['after'] === '0');
 });
 test('a change feed that fails is reported rather than skipped', function () {
     Http::fake([
@@ -120,7 +123,7 @@ test('a change feed that fails is reported rather than skipped', function () {
     expect(fn() => app(LedgerStatusSyncService::class)->sync())->toThrow(RuntimeException::class, 'HTTP 503');
 });
 test('nothing is read while the integration is switched off', function () {
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => LEDGER_SYNC_BUSINESS_URL, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null]);
 
     expect(app(LedgerStatusSyncService::class)->sync())->toBe(0);
     Http::assertNothingSent();
@@ -143,7 +146,7 @@ test('recovery queues the journals that are due and leaves the rest', function (
 test('recovery queues nothing for a tenant with the integration off', function () {
     config(['accounting-integration.queue_connection' => 'redis']);
     Queue::fake();
-    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'base_url' => LEDGER_SYNC_BUSINESS_URL, 'live_from' => null]);
+    app(SettingsService::class)->setAccountingIntegrationSettings(['enabled' => false, 'live_from' => null]);
     LedgerPosting::factory()->create();
 
     $this->artisan('accounting:recover', ['--tenants' => [$this->tenant->id]])->assertSuccessful();

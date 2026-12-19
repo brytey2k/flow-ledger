@@ -13,7 +13,6 @@ final class AccountingSettingsProps extends Data
 {
     /**
      * @param bool $enabled
-     * @param string|null $baseUrl
      * @param string|null $liveFrom
      * @param string|null $resource
      * @param list<AccountingRoleAccountData> $organisationAccounts the roles the whole organisation shares one account for
@@ -24,8 +23,6 @@ final class AccountingSettingsProps extends Data
      */
     public function __construct(
         public bool $enabled,
-        /** The Business address journals go to. */
-        public string|null $baseUrl,
         /** The first day whose movements are sent, "2026-08-31". */
         public string|null $liveFrom,
         /** The Business organisation the journals belong to, set from the sign-in organisation; null until linked. */

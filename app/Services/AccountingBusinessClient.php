@@ -21,8 +21,21 @@ class AccountingBusinessClient
 {
     public function __construct(
         private readonly AccountingTenantResource $resource,
-        private readonly AccountingEndpointGuard $guard,
     ) {}
+
+    /**
+     * Business's central address every tenant's journals are sent to; null when it is not configured, and for the
+     * demo organisation, whose made-up IAM identity must never reach Business.
+     */
+    public function businessUrl(): string|null
+    {
+        if (tenant('is_demo') === true) {
+            return null;
+        }
+        $url = config()->string('accounting-integration.business_url', '');
+
+        return $url !== '' && filter_var($url, FILTER_VALIDATE_URL) !== false ? rtrim($url, '/') : null;
+    }
 
     /**
      * @param Destination $destination
@@ -32,8 +45,12 @@ class AccountingBusinessClient
      */
     public function request(array $destination, string $method, string $path, array $data = []): Response
     {
-        $this->guard->assertAllowed($destination['base_url']);
-        $url = rtrim($destination['base_url'], '/') . $path;
+        // The IAM token only ever goes to Business's configured address, never one frozen with a posting.
+        $businessUrl = $this->businessUrl();
+        if ($businessUrl === null || rtrim($destination['base_url'], '/') !== $businessUrl) {
+            throw new RuntimeException('The Business destination is not the configured Business address.');
+        }
+        $url = $businessUrl . $path;
         $options = [$method === 'GET' ? 'query' : 'json' => $data];
 
         $response = $this->client($this->token($destination))->send($method, $url, $options);
